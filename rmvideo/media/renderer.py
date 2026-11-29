@@ -159,6 +159,11 @@ def nvenc() -> list | None:
     return _NVENC["args"]
 
 
+# Bitrate trung bình của video truyện bé mã hoá bằng GPU: {cao >= 1920: ..., thấp hơn: ...}; trần vẫn 5,5 / 3 Mbps.
+# Video 87 giây 1080x1920 còn chừng 45 MB (trước 81 MB); ảnh hoạt hình màu phẳng, Facebook / YouTube mã hoá lại nên đủ.
+KIDS_GPU_BITRATE = {True: "4000k", False: "2200k"}
+
+
 def encode_args(H: int, fps: float = 30.0, quality: str | None = None) -> list:
     """Thông số x264/AAC theo QUALITY và độ phân giải. high = chuẩn TVC: preset medium, crf 18,
     1080p ~10 Mbps; balanced = veryfast/crf 20; fast = superfast/crf 23. Luôn: High 4.1, bt709,
@@ -176,9 +181,17 @@ def encode_args(H: int, fps: float = 30.0, quality: str | None = None) -> list:
     # -threads ở đây là luồng của bộ mã hoá x264 (tuỳ chọn đầu ra); để mặc định x264 tự lấy theo số lõi MÁY CHỦ
     # (container 1.5 vCPU vẫn thấy hàng chục lõi -> tốn RAM lookahead, tranh CPU)
     gpu = nvenc()
-    # GPU (Kaggle): mã hoá nhanh gấp nhiều lần x264 trên CPU; cq hạ 1 bậc so với crf để giữ chất lượng tương đương
-    codec = (["-c:v", "h264_nvenc", *gpu, "-rc", "vbr", "-cq", str(crf + 1), "-b:v", "0", "-bf", "3",
-              "-spatial-aq", "1"] if gpu else ["-c:v", "libx264", "-preset", preset, "-crf", str(crf)])
+    # GPU (Kaggle): mã hoá nhanh gấp nhiều lần x264 trên CPU; cq hạ 1 bậc so với crf để giữ chất lượng tương đương.
+    # Riêng «kids» trên GPU đi theo bitrate (-b:v, không -cq): FFmpeg ở chế độ CQ bỏ bitrate trung bình lẫn VBV (nvenc.c:
+    # «CQ mode shall discard avg bitrate/vbv buffer size»), bản FFmpeg trên Kaggle vì thế không giữ trần -maxrate — job 21-22
+    # (28-29/11) vẫn 81 MB / 87 giây (7,5 Mbps) dù trần 5,5 Mbps, tải về Botkeep mất 49 phút (1.6.3).
+    if gpu and q == "kids":
+        codec = ["-c:v", "h264_nvenc", *gpu, "-rc", "vbr", "-b:v", KIDS_GPU_BITRATE[H >= 1920], "-bf", "3",
+                 "-spatial-aq", "1"]
+    elif gpu:
+        codec = ["-c:v", "h264_nvenc", *gpu, "-rc", "vbr", "-cq", str(crf + 1), "-b:v", "0", "-bf", "3", "-spatial-aq", "1"]
+    else:
+        codec = ["-c:v", "libx264", "-preset", preset, "-crf", str(crf)]
     return ["-threads", str(ff.ffmpeg_threads()),
             *codec, "-maxrate", maxrate, "-bufsize", buf,
             "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-g", str(round(2 * fps)), "-keyint_min", str(round(2 * fps)),
