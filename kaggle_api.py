@@ -379,8 +379,10 @@ DL_DEADLINE = 3 * 3600.0   # giây: tổng thời gian tải một file tối đ
 DL_WAIT = (3.0, 10.0, 20.0, 30.0)
 DL_REPORT = 60.0           # giây: báo tiến độ tải (mỗi lần báo = một dòng log) tối đa mỗi chừng này
 # Tải song song nhiều đoạn (Range) cho file lớn: mạng Botkeep mỗi kết nối chỉ được ~20-60 KB/s rồi đứt sau 30-60 giây
-# (job 10: 80 MB mất 48 phút); nhiều kết nối cùng lúc thì cộng dồn tốc độ.
-DL_PARTS = 4
+# (job 10: 80 MB mất 48 phút); nhiều kết nối cùng lúc thì cộng dồn tốc độ. 4 -> 8 luồng (1.6.3): job 21 (28/11, nửa đêm)
+# 81 MB mất 49 phút với 4 luồng (đứt 160 lần, ~7 KB/s mỗi luồng), job 22 sáng hôm sau 8 phút — tốc độ tuỳ giờ, nghẽn theo
+# từng kết nối nên thêm luồng là cộng thêm.
+DL_PARTS = 8
 DL_PARALLEL_MIN = 8 << 20  # file nhỏ hơn: một kết nối là đủ
 _EXPIRED = (400, 401, 403, 404, 410)
 

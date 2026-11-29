@@ -13,6 +13,25 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.6.3 — Tải video chậm / lỗi: truyện bé trên GPU nhẹ còn một nửa, yt-dlp nối lại khi mạng đứt, tải Kaggle 8 luồng (29/11/2026)
+
+Log 28-29/11: job 21 tải video truyện bé 81 MB từ Kaggle về mất 49 phút (4 luồng, đứt 160 lần, nửa đêm), job 22 sáng hôm
+sau cũng 81 MB nhưng 8 phút; job 23 (Facebook reel 17 MB, 40 KB/s) hỏng ngay khi CDN cắt kết nối ở 14%. Mạng Botkeep tới
+bên ngoài vốn chậm và đứt theo giờ; ba sửa dưới đây giảm phần phải tải và không để một lần đứt làm hỏng job.
+- **Video truyện bé mã hoá bằng GPU không giữ trần 5,5 Mbps** (lỗi từ 1.5.0): profile «kids» đặt `-cq` + `-b:v 0`, mà FFmpeg
+  ở chế độ CQ của h264_nvenc bỏ bitrate trung bình lẫn VBV (nvenc.c: «CQ mode shall discard avg bitrate/vbv buffer
+  size»), bản FFmpeg trên Kaggle vì thế không giữ `-maxrate` — video 87 giây vẫn 81 MB (7,5 Mbps) như trước 1.5.0. Giờ
+  «kids» trên GPU đi theo bitrate: `-b:v 4000k` (1080x1920; 2200k ở độ phân giải thấp hơn), trần 5,5 / 3 Mbps giữ nguyên
+  → chừng 45 MB, tải về nhanh gần gấp đôi. Trên CPU (Botkeep) vẫn x264 crf 21 như cũ; profile bếp trên GPU vẫn `-cq`.
+  Ảnh hoạt hình màu phẳng, Facebook / YouTube mã hoá lại nên 4 Mbps đủ.
+- **yt-dlp thử lại khi mạng đứt**: gọi yt-dlp qua API thì mặc định *không* thử lại (`retries=0`; dòng lệnh mặc định 10),
+  nên một lần «HTTP/2 stream reset» là `Tải video lỗi` ngay. Mọi lời gọi tải / xem video / tải nhạc giờ thử lại 10 lần
+  (nghỉ 3, 6, … tới 30 giây), tải tiếp phần còn thiếu (`.part` + Range) như tải output Kaggle; trình tải «⬇️ Chỉ tải về»
+  giữ 3 lần như cũ. `rmvideo/media/fetch.py` (`DL_RETRIES`).
+- **Tải output Kaggle 8 luồng** thay vì 4 (`kaggle_api.DL_PARTS`): mỗi kết nối từ Botkeep tới Google Storage bị nghẽn
+  riêng (~20-60 KB/s, nửa đêm ~7 KB/s), thêm luồng là cộng thêm tốc độ; đứt vẫn nối lại từng đoạn như cũ.
+- Test: `tests/test_v163.py`.
+
 ## 1.6.2 — YouTube truyện bé: tuỳ chọn khai «dành cho trẻ em» (mặc định tắt), tiêu đề bỏ #Shorts (28/11/2026)
 
 Yêu cầu 28/11: video kênh YouTube truyện bé khai «dành cho trẻ em» thì không có lượt xem nào; đổi sang «không dành cho trẻ

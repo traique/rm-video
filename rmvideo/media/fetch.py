@@ -126,10 +126,20 @@ def ytdlp_base_options(opts: dict | None = None) -> dict:
     return opts
 
 
+# Gọi yt-dlp qua API thì mặc định KHÔNG thử lại khi mạng đứt (retries=0; dòng lệnh mặc định 10). Mạng Botkeep tới CDN
+# video chậm (~40 KB/s) và hay đứt giữa chừng: job 23 (29/11) Facebook 17 MB đứt ở 14% (HTTP/2 stream reset) -> job hỏng
+# ngay. Đứt thì nối lại, tải tiếp phần còn thiếu (.part + Range) như tải output Kaggle; nghỉ 3, 6, ... tới 30 giây.
+DL_RETRIES = {"retries": 10, "fragment_retries": 10, "file_access_retries": 3, "extractor_retries": 3,
+              "retry_sleep_functions": {"http": lambda n: min(3.0 * (n + 1), 30.0),
+                                        "fragment": lambda n: min(3.0 * (n + 1), 30.0)}}
+
+
 def _add_cookies(opts: dict, tmpdir: str):
-    """Tuỳ chọn cho lời gọi tải / xem video: tuỳ chọn gốc + giả lập trình duyệt + PO token YouTube + cookies + dừng
-    khi job huỷ."""
+    """Tuỳ chọn cho lời gọi tải / xem video: tuỳ chọn gốc + thử lại khi mạng đứt + giả lập trình duyệt + PO token YouTube
+    + cookies + dừng khi job huỷ."""
     opts.update(ytdlp_base_options(opts))
+    for k, v in DL_RETRIES.items():
+        opts.setdefault(k, v)
     opts.setdefault("progress_hooks", []).append(_stop_if_cancelled)
     if _IMPERSONATE:
         opts["impersonate"] = _IMPERSONATE

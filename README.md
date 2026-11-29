@@ -729,6 +729,8 @@ chọn khác giữ nguyên). Tắt chữ của kênh: nhập `0` (tên kênh, c�
   - Tốc độ: dựng trên Kaggle thì AI viết lời bản ngắn TRƯỚC, hai bản dựng chung MỘT phiên (một lần chờ máy GPU, một
     lần nạp giọng, tách giọng một lần); bản đầy đủ ra 720p (đăng video thường), bản ngắn 1080p (Reels). Phiên GPU có
     h264_nvenc thì mã hoá bằng GPU (ghi chú «Mã hoá video bằng GPU»), không thì x264 như cũ (`RM_NVENC=0` để tắt).
+    Riêng video truyện bé trên GPU đi theo bitrate (`-b:v 4000k`, trần 5,5 Mbps; 1.6.3) chứ không `-cq`: chế độ CQ của
+    nvenc bỏ VBV nên không giữ trần, video 87 giây nặng 81 MB, tải về Botkeep mất tới 49 phút.
 - **Màn kết nối thêm** (bản 43): có tên kênh và video giữ độ dài tự nhiên thì màn kết 2,2 giây được NỐI SAU video
   (giữ khung cuối, tối đi, tên kênh + câu dưới tên), không đè lên cảnh món thành phẩm; âm hiệu vang sau câu đọc cuối.
   Video ≤ 90 giây không bị đẩy quá 90 giây (khi đó màn kết đè như cũ); bản ngắn chừa sẵn chỗ cho màn kết.
