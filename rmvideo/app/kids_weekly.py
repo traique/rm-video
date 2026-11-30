@@ -8,7 +8,7 @@ truyện đã lên YouTube trong tuần thành MỘT video dài trên kênh YouT
   thông số VÀ extradata (SPS/PPS của H.264, cấu hình AAC) giống hệt nhau (ffprobe -show_data_hash): nối file khác khuôn
   (bản dựng cũ, x264 thay NVENC) bằng -c copy cho ra video lỗi hình. Khác khuôn thì để lại, tuần sau / hết hạn thì bỏ.
 - Mục lục «0:00 Tên truyện» trong mô tả -> YouTube tự chia chương; từ tiếng Anh bé học; câu giới thiệu, CTA, từ khoá kênh.
-- Ảnh bìa 1280x720: thẻ tiêu đề (giây 1,6, như rmvideo/kids/render.cover) của 3 truyện đầu + dòng chữ. YouTube chỉ nhận ảnh
+- Ảnh bìa 1280x720: khung giây 1,6 (thẻ tiêu đề; từ 1.7.0 là khung câu móc: cận mặt + chữ móc) của 3 truyện đầu + dòng chữ. YouTube chỉ nhận ảnh
   bìa riêng khi kênh đã xác minh số điện thoại: lỗi thì ghi chú, YouTube tự chọn khung.
 - Khai «dành cho trẻ em» hay không như mọi video của kênh bé: theo KIDS_YT_MADE_FOR_KIDS (youtube.made_for_kids, 1.6.2).
 
@@ -45,7 +45,7 @@ CLIP_MAX_AGE = 21 * 86400   # truyện chưa ghép quá 3 tuần (tắt tính n�
 MADE_KEEP = 7 * 86400       # video tổng hợp không còn trong hàng chờ YouTube: xoá sau chừng này
 BACKFILL_DAYS = 8           # lần chạy đầu: truyện đã đăng trong chừng này ngày (file còn) vào kho luôn
 SHORT_MAX = 15 * 60 - 10    # kênh chưa xác minh số điện thoại: YouTube từ chối video dài hơn 15 phút
-THUMB_AT = 1.6              # giây thẻ tiêu đề đang hiện
+THUMB_AT = 1.6              # giây khung câu móc (1.7.0: ảnh cận mặt + chữ móc, không phụ đề; trước là thẻ tiêu đề)
 THUMB_BG = "0xFF7A30"       # cam của thẻ truyện bé (rmvideo/kids/cards.ORANGE)
 KEEP_MADE = 60
 _LOCK = asyncio.Lock()

@@ -527,11 +527,12 @@ SCHEMA: tuple[Setting, ...] = (
            "khi ngủ, đỉnh Reels buổi tối); trước là 08:00, 19:00.",
       validate=_regex(r"\s*([01]\d|2[0-3]):[0-5]\d(\s*,\s*([01]\d|2[0-3]):[0-5]\d)*\s*",
                       "KIDS_TIMES dạng 08:00,19:00 (giờ Việt Nam)"), live=True),
-    S("KIDS_YT_TIMES", "07:30,20:30", "kids", "Giờ đăng YouTube truyện bé",
+    S("KIDS_YT_TIMES", "11:00,17:00", "kids", "Giờ đăng YouTube truyện bé",
       help="Giờ Việt Nam, cùng số khung với KIDS_TIMES: khung Facebook thứ nhất đi với khung YouTube thứ nhất cùng ngày (video "
-           "làm trước một ngày nên giờ YouTube sớm hơn Facebook vẫn kịp). Hai nền tảng lệch giờ để mỗi bài có một «giờ ra "
-           "mắt» riêng và so lượt xem được; Shorts bé xem lúc ăn sáng (07:30) và sau bữa tối (20:30). Trống = cùng giờ "
-           "Facebook. Giờ YouTube đã qua lúc video xong thì đăng ngay.",
+           "làm trước một ngày nên giờ YouTube sớm hơn Facebook vẫn kịp). YouTube đẩy Short cho nhóm người xem thử trong vài "
+           "giờ đầu, nên chọn giờ mà 2-3 giờ SAU đó bé đang cầm điện thoại: 17:00 (tan học tới trước giờ ngủ) và 11:00 (trưa, "
+           "cuối tuần). Mặc định 1.7.0; trước là 07:30 (bé đang ở trường) và 20:30 (bé sắp ngủ). Trống = cùng giờ Facebook. "
+           "Giờ YouTube đã qua lúc video xong thì đăng ngay.",
       validate=_times_opt("KIDS_YT_TIMES"), live=True),
     S("KIDS_YT_MADE_FOR_KIDS", "0", "kids", "YouTube: khai «dành cho trẻ em»",
       help="1.6.2: cách khai đối tượng người xem khi bot tải video truyện bé (cả video tổng hợp tuần) lên YouTube. Khai «dành "
@@ -542,6 +543,16 @@ SCHEMA: tuple[Setting, ...] = (
       options=(("0", "Không — video thường: có bình luận, thông báo, được đề xuất rộng (mặc định)"),
                ("1", "Có — khai «dành cho trẻ em» (như bản 1.6.1 trở về trước)")),
       choices=ON_OFF, live=True),
+    S("KIDS_LEARN", "1", "kids", "Bot tự theo dõi số liệu YouTube và rút kinh nghiệm",
+      help="1.9.0: sau 3 và 7 ngày bot đọc số liệu từng Short kênh bé (lượt xem; % xem và đường giữ chân khi kênh đã cấp quyền "
+           "YouTube Analytics — bấm «▶️ Kết nối YouTube kênh bé» lại một lần), báo mỗi video một dòng + tóm tắt sáng thứ Hai, "
+           "và khi đã đo đủ 6 video thì ưu tiên kiểu truyện kênh xem nhiều (cộng/trừ tối đa 1,5 điểm khi chọn ý truyện). Mức 2: "
+           "giờ đăng YouTube cũng do bot tự chọn theo số liệu (thử thêm 07:00, 11:00, 12:30, 16:30, 17:00, 18:00, 19:00; cứ 4 "
+           "ngày thử một giờ ít số liệu), ô «Giờ đăng YouTube truyện bé» chỉ dùng tới khi đủ số liệu.",
+      options=(("1", "Bật: đọc số + báo cáo + ưu tiên kiểu truyện xem nhiều (mặc định)"),
+               ("2", "Bật + tự chọn giờ đăng YouTube theo số liệu"),
+               ("0", "Tắt")),
+      choices=("0", "1", "2"), live=True),
     S("KIDS_WEEKLY", "CN 08:00", "kids", "Video tổng hợp tuần (YouTube)",
       help="1.6.0: mỗi tuần bot ghép các truyện đã lên YouTube trong tuần thành MỘT video dài trên kênh YouTube truyện bé — "
            "mục lục theo tên truyện (YouTube tự chia chương), ảnh bìa ghép 3 truyện, khai đối tượng người xem như ô "
@@ -645,11 +656,12 @@ SCHEMA: tuple[Setting, ...] = (
            "(tags) YouTube, xếp trước hashtag. Cụm có dấu như ba mẹ gõ tìm; vừa đủ thôi, nhồi nhiều cụm không liên quan bị "
            "YouTube coi là spam. 0 = không thêm.", validate=_max_len("KIDS_KEYWORDS", 400), live=True),
     S("KIDS_TITLE_TAG", "Truyện kể bé nghe, học tiếng Anh", "kids", "Đuôi tiêu đề (từ khoá)",
-      help="Nối sau tiêu đề truyện khi còn chỗ: «Thỏ Trắng và chiếc mền nảy tưng tưng | Truyện kể bé nghe, học tiếng Anh» (tiêu đề "
-           "YouTube tối đa 100 ký tự; 1.6.2: tiêu đề không còn gắn #Shorts). 0 = không nối.", validate=_max_len("KIDS_TITLE_TAG", 60), live=True),
+      help="Nối sau tiêu đề truyện khi còn chỗ: «Thỏ Trắng và chiếc mền nảy tưng tưng | Truyện kể bé nghe, học tiếng Anh». 1.7.0: "
+           "chỉ còn cho bài Facebook — tiêu đề YouTube Shorts là câu móc của truyện (bảng tin Shorts chỉ hiện vài chữ đầu). "
+           "0 = không nối.", validate=_max_len("KIDS_TITLE_TAG", 60), live=True),
     S("KIDS_CTA", "Theo dõi {name} để mai nghe truyện mới nha!", "kids", "Lời kêu gọi cuối video",
       help="Người kể đọc thay câu «Hẹn gặp lại bé ở chuyện sau» sau phần ôn từ, in dưới bảng «Hôm nay bé học» và vào mô tả bài "
-           "đăng. {name} = tên kênh. Ngắn thôi: video tối đa 88 giây. 0 = tắt (đọc câu hẹn gặp như cũ).",
+           "đăng. {name} = tên kênh. Ngắn thôi: video chỉ 45-60 giây (1.7.0). 0 = tắt (đọc câu hẹn gặp như cũ).",
       validate=_max_len("KIDS_CTA", 90)),
     S("KIDS_FX", "full", "kids", "Hiệu ứng động cho truyện bé",
       options=(("full", "Đầy đủ (mặc định): Ken Burns mạnh + nảy/rung khi có tiếng động, hạt bokeh, whoosh + ting"),
@@ -708,7 +720,7 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "AUTO_POST_VERSION", "AUTO_SKIP_ADS", "AUTO_MIN_HEIGHT", "TIKTOK_KIT",
     "AUTO_PLATFORMS", "AUTO_SOURCES", "AUTO_TIKTOK_SOURCES", "ALLOWED_USERS", "ADMIN_CHAT_ID", "NOTIFY_JOBS",
     "ALLOWED_SOURCES", "ZOOM_APP_TYPE", "ZOOM_ALLOWED_USERS", "ZOOM_ADMIN",
-    "KIDS_AUTO", "KIDS_TIMES", "KIDS_YT_TIMES", "KIDS_YT_MADE_FOR_KIDS", "KIDS_WEEKLY", "KIDS_WEEKLY_MAX", "KIDS_FB_PAGE_ID", "KIDS_FB_PAGE_TOKEN", "KIDS_YT_REFRESH_TOKEN", "KIDS_TIKTOK_KIT",
+    "KIDS_AUTO", "KIDS_TIMES", "KIDS_YT_TIMES", "KIDS_YT_MADE_FOR_KIDS", "KIDS_LEARN", "KIDS_WEEKLY", "KIDS_WEEKLY_MAX", "KIDS_FB_PAGE_ID", "KIDS_FB_PAGE_TOKEN", "KIDS_YT_REFRESH_TOKEN", "KIDS_TIKTOK_KIT",
     "KIDS_VOICE", "KIDS_MULTI_VOICE", "KIDS_EN_VOICE", "KIDS_IMAGE_MODEL", "KIDS_LORA", "KIDS_IMAGE_CHECK",
     "KIDS_LLM_PROVIDER", "KIDS_GEMINI_MODEL", "KIDS_GEMINI_REVISE_MODEL", "KIDS_GEMINI_THINKING",
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",

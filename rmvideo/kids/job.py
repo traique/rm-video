@@ -14,12 +14,15 @@ from collections.abc import Callable
 
 from rmvideo.kids import dialogue, images as images_mod, llm, prompts, render, story as story_mod
 
-DUR_MIN, DUR_MAX = 60.0, 88.0          # Reels nhận 3-90 giây; chừa 2 giây (render.plan tự co vào MAX_LEN = 87s)
+# 1.7.0: video 45-60 giây (trước 60-88) — render.plan tự co vào MAX_LEN = 62 s; QA chỉ chặn video hỏng (dưới 35 giây: thiếu
+# giọng / truyện cụt) và video quá giới hạn Reels (90 s). Trần giữ 88 để phiên Kaggle gửi đi từ bản cũ (video 60-88 s) còn
+# đang giữ chỗ lúc cập nhật vẫn thu về được, không bỏ phí giờ GPU.
+DUR_MIN, DUR_MAX = 35.0, 88.0
 Log = Callable[[str], None]
 
 
 async def qa_video(path: str) -> list[str]:
-    """Kiểm video bằng mã: tồn tại, dài 60-88s, 1080x1920, có tiếng. Trả danh sách lỗi (rỗng = đạt)."""
+    """Kiểm video bằng mã: tồn tại, dài DUR_MIN-DUR_MAX giây, 1080x1920, có tiếng. Trả danh sách lỗi (rỗng = đạt)."""
     from rmvideo.media import ff, renderer
     problems = []
     if not path or not os.path.exists(path) or os.path.getsize(path) < 100_000:
@@ -58,6 +61,12 @@ async def run(spec: dict, tmp: str, log: Log | None = None) -> dict:
     lora = str((spec.get("image") or {}).get("lora") or "")
     prop = (str(st.get("prop_vi") or ""), str(st.get("prop_en") or ""))
     plist = [prompts.image_prompt(s, brief, data, i, use_lora=bool(lora), prop=prop) for i, s in enumerate(st["scenes"])]
+    n_sc = len(plist)
+    # 1.7.0: ảnh thứ 9 = cận mặt nhân vật chính đang phản ứng, cho 3 giây đầu + ảnh bìa (khung đầu Shorts là ảnh bìa trên
+    # bảng tin); ~35 giây GPU. hook_image=False trong spec để tắt.
+    want_hook = bool((spec.get("image") or {}).get("hook_image", True)) and bool((st.get("hook") or "").strip())
+    if want_hook:
+        plist.append(prompts.hook_image_prompt(st, brief, data, use_lora=bool(lora)))
     seeds = [int(brief.get("seed") or 1) + i for i in range(len(plist))]
     t0 = time.time()
     check = (spec.get("image") or {}).get("check", True)
@@ -69,10 +78,32 @@ async def run(spec: dict, tmp: str, log: Log | None = None) -> dict:
     contact = [len(sc.get("characters") or []) >= 2 and any(w.get("contact") for w in story_mod.beat_words(sc["text"], brief, data))
                for sc in st["scenes"]] if check else None       # cảnh dạy «hug» / «help» / «share»: hai bạn phải chạm nhau
     props = [prop[1] if prompts.prop_required(i, sc, prop) else "" for i, sc in enumerate(st["scenes"])] if check else None
+    main_key = brief.get("main") if brief.get("main") in chars else ""
+    if want_hook and check:                         # ảnh móc: đúng một bạn (nhân vật chính), áo đúng màu, không soát đồ vật
+        expected = list(expected or []) + [1]
+        colors = list(colors or []) + [[f"{chars.get(main_key, {}).get('name_en', '').split()[-1].lower()}:"
+                                        f"{prompts.shirt_color(chars.get(main_key, {}))}"] if main_key else []]
+        contact = list(contact or []) + [False]
+        props = list(props or []) + [""]
     istats: dict = {}
     imgs = await asyncio.to_thread(images_mod.generate, plist, seeds, os.path.join(tmp, "img"), image_model, log,
                                    expected=expected, stats=istats, colors=colors, lora=lora, contact=contact, props=props)
+    heads = list(istats.get("heads") or [])
+    hook_img = ""
+    if want_hook and len(imgs) > n_sc:              # tách ảnh móc khỏi 8 ảnh cảnh, đổi tên cho dễ soát
+        last = imgs[n_sc]
+        hook_img = os.path.join(os.path.dirname(last), "hook.png")
+        os.replace(last, hook_img)
+        if os.path.exists(images_mod.hd_path(last)):
+            os.replace(images_mod.hd_path(last), images_mod.hd_path(hook_img))
+        imgs, heads = imgs[:n_sc], heads[:n_sc]
+    species = []
+    for sc in st["scenes"]:                         # nhân vật chính của từng cảnh (cú cận mặt nhắm vào bạn ấy)
+        ks = [k for k in sc.get("characters") or [] if k in chars]
+        k = main_key if main_key in ks else (ks[0] if ks else main_key)
+        species.append(chars.get(k, {}).get("name_en", "").split()[-1].lower() if k else "")
     t["image_checked"], t["image_redo"] = istats.get("checked", 0), istats.get("redo", 0)
+    t["hook_image"] = bool(hook_img)
     if lora:
         t["lora"] = istats.get("lora", False)
     t["images"] = round(time.time() - t0, 1)
@@ -158,7 +189,9 @@ async def run(spec: dict, tmp: str, log: Log | None = None) -> dict:
                               recap=(recap_clip, recap) if recap_clip.get("path") else None,
                               fx=str(spec.get("fx") or "full"), subs=bool(spec.get("subs", True)),
                               hook=(hook_clip, hook, st.get("hook_text") or "") if hook_clip.get("path") else None,
-                              hook_scene=story_mod.hook_scene(st))
+                              hook_scene=story_mod.hook_scene(st),
+                              hook_image=images_mod.for_render([hook_img])[0] if hook_img else None,
+                              heads=heads, species=species)
     t["render"] = round(time.time() - t0, 1)
     sj = os.path.join(tmp, "story.json")
     with open(sj, "w", encoding="utf-8") as f:
@@ -167,6 +200,8 @@ async def run(spec: dict, tmp: str, log: Log | None = None) -> dict:
     files = {"story.json": sj}
     for i, p in enumerate(imgs, 1):
         files[f"scene_{i:02d}.png"] = p
+    if hook_img:
+        files["hook.png"] = hook_img
     import glob
     for p in sorted(glob.glob(os.path.join(tmp, "img", "raw_*_bad*.png"))):     # ảnh bộ kiểm loại: giữ để soát bộ kiểm
         files[os.path.basename(p).replace("raw_", "scene_")] = p
@@ -174,7 +209,9 @@ async def run(spec: dict, tmp: str, log: Log | None = None) -> dict:
     if bad:                     # vẫn trả video + ảnh + kịch bản về /kaggle/working để xem được vì sao hỏng (Botkeep coi là lỗi)
         return {"ok": False, "kind": "kids", "error": "Video dựng ra không đạt: " + "; ".join(bad), "video": out,
                 "story": st, "brief": brief, "duration": res["length"], "attempts": attempts, "timings": t, "files": files}
-    cov, thumb = await render.cover(out, tmp)
+    # ảnh bìa SẠCH (1.7.0, «hình đại diện không nên có phụ đề»): ảnh cận mặt của móc (không có thì ảnh cảnh móc) + chữ móc
+    clean = hook_img or (imgs[story_mod.hook_scene(st)] if imgs else "")
+    cov, thumb = await render.cover(out, tmp, image=clean, text=str(st.get("hook_text") or ""))
     files.update({"cover.jpg": cov, "thumb.jpg": thumb})
     # brief trả về: Qwen viết trên Kaggle thì từ hôm nay (choose_words) chỉ được chốt ở đây -> Botkeep soạn bài đăng / ghi
     # bộ nhớ từ theo đúng từ đã dạy trong video

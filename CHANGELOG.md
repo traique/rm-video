@@ -13,6 +13,104 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.9.0 — 📈 Bot tự theo dõi kênh YouTube truyện bé: đọc số sau 3 / 7 ngày, báo cáo, rút kinh nghiệm kiểu truyện + giờ đăng (30/11/2026)
+
+Yêu cầu 30/11: «để bot tự theo dõi và cải tiến kênh YouTube». RSS công khai của kênh 30/11: lượt xem chia hai cực — Short
+hoặc qua được nhóm xem thử (~1.000 lượt: 07:30 ×2, 08:00, 19:00) hoặc gần như không ai xem (3-49 lượt: cả 4 video 20:30,
+một video 07:30). Bot giờ tự đọc số để biết kiểu truyện / giờ nào được đẩy.
+- **Đọc số** (`rmvideo/app/yt_insights.py`, chạy nền mỗi 30 phút): mỗi Short kênh bé bot đã đăng, sau 3 ngày và lại sau 7
+  ngày. Data API (quyền sẵn có): lượt xem / thích / bình luận, độ dài, `madeForKids` (YouTube tự đặt «dành cho trẻ em» thì
+  báo admin). Analytics API (quyền mới `yt-analytics.readonly`): lượt xem có tương tác, thời lượng / % xem trung bình, người
+  đăng ký mới, chia sẻ, và đường giữ chân 100 điểm -> giây người xem bỏ đi nhiều nhất. API không có số «Đã xem so với vuốt
+  qua». Kênh đã kết nối trước 1.9.0 phải bấm **«▶️ Kết nối YouTube kênh bé» lại một lần** để cấp quyền Analytics; chưa cấp thì
+  bot chỉ dùng lượt xem và nhắc mỗi tuần một lần. Dự án Google Cloud chưa bật **YouTube Analytics API** thì bot nhắc cách bật
+  (APIs & Services → Library → YouTube Analytics API → Enable).
+- **Báo cáo**: mỗi video một dòng khi đọc số 3 ngày («📈 «…» (đăng 07:30, sau 3 ngày): 1.077 lượt, xem TB 22 s / 50 s (43%),
+  bỏ đi nhiều nhất ở giây 4 (100% → 35%)»); tóm tắt sáng thứ Hai: lượt xem / % xem trung bình, số video qua nhóm xem thử,
+  video nhiều / ít nhất, theo giờ đăng, giây bỏ đi (trung vị), video bị đặt «dành cho trẻ em», bot đang ưu tiên gì.
+- **Rút kinh nghiệm** (đủ 6 video đã đo): điểm mỗi video = log lượt xem chuẩn hoá trong kênh + nửa điểm % xem; điểm mỗi kiểu
+  truyện / nhân vật / giờ đăng co về 0 như thêm 2 video trung bình (ít mẫu thì không vội kết luận). Tự áp dụng: lượt nghĩ ý
+  truyện nhận vài dòng «số liệu kênh» (kiểu xem nhiều / ít, truyện xem nhiều / gần như không ai xem), và điểm chấm mỗi ý
+  cộng / trừ tối đa 1,5 theo kiểu truyện (kiểu chưa thử +0,3 để vẫn được thử). Ghi chú job ghi số điểm cộng.
+- **Cài đặt mới «Bot tự theo dõi số liệu YouTube và rút kinh nghiệm»** (`KIDS_LEARN`, mục 🧸): `1` mặc định; `2` thêm tự chọn giờ
+  đăng YouTube theo số liệu (ứng viên: giờ đã cài + 07:00, 11:00, 12:30, 16:30, 17:00, 18:00, 19:00; cứ 4 ngày một ngày thử giờ
+  ít số liệu nhất; chưa đủ số liệu thì dùng giờ đã cài); `0` tắt.
+- **Sửa 1.8.0**: flow chỉ chép kiểu / tiêu đề / ý / nhạc của ý truyện sang bước viết — câu hỏi, đáp án, chỗ bé thấy trước bị
+  rơi mất. Giờ chép đủ.
+- `kids_auto.json` ghi thêm `video_job` (job thu video về, có thể khác job nghĩ đề) để ghép số liệu YouTube đúng truyện.
+- Test: `tests/test_v190.py` (Google giả cho cả Data API lẫn Analytics API); `tests/test_v153.py` (hàm chọn ý giả nhận thêm `insights`).
+
+## 1.8.0 — Truyện bé gây cấn hơn: một câu hỏi mở giữ tới cảnh 6-7, câu móc cuối cảnh, bé thấy manh mối trước, đáp án bất ngờ vẽ được (30/11/2026)
+
+Yêu cầu 30/11: «làm cho cốt truyện hấp dẫn và gây cấn hơn để giữ chân người xem, đặc biệt là các bé». Bé (và ba mẹ đang
+lướt) xem tới cuối khi có MỘT câu hỏi muốn biết đáp án — kiểu «Ai đã lấy chiếc giỏ?», «Có kịp trước khi mưa không?». Trước
+đây lời nhắc chỉ có «leo thang, gần cuối xoay chiều»: đáp án có thể lộ từ cảnh 4-5, câu dạy tiếng Anh chen ngay sau câu móc
+cuối cảnh («…Bỗng có tiếng sột soạt! À, cái giỏ tiếng Anh là basket…») làm mất hồi hộp, và ý truyện có thể kết bằng con vật
+lạ (chú nhím) mà tranh không vẽ được (prompt ảnh chỉ có bốn bạn, «no other animals»).
+- **Ý truyện** (`pitch.py`): mỗi ý có `question` (câu hỏi bé thắc mắc từ giây đầu — chính là câu móc), `answer` (bất ngờ mà
+  hợp lý, chỉ lộ ở cảnh 6-7) và `peek` (một lúc bé thấy manh mối trước nhân vật); ít nhất 2 ý thuộc kiểu có câu hỏi mạnh
+  (bí ẩn, đua giờ, hiểu lầm, giải cứu); ý có đáp án là con vật / người mới bị loại; lượt chấm thêm tiêu chí câu hỏi giữ tới
+  cuối, mỗi cảnh thêm điều mới, đáp án bất ngờ mà hợp lý. Lời nhắc sửa «~80 giây» thành «~50 giây».
+- **Bộ xương hồi hộp** trong lời nhắc viết: cảnh 1 có chuyện + nêu câu hỏi; cảnh 2-5 mỗi cảnh thêm MỘT điều mới (manh mối, đoán
+  sai buồn cười, chuyện tệ hơn, đồng hồ đếm ngược) mà không trả lời câu hỏi, ít nhất 2 cảnh kết bằng câu móc; một lúc bé thấy
+  manh mối trước nhân vật («Bé có thấy cái đuôi vàng sau bụi hoa không? Gấu Nâu thì chưa thấy đâu!»); cảnh 6-7 lộ đáp án có
+  chi tiết hài; cảnh 8 chốt hài gọi lại câu móc. `action_en` trước cảnh lộ đáp án không vẽ đáp án (chỉ manh mối).
+- **Trường mới** `answer_vi` + `reveal_scene` trong schema (đứng trước các cảnh: model định đáp án rồi mới viết); kịch bản
+  hiện «🔑 Đáp án … (lộ ở cảnh N)» để soát.
+- **Bộ kiểm** (lỗi mềm, model sửa theo): ít hơn 2 trong 6 cảnh đầu kết bằng câu móc (`story.cliffhanger`: câu cuối là câu hỏi,
+  bỏ lửng «…», «Bỗng / Ai ngờ / tiếng động»); lộ đáp án trước cảnh 6; đáp án không được nói ở cảnh lộ đáp án; đáp án là con
+  vật / người mới. Checklist tự soát thêm mục 12-13 (hồi hộp, đáp án).
+- **Câu dạy tiếng Anh không phá câu móc**: cảnh kết bằng câu móc thì câu dạy chèn TRƯỚC câu móc (`story.insert_beat`, tách
+  câu ngoài ngoặc thoại — không cắt lời nhân vật); chọn cảnh dạy ưu tiên cảnh không kết bằng câu móc; không dạy ở cảnh lộ đáp án.
+- **Ảnh cận mặt của câu móc**: câu móc là câu hỏi thì chỉ vẽ gương mặt ngạc nhiên, không cầm đồ vật (cầm trong tay là ngược
+  với «Ai lấy chiếc giỏ?»).
+- **Bộ nhớ truyện** lưu đáp án (`kids_auto.json` → `answer`); dòng «truyện gần đây» trong lời nhắc kèm «(đáp án: …)» để ý
+  sau không lần nào cũng «hoá ra là Sóc Nhỏ».
+- Test: thư mục tạm của việc Kaggle đặt lại được (`kaggle_job.JOB_TMP`) — hai test cùng dùng `/tmp/rm_job_0` chạy song song
+  thì test này dời mất video của test kia (lỗi cũ, lộ ra khi phần dựng lâu hơn). `tests/test_v180.py`; cập nhật
+  `tests/test_kids.py` (truyện mẫu có câu móc + đáp án), `tests/test_kids_variety.py`, `tests/test_v170.py`.
+
+## 1.7.0 — Truyện bé giữ chân người xem Shorts: mở bằng mặt nhân vật, không thẻ tiêu đề, video 45-60 giây, cú cận mặt, ảnh bìa sạch, giờ YouTube 11:00 / 17:00 (30/11/2026)
+
+YouTube Studio 30/11 (kênh «Kể Bé Nghe»): mỗi Short lên khoảng 1.000 lượt ngày đầu rồi đứng hẳn (400/430 lượt từ bảng tin
+Shorts, 29 từ tìm kiếm) — YouTube đưa cho nhóm người xem thử rồi thôi đẩy. Video «Mèo Cam và những dấu chân ướt» dài 1:27,
+xem trung bình 0:22 (25,8%); biểu đồ giữ chân phẳng tới giây ~3,5 rồi rơi còn ~57% ở giây 10, ~40% ở giây 14. Dựng lại
+dòng thời gian bằng `render.plan`: câu móc 0-3,3 s, thẻ tiêu đề trắng 3,3-5,5 s đè nửa trên, cảnh 1 một ảnh đứng 8 giây,
+câu dạy tiếng Anh có thể chen ở cảnh 1-2 — người xem rời đi đúng lúc móc hết và video «bắt đầu lại» bằng thẻ tiêu đề. Ảnh bìa
+YouTube tự chọn một khung giữa video dính phụ đề («Lúc đó,»). Đối chiếu bài viết «De 1.800 a 2,3 milhões de views em 21
+dias» (kênh Vida de Bloco, 29/11): khung đầu là mặt nhân vật đang phản ứng + tiêu đề đè lên, tiêu đề ngắn, ảnh bìa riêng,
+giờ đăng cố định, soi giây biểu đồ rơi.
+- **Mở đầu**: chữ móc to hiện ngay khung đầu (không mờ vào); **không còn thẻ tiêu đề** khi có câu móc (vẫn có khi không có
+  móc); không in phụ đề câu móc (chữ to đã đủ, khung đầu sạch — `.srt` vẫn có câu móc); lời kể cảnh 1 vào ngay sau móc
+  (`STORY_LEAD` 0,9 -> 0,6 s).
+- **Ảnh móc cận mặt**: vẽ thêm ảnh thứ 9 — mặt + vai nhân vật chính lấp khung, cảm xúc theo câu móc (mặc định ngạc nhiên),
+  cầm đồ vật chính nếu câu móc không nói nó đang mất, nền bối cảnh mờ, LoRA nhân vật (`prompts.hook_image_prompt`); bộ kiểm
+  ảnh soát đúng một bạn, áo đúng màu. Lưu `hook.png` cạnh 8 ảnh cảnh. ~35 giây GPU mỗi truyện. Không vẽ được thì clip móc dùng
+  ảnh cảnh biến cố như cũ.
+- **Cú cận mặt giữa cảnh** (`render.punch_plan`): cảnh dài ≥ 3,4 giây được cắt làm hai cú máy — ảnh rộng (Ken Burns như cũ)
+  rồi cắt thẳng vào mặt nhân vật chính của cảnh, ở chỗ hết câu gần giữa cảnh (không có thì dấu phẩy, rồi giữa cảnh), mỗi cú
+  ≥ 1,5 giây. Khung mặt lấy từ OWLv2 đã dò lúc kiểm ảnh (`images.norm_heads`, lưu trong `stats["heads"]`), phóng để đầu
+  chiếm ~42% bề ngang (1,35-2 lần); không có khung đầu thì phóng giữa ảnh 1,35 lần. Hình đổi mỗi 2-4 giây thay vì 8-10,
+  không vẽ thêm ảnh. `KIDS_FX=off` thì không cắt.
+- **Video 45-60 giây** (trước 60-88): truyện 80-115 chữ (trước 130-200), cảnh 6-22 chữ, 1-3 câu; **2 từ tiếng Anh** (trước
+  3); đệm giữa cảnh 0,55 s (trước 0,7), cảnh ngắn không bị kéo thành 5 giây hình đứng (`SCENE_MIN` 3 s); `MAX_LEN` 62 s, QA
+  35-88 s (trần giữ như cũ: phiên Kaggle gửi từ bản cũ còn giữ chỗ lúc cập nhật vẫn thu về được). Truyện mẫu trong lời nhắc rút còn ~105 chữ (model viết dài theo mẫu); grammar llama.cpp cảnh 30-150 ký tự.
+- **Không dạy từ ở cảnh 1-2** (15 giây đầu): đồ vật chỉ nhắc ở đó thì dạy ở cảnh êm sau («trái banh đó tiếng Anh là
+  ball»); lời chào không nhắc trong truyện dạy ở cảnh 4 (trước cảnh 1); `choose_words` xếp từ chỉ có ở cảnh 1-2 sau cùng.
+- **Ảnh bìa sạch** (yêu cầu 30/11: «hình đại diện không nên có phụ đề»): ảnh cận mặt (không có thì ảnh cảnh móc) + chữ móc
+  vàng viền tối ở phần trên, 1080x1920 (`cards.cover_image`), không còn cắt khung từ video. Facebook nhận ảnh này như trước.
+- **Ảnh bìa Short trên YouTube**: kênh bé gửi kèm ảnh bìa khi xếp video; bot chờ 10 phút, hỏi `uploadStatus`, xử lý xong mới
+  `thumbnails.set` (YouTube bỏ qua ảnh bìa đặt trước lúc xử lý xong), chưa xong thì hỏi lại mỗi 15 phút (tối đa 8 lần).
+  YouTube từ chối (403: kênh chưa xác minh số điện thoại / chưa được đặt ảnh bìa Shorts) thì thôi đặt cho kênh đó 7 ngày và báo
+  admin một lần cách chọn khung đầu (sạch) trong ứng dụng YouTube. Lỗi ảnh bìa không đụng tới video. Kênh bếp như cũ.
+- **Tiêu đề YouTube = câu móc** («Ai làm chiếc giỏ của Gấu Nâu tự lăn đi?», ≤ 60 ký tự, không thì tên truyện), không đuôi
+  `KIDS_TITLE_TAG` — bảng tin Shorts chỉ hiện vài chữ đầu. Lời nhắc dặn câu móc tối đa 50 ký tự. Facebook giữ tiêu đề cũ
+  (`prompt_engine.platform_post(..., yt_title=)`, `prompts.yt_title`).
+- **Giờ YouTube mặc định 11:00, 17:00** (`KIDS_YT_TIMES`; trước 07:30 — bé đang ở trường — và 20:30 — bé sắp ngủ): YouTube
+  đẩy Short cho nhóm thử trong vài giờ đầu nên chọn giờ mà 2-3 giờ sau đó bé đang cầm điện thoại. Đã lưu giá trị cũ trong
+  Cài đặt thì đổi tay (mục 🧸 Truyện bé).
+- Test: `tests/test_v170.py`; cập nhật `tests/test_kids.py` (truyện mẫu ngắn, 2 từ, cảnh dạy từ, kế hoạch 62 s, ảnh thứ 9).
+
 ## 1.6.3 — Tải video chậm / lỗi: truyện bé trên GPU nhẹ còn một nửa, yt-dlp nối lại khi mạng đứt, tải Kaggle 8 luồng (29/11/2026)
 
 Log 28-29/11: job 21 tải video truyện bé 81 MB từ Kaggle về mất 49 phút (4 luồng, đứt 160 lần, nửa đêm), job 22 sáng hôm

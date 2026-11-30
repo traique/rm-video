@@ -26,11 +26,13 @@ N_SCENES = 8
 # model viết truyện THUẦN TIẾNG VIỆT cho bé 3-6 tuổi (câu ngắn, tiếng động, điệp khúc ba lần) và chỉ cần nhắc tới đồ vật /
 # màu / con vật của hôm nay; mã chèn «À, trái banh đó tiếng Anh là ball. Bé nói theo nè: ball!» ngay cảnh đồ vật đó xuất hiện
 # (cách các kênh dạy tiếng Anh cho bé làm), thẻ nghĩa + câu ôn từ + màn kết nhắc lại.
-WORDS_MIN, WORDS_MAX = 130, 200       # đo thật 19/11: 221 chữ + 3 câu dạy -> 91,6 s dù đã đọc nhanh 1,15x (QA 88 s)        # chữ model viết (chưa kể ~12 chữ/từ mã chèn + câu ôn từ): đo 129 chữ -> 62 giây
-WORDS_HARD = 95
-WORDS_BLOCK = WORDS_MAX + 15           # dài hơn mức này thì CHẶN (video không vừa 88 giây dù đọc nhanh)                        # dưới mức này thì không chấp nhận dù đã hết lượt
+# chữ model viết (chưa kể ~12 chữ/từ mã chèn + câu ôn từ). Đo 19/11: 129 chữ -> 62 giây; 221 chữ + 3 câu dạy -> 91,6 s.
+# 1.7.0 (YouTube Studio 30/11: video 87 giây xem trung bình 0:22 = 25,8%): video 45-60 giây -> truyện 80-115 chữ, 2 từ.
+WORDS_MIN, WORDS_MAX = 80, 115
+WORDS_HARD = 60                        # dưới mức này thì không chấp nhận dù đã hết lượt
+WORDS_BLOCK = WORDS_MAX + 15           # dài hơn mức này thì CHẶN (video không vừa 62 giây dù đọc nhanh)
 EN_ALSO_VI = {"run"}                   # chữ tiếng Anh trong kho trùng chữ tiếng Việt («run rẩy»): không coi là chen tiếng Anh
-SCENE_MIN, SCENE_MAX = 10, 38          # chữ mỗi cảnh
+SCENE_MIN, SCENE_MAX = 6, 22           # chữ mỗi cảnh (1.7.0: trước 10-38)
 QUESTIONS_MAX = 2                      # câu hỏi tối đa một cảnh (đo thật: model hỏi dồn 5 câu cho đủ chữ)
 HOOK_WORDS = (4, 14)                   # câu móc 3 giây đầu: 4-12 chữ (đo thật: 15 chữ -> móc kéo dài 4,3 giây)
 TAIL_WORDS = ("nha", "hen", "nhé", "nghen")   # tiểu từ cuối câu: dùng ít thôi (phản hồi 19/11: «quá nhiều nha ở cuối câu»)
@@ -44,14 +46,34 @@ TITLE_STOP = {"và", "với", "của", "cho", "ở", "trong", "trên", "dưới"
               "nay", "ngày", "lần", "đầu", "tiên", "nhỏ", "to", "bé", "mới", "cũ", "vui", "buồn", "ghê", "quá", "lắm",
               # từ trừu tượng hay gặp trong tiêu đề (job 3 ngày 24/11: «Bí mật dưới cái mền» bị báo thiếu «bí», «mật»)
               "bí", "mật", "điều", "kỳ", "kì", "lạ", "bất", "ngờ", "phép", "giấc", "mơ", "thật", "biết", "đâu"}
-AVOID_BEAT_SCENES = {2, 5, 7}          # cảnh 3 (biến cố), 6 (cao trào), 8 (kết) không chen câu dạy từ (trừ lời chào)
+# cảnh 3 (biến cố), 6 (cao trào), 8 (kết) không chen câu dạy từ; 1.7.0: cả cảnh 1-2 — 15 giây đầu là lúc người xem quyết định
+# ở lại hay lướt (YouTube Studio 30/11: mất nửa người xem trong 10 giây sau câu móc), câu «Bé nói theo nè» làm chuyện khựng lại
+EARLY_SCENES = {0, 1}
+AVOID_BEAT_SCENES = {0, 1, 2, 5, 7}
+LATE_BEAT_SCENES = (3, 4, 6, 2, 5)    # đồ vật chỉ nhắc ở cảnh 1-2: dạy ở cảnh êm sau đó (cảnh 4, 5, 7; hết chỗ thì 3, 6)
+# 1.8.0 (yêu cầu 30/11: «cốt truyện hấp dẫn, gây cấn hơn để giữ chân bé»): truyện là MỘT câu hỏi mở từ câu móc, giữ bí mật
+# tới cảnh lộ đáp án (sớm nhất cảnh REVEAL_MIN) — bé xem tới cuối để biết đáp án; giữa truyện nhiều cảnh kết bằng câu móc.
+REVEAL_MIN = 6                         # câu hỏi của câu móc được trả lời sớm nhất ở cảnh này (1-based; 8 cảnh)
+CLIFF_MIN = 2                          # ít nhất chừng này cảnh trong 6 cảnh đầu kết bằng câu móc
+CLIFF_SCAN = 6
+CLIFF_WORDS = ("bỗng", "bỗng nhiên", "đột nhiên", "chợt", "bất chợt", "ai ngờ", "nhưng mà", "thế rồi", "vậy mà", "có tiếng",
+               "bịch", "rầm", "ầm", "bùm", "đùng", "choang", "phịch", "rắc", "bốp", "xoạch", "tùm", "cốc", "ối", "oái",
+               "vù", "xoẹt", "bộp", "cạch", "lạch cạch", "sột soạt", "kẽo kẹt", "ủa")
+CLIFF_RE = re.compile(r"(?<![\wÀ-ỹ])(?:" + "|".join(re.escape(w) for w in sorted(CLIFF_WORDS, key=len, reverse=True))
+                      + r")(?![\wÀ-ỹ])", re.IGNORECASE)
+# đáp án phải VẼ ĐƯỢC: hình mỗi cảnh chỉ có bốn bạn («no other animals», bộ kiểm ảnh đếm đầu thừa) -> không thêm con vật / người
+# (chữ nhiều nghĩa không đưa vào: «ba lô», «bò» = bò trườn, «chia sẻ», «cú nhảy», «hố sâu», «cô / chú / bà» hay đứng trong tên)
+NEW_BEING_RE = re.compile(r"(?<![\wÀ-ỹ])(?:nhím|chim|ếch|vịt|gà|cá|bướm|ong|kiến|chuột|cún|chó|heo|lợn|khỉ|voi|rùa|ốc|dế|"
+                          r"cáo|chồn|nai|hươu|ngựa|dê|cừu|quạ|chuồn chuồn|cua|tôm|người lạ|mẹ|"
+                          r"thỏ con|gấu con|mèo con|sóc con|em bé|bạn mới|con vật|con thú)(?![\wÀ-ỹ])", re.IGNORECASE)
 RECENT_DAYS = 30                       # không lặp bộ ba đề / bộ từ trong chừng này ngày
-N_WORDS = (3,)                         # số từ tiếng Anh mỗi truyện: bé nhỏ nên 3 là vừa (4 làm truyện hết chỗ kể)
+N_WORDS = (2,)                         # số từ tiếng Anh mỗi truyện (1.7.0: 2 — video 45-60 giây; trước 3)
 TITLE_MAX = 70
 SAD = ("buồn", "khóc", "giận", "sợ", "một mình", "bỏ đi")   # cảnh kết KHÔNG được còn những chữ này (đo thật 19/11: đòi phải có
                                                                # «vui/cười» thì «tặng hoa cho Mèo Cam», «cùng ăn trái cây» bị trượt)
 # lời chào không bắt truyện phải nhắc tới (ép thì ra «Chào buổi sáng ngon ghê», đo thật 19/11): câu dạy từ đặt ở cảnh hợp
-GREETING_SCENE = {"hello": 0, "good morning": 0, "bye bye": 7, "good night": 7}
+# 1.7.0: lời chào đầu truyện không dạy ở cảnh 1 nữa (15 giây đầu) -> cảnh 4, lúc các bạn gặp nhau / nói chuyện
+GREETING_SCENE = {"hello": 3, "good morning": 3, "bye bye": 7, "good night": 7}
 BANNED = ("chết", "máu", "giết", "đánh nhau", "ma quỷ", "con ma", "súng", "con dao", "đâm", "ngu ngốc", "đồ ngốc",
           "ghét", "đồ ngu", "xấu xí")
 # 8 nhịp của một truyện mầm non (học từ truyện kể cho bé 3-5 tuổi: mở bằng lời chào, một chuyện nhỏ, thử ba lần với một câu
@@ -127,6 +149,8 @@ def recent_lines(stories: Sequence[dict], n: int = RECENT_IDEAS) -> list[str]:
         line = str(s["title"])
         if s.get("premise"):
             line += f" — {s['premise']}"
+        if s.get("answer"):                      # 1.8.0: đáp án đã dùng (truyện sau tránh lần nào cũng «hoá ra là Sóc Nhỏ»)
+            line += f" (đáp án: {s['answer']})"
         out.append(line[:LINE_MAX])
     return out
 
@@ -366,10 +390,16 @@ def normalize(story: dict, data: dict) -> dict:
     hook_text = re.sub(r"\s+", " ", str(story.get("hook_text") or "")).strip().strip('"«»!.').upper()[:36]
     prop_vi = re.sub(r"\s+", " ", str(story.get("prop_vi") or "")).strip().strip('"«».!').lower()[:40]
     prop_en = re.sub(r"\s+", " ", str(story.get("prop_en") or "")).strip().strip('"«».!').lower()[:40]
+    answer = south_kids(re.sub(r"\s+", " ", str(story.get("answer_vi") or "")).strip().strip('"«».!?'))[:60]
+    try:
+        reveal = int(story.get("reveal_scene") or 0) or None
+    except (TypeError, ValueError):
+        reveal = None
     return {"title": sentence_case(south_kids(re.sub(r"\s+", " ", str(story.get("title") or "")).strip().strip('"«»')[:TITLE_MAX]),
                                    chars),
             "hook": hook, "hook_text": (hook_text + "!") if hook_text else "",
             "prop_vi": prop_vi, "prop_en": prop_en,           # đồ vật chính xuyên suốt (túi kẹo / candy bag) -> phải có trong hình
+            "answer_vi": answer, "reveal_scene": reveal,      # 1.8.0: đáp án câu móc + cảnh lộ đáp án (giữ bí mật tới đó)
             "scenes": scenes,
             "description": south_kids(re.sub(r"[ \t]+", " ", str(story.get("description") or "")).strip()[:1500]),
             "hashtags": tags[:4]}
@@ -407,7 +437,7 @@ def validate(story: dict, brief: dict, data: dict, example_sentences: Sequence[s
         longest = sorted(((word_count(t), i + 1) for i, t in enumerate(texts)), reverse=True)[:3]
         problems.append(f"cả truyện {total} chữ, tối đa {WORDS_MAX} chữ: cắt câu tả cảnh / câu đệm, giữ lời thoại, điệp khúc, câu "
                         f"hỏi bé; cảnh dài nhất: {', '.join(f'cảnh {i} ({n} chữ)' for n, i in longest)} -> mỗi cảnh "
-                        f"{SCENE_MIN + 6}-{SCENE_MAX - 10} chữ")
+                        f"{SCENE_MIN + 4}-{SCENE_MAX - 6} chữ")
     for i, t in enumerate(texts, 1):
         n = word_count(t)
         if n < SCENE_MIN or n > SCENE_MAX:
@@ -439,6 +469,7 @@ def validate(story: dict, brief: dict, data: dict, example_sentences: Sequence[s
     nt = word_count((story.get("hook_text") or "").rstrip("!"))
     if not (2 <= nt <= 5):
         problems.append(f"`hook_text` phải 2-5 chữ in hoa hiện to trên màn hình (đang {nt} chữ)")
+    problems += suspense_problems(story, texts)
     prop = story.get("prop_vi") or ""
     if prop and not any(prop_mentioned(prop, t) for t in texts[:2]):
         problems.append(f"đồ vật chính `prop_vi` «{prop}» phải xuất hiện trong lời kể cảnh 1 hoặc 2 (sợi chỉ xuyên suốt truyện)")
@@ -497,6 +528,33 @@ def validate(story: dict, brief: dict, data: dict, example_sentences: Sequence[s
         if len(copied) >= 2:
             problems.append("không chép truyện mẫu (trùng câu: " + "; ".join(copied[:2]) + "): viết truyện mới theo đề")
     return problems
+
+
+def suspense_problems(story: dict, texts: Sequence[str]) -> list[str]:
+    """1.8.0: lỗi MỀM về độ cuốn — câu hỏi của câu móc giữ tới cảnh REVEAL_MIN trở đi, đáp án nói rõ ở cảnh lộ đáp án và vẽ
+    được (không thêm con vật / người ngoài bốn bạn), ít nhất CLIFF_MIN cảnh trong 6 cảnh đầu kết bằng câu móc. Bản cũ / Qwen
+    không ghi answer_vi / reveal_scene thì chỉ xét câu móc cuối cảnh."""
+    out: list[str] = []
+    if len(texts) != N_SCENES:
+        return out
+    cliffs = [i + 1 for i, t in enumerate(texts[:CLIFF_SCAN]) if cliffhanger(t)]
+    if len(cliffs) < CLIFF_MIN:
+        out.append(f"chỉ {len(cliffs)} cảnh trong {CLIFF_SCAN} cảnh đầu kết bằng câu móc: ít nhất {CLIFF_MIN} cảnh phải KẾT bằng "
+                   "một câu khiến bé muốn xem cảnh sau (câu hỏi, «Bỗng…», «Ai ngờ…», tiếng động lạ, bỏ lửng «…»)")
+    ans = str(story.get("answer_vi") or "").strip()
+    ri = reveal_index(story)
+    if story.get("reveal_scene") is not None or ans:
+        if ri is None or ri + 1 < REVEAL_MIN:
+            out.append(f"`reveal_scene` = {story.get('reveal_scene')}: câu hỏi của câu móc phải giữ bí mật tới cảnh {REVEAL_MIN} "
+                       f"hoặc 7 (bé xem tới cuối để biết đáp án) — các cảnh trước chỉ có manh mối / đoán sai / chuyện tệ hơn")
+        elif ans and not any(prop_mentioned(ans, texts[j]) for j in (ri, ri - 1) if 0 <= j < len(texts)):
+            out.append(f"đáp án «{ans}» phải được nói rõ ở cảnh {ri + 1} (cảnh lộ đáp án)")
+        if ans and NEW_BEING_RE.search(ans):
+            out.append(f"đáp án «{ans}» không vẽ được: hình chỉ có bốn bạn — đáp án là một trong bốn bạn, một đồ vật hay "
+                       "thời tiết / thiên nhiên (gió, mưa, quả rơi…), KHÔNG thêm con vật / người mới")
+        elif not ans:
+            out.append("thiếu `answer_vi`: đáp án ngắn (1-6 chữ) cho câu hỏi của câu móc")
+    return out
 
 
 def title_mismatch(title: str, text: str, data: dict) -> list[str]:
@@ -633,7 +691,7 @@ def blocking(story: dict, brief: dict, data: dict) -> list[str]:
     if total < WORDS_HARD:
         out.append(f"cả truyện {total} chữ, quá ngắn (dưới {WORDS_HARD})")
     elif total > WORDS_BLOCK:
-        out.append(f"cả truyện {total} chữ, quá dài (trên {WORDS_BLOCK}: video không vừa 88 giây)")
+        out.append(f"cả truyện {total} chữ, quá dài (trên {WORDS_BLOCK}: video không vừa 60 giây)")
     low = " ".join(texts).lower()
     bad = [b for b in BANNED if b in low]
     if bad:
@@ -657,6 +715,53 @@ POINT_GROUPS = {"thing", "animal", "nature", "color"}        # nhóm từ chỉ 
 CHILD_Q_RE = re.compile(r"(\s*)([^.!?…«»\"“”]*(?<![\wÀ-ỹ])bé(?![\wÀ-ỹ])[^.!?…«»\"“”]*\?)\s*$", re.I)
 
 
+def sentence_starts(text: str) -> list[int]:
+    """Chỗ bắt đầu từng câu NGOÀI ngoặc thoại («…», “…»): chèn câu dạy từ vào đó không cắt ngang lời nhân vật, không tách tên
+    người nói khỏi ngoặc («Gấu Nâu nói: «…»» là một câu)."""
+    starts, depth, i, n = [0], 0, 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "«“":
+            depth += 1
+        elif ch in "»”":
+            depth = max(0, depth - 1)
+        elif ch in ".!?…" and depth == 0:
+            j = i + 1
+            while j < n and text[j] in ".!?…»”\"'":
+                j += 1
+            k = j
+            while k < n and text[k].isspace():
+                k += 1
+            if k < n and k > j:
+                starts.append(k)
+            i = j
+            continue
+        i += 1
+    return starts
+
+
+def last_sentence(text: str) -> str:
+    st = sentence_starts(text or "")
+    return (text or "")[st[-1]:].strip()
+
+
+def cliffhanger(text: str) -> bool:
+    """Cảnh kết bằng câu móc (bé muốn xem cảnh sau): câu cuối là câu hỏi, bỏ lửng «…», hay có «Bỗng / Ai ngờ / tiếng động»."""
+    last = last_sentence(text).rstrip(" »”\"'")
+    if not last:
+        return False
+    return last.endswith(("?", "…", "...")) or bool(CLIFF_RE.search(last))
+
+
+def reveal_index(story: dict) -> int | None:
+    """Chỉ số (0-based) cảnh lộ đáp án câu móc (`reveal_scene` model ghi, 1-based), hoặc None."""
+    try:
+        r = int(story.get("reveal_scene") or 0)
+    except (TypeError, ValueError):
+        return None
+    return r - 1 if 1 <= r <= N_SCENES else None
+
+
 def beat_text(w: dict, k: int = 0, data: dict | None = None) -> str:
     """Câu dạy từ (mã viết, người kể đọc): «À, trái banh đó tiếng Anh là ball. Bé nói theo nè: ball!»; mẫu xoay vòng theo k,
     mẫu 2 là câu đố (hỏi rồi mới đáp). data: để biết nhóm từ (vật trong cảnh thì thêm «đó»)."""
@@ -672,10 +777,14 @@ def ends_with_child_question(text: str) -> bool:
 
 def insert_beat(text: str, beat: str) -> str:
     """Chèn câu dạy từ vào cuối cảnh; cảnh kết bằng câu hỏi cho bé («Bé đoán xem…?») thì chèn TRƯỚC câu hỏi để câu hỏi vẫn
-    là câu cuối (lật trang sách), không dồn hai lời gọi bé sát nhau (phản hồi 19/11)."""
+    là câu cuối (lật trang sách), không dồn hai lời gọi bé sát nhau (phản hồi 19/11). 1.8.0: cảnh kết bằng câu móc khác
+    («Bỗng… Rầm!», «Ai để nó ở đây?») cũng vậy — câu dạy từ chen sau câu móc làm mất hồi hộp."""
     m = CHILD_Q_RE.search(text or "")
     if m:
         return (text[:m.start()].rstrip() + " " + beat + " " + m.group(2).strip()).strip()
+    st = sentence_starts(text or "")
+    if len(st) > 1 and cliffhanger(text):          # 1.8.0: cảnh kết bằng câu móc -> câu dạy đứng TRƯỚC, cảnh vẫn kết bằng móc
+        return (text[:st[-1]].rstrip() + " " + beat + " " + text[st[-1]:].strip()).strip()
     return (text.rstrip() + " " + beat).strip()
 
 
@@ -688,12 +797,19 @@ def add_beats(story: dict, brief: dict, data: dict) -> list[tuple[str, int]]:
     out: list[tuple[str, int]] = []
     load_count = [0] * len(scenes)
 
-    asking = {i for i, sc in enumerate(scenes) if ends_with_child_question(sc.get("text", ""))}
+    asking = {i for i, sc in enumerate(scenes) if ends_with_child_question(sc.get("text", "")) or cliffhanger(sc.get("text", ""))}
+    ri = reveal_index(story)
+    avoid = AVOID_BEAT_SCENES | ({ri} if ri is not None else set())         # 1.8.0: cảnh lộ đáp án giữ trọn cho bất ngờ
 
     def spread(cands: list[int], strict: bool = True) -> int:
         """Cảnh êm (không biến cố / cao trào / kết, không kết bằng câu hỏi bé) chưa có câu dạy -> cảnh êm có 1 câu -> cảnh khác
-        có nhắc tới (đo thật 19/11: ba từ cùng xuất hiện ở cảnh 2 thì dồn cả ba câu dạy vào đó) -> đành cảnh êm đầu."""
-        calm = [j for j in cands if j not in AVOID_BEAT_SCENES] if strict else list(cands)
+        có nhắc tới (đo thật 19/11: ba từ cùng xuất hiện ở cảnh 2 thì dồn cả ba câu dạy vào đó) -> đành cảnh êm đầu.
+        1.7.0: KHÔNG BAO GIỜ cảnh 1-2 (EARLY_SCENES); đồ vật chỉ được nhắc ở đó thì dạy ở cảnh êm sau («trái banh đó»)."""
+        later = [j for j in cands if j not in EARLY_SCENES]
+        if not any(j not in avoid for j in later):                   # chỉ nhắc ở cảnh 1-3 / cao trào / kết: thêm cảnh êm sau đó
+            later += [j for j in LATE_BEAT_SCENES if j not in later and j > min(cands, default=-1)]
+        cands = later or list(LATE_BEAT_SCENES)
+        calm = [j for j in cands if j not in avoid] if strict else list(cands)
         quiet = [j for j in calm if j not in asking]
         for pool in (quiet, calm, cands):
             for lim in (0, 1):
@@ -720,7 +836,7 @@ def add_beats(story: dict, brief: dict, data: dict) -> list[tuple[str, int]]:
 
 def recap_text(brief: dict, cta: str = "") -> str:
     """Câu ôn từ cuối truyện (mã viết, đọc trong màn kết): «Hôm nay mình học: turn là lượt, wait là chờ... Hẹn gặp lại bé ở
-    chuyện sau!». cta (1.5.0): lời kêu gọi theo dõi kênh đọc THAY câu hẹn gặp (không đọc thêm: video tối đa 88 giây)."""
+    chuyện sau!». cta (1.5.0): lời kêu gọi theo dõi kênh đọc THAY câu hẹn gặp (không đọc thêm: video tối đa 62 giây)."""
     ws = brief.get("words", [])
     if not ws:
         return ""

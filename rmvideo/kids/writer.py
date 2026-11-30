@@ -54,7 +54,9 @@ def gemini_schema(schema: dict) -> dict:
             return [clean(x) for x in node]
         return node
     out = clean(copy.deepcopy(schema))
-    out["propertyOrdering"] = ["title", "hook", "hook_text", "prop_vi", "prop_en", "scenes", "description", "hashtags"]
+    # 1.8.0: đáp án + cảnh lộ đáp án đứng TRƯỚC các cảnh — model định đáp án rồi mới viết (giữ bí mật tới đúng cảnh đó)
+    out["propertyOrdering"] = ["title", "hook", "hook_text", "answer_vi", "reveal_scene", "prop_vi", "prop_en", "scenes",
+                               "description", "hashtags"]
     return out
 
 

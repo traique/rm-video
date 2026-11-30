@@ -89,7 +89,7 @@ def test_pick_avoids_recent_and_rotates_main():
     now = time.time()
     for k in range(40):
         b = story.pick(DATA, stories, rnd, now)
-        assert 3 <= len(b["words"]) <= 4 and b["seed"] > 0
+        assert len(b["words"]) == 2 and b["seed"] > 0                       # 1.7.0: video 45-60 giây, 2 từ
         stories.append({"created_at": now - (40 - k) * 3600, "lesson": b["lesson"], "setting": b["setting"],
                         "conflict": b["conflict"], "plot": b["plot"], "words": [w["en"] for w in b["words"]],
                         "main": b["main"]})
@@ -128,15 +128,15 @@ def _good_story(brief):
     đúng 3 lần, «nha» ≤ 3, không câu nào khác lặp."""
     vis = [w["vi"] for w in brief["words"]]
     lesson = story.by_id(DATA["lessons"], brief["lesson"])
-    base = [
-        "Hôm nay Thỏ Trắng ra đồi chơi. Nắng vàng trải khắp bãi cỏ. Thỏ Trắng gặp Gấu Nâu ở gốc cây to.",
-        f"Thỏ Trắng thấy {vis[0]} đẹp ghê. Thỏ Trắng muốn mang về cho Mèo Cam. Hai bạn hớn hở đi về phía đồi.",
-        "Bịch! Thỏ Trắng lỡ tay làm rơi mất rồi. Gấu Nâu hơi buồn. Bé đoán xem Sóc Nhỏ có chạy tới không?",
-        "Thỏ Trắng nói: «Cố lên, thử lại nào.» Thỏ Trắng cúi xuống nhặt. Vẫn chưa được, hai bạn nhìn nhau.",
-        "Thỏ Trắng nói: «Cố lên, thử lại nào.» Lần này Thỏ Trắng với tay thật xa. Gấu Nâu bảo nhỏ thôi, từ từ.",
-        "Gấu Nâu giúp một tay. Cố lên, thử lại nào! Được rồi, Mèo Cam gật đầu, Sóc Nhỏ cười tít mắt.",
-        f"Gấu Nâu nói: «Tụi mình phải {lesson['keywords'][0]} nha.» Thỏ Trắng gật đầu, hai bạn thấy nhẹ lòng.",
-        "Bốn bạn ôm nhau cười vui dưới nắng chiều mát rượi, y như lúc mới ra đồi. Mèo Cam reo: «Meo, vui quá!»",
+    base = [                                                # 1.7.0: truyện 80-115 chữ, cảnh 6-22 chữ (video 45-60 giây)
+        "Thỏ Trắng ra đồi chơi, gặp Gấu Nâu ở gốc cây. Bỗng có tiếng sột soạt…",   # 1.8.0: ≥ 2 cảnh đầu kết bằng câu móc
+        f"Thỏ Trắng thấy {vis[0]} đẹp ghê, muốn mang về cho Mèo Cam.",
+        "Bịch! Thỏ Trắng lỡ tay làm rơi mất rồi. Bé đoán xem ai chạy tới?",
+        "Thỏ Trắng nói: «Cố lên, thử lại nào.» Thỏ Trắng cúi xuống nhặt.",
+        "Thỏ Trắng nói: «Cố lên, thử lại nào.» Lần này với tay thật xa.",
+        "Gấu Nâu giúp một tay. Cố lên, thử lại nào! Được rồi!",
+        f"Gấu Nâu nói: «Tụi mình phải {lesson['keywords'][0]} nha.» Thỏ Trắng gật đầu.",
+        "Bốn bạn ôm nhau cười vui. Mèo Cam reo: «Meo, vui quá!»",
     ]
     for j, vi in enumerate(vis[1:]):                                        # các từ còn lại cũng được nhắc tới
         base[3 + j % 3] += f" Ở đây có {vi} nè."
@@ -149,7 +149,7 @@ def _good_story(brief):
     scenes = [{"text": t, "characters": ["white_rabbit", "brown_bear"], "action_en": "White Rabbit talks to Brown Bear"}
               for t in base]
     return {"title": f"Thỏ Trắng và {vis[0]} trên đồi", "hook": f"Ôi, {vis[0]} rớt mất rồi, làm sao đây?",
-            "hook_text": "rớt mất rồi", "scenes": scenes, "description": "Truyện dạy bé xin lỗi.",
+            "hook_text": "rớt mất rồi", "answer_vi": "Gấu Nâu giúp", "reveal_scene": 6, "scenes": scenes, "description": "Truyện dạy bé xin lỗi.",
             "hashtags": ["#BeXinLoi", "bai hoc"]}
 
 
@@ -160,7 +160,7 @@ def test_validate_good_and_bad():
     assert st["hashtags"] == ["#bexinloi", "#baihoc"]
     bad = json.loads(json.dumps(st))
     bad["scenes"] = bad["scenes"][:7]
-    bad["scenes"][0]["text"] = "Hai bạn chơi với nhau chết."
+    bad["scenes"][0]["text"] = "Chơi chết."
     probs = story.validate(bad, brief, DATA)
     assert any("8 cảnh" in p for p in probs) and any("chết" in p for p in probs)
     assert any("chữ" in p for p in probs)
@@ -188,7 +188,8 @@ def test_validate_good_and_bad():
     assert any("nhắc tới 0" in p and "cần ít nhất" in p for p in story.validate(miss, brief, DATA))
     chosen = story.choose_words(st, brief, DATA)
     assert len(chosen) == len(brief["words"]) and all(story.vi_mentioned(story.script_text(st), w, DATA) for w in chosen)
-    assert brief["words"][0]["en"] in [w["en"] for w in chosen]            # từ gợi ý có trong truyện được ưu tiên
+    # từ gợi ý có trong truyện được ưu tiên; 1.7.0: từ chỉ nhắc ở cảnh 1-2 xếp sau (không dạy trong 15 giây đầu)
+    assert {w["en"] for w in brief["words"]} & {w["en"] for w in chosen}
     spoil = dict(st, title="Thỏ Trắng biết nhận lỗi")
     assert any("lộ bài học" in p for p in story.validate(spoil, brief, DATA))
     assert not any("lộ bài học" in p for p in story.validate(dict(st, title="Thỏ Trắng và chiếc bình hoa vỡ"), brief, DATA))
@@ -205,8 +206,8 @@ def test_validate_good_and_bad():
     probs = story.validate(nha, brief, DATA)
     assert any("«nha/hen»" in p for p in probs) and any("câu móc không kết" in p for p in probs)
     rep = json.loads(json.dumps(st))
-    rep["scenes"][1]["text"] += " Nắng vàng trải khắp bãi cỏ."                 # câu của cảnh 1 lặp lại
-    assert any("lặp câu/cụm" in p and "nắng vàng" in p for p in story.validate(rep, brief, DATA))
+    rep["scenes"][1]["text"] += " Thỏ Trắng ra đồi chơi, gặp Gấu Nâu ở gốc cây."          # câu của cảnh 1 lặp lại
+    assert any("lặp câu/cụm" in p and "ra đồi chơi" in p for p in story.validate(rep, brief, DATA))
     assert story.repeated_sentences(["Cố lên thử lại nào. Cố lên thử lại nào.", "Cố lên thử lại nào. Vui ghê."]) == []
     assert story.repeated_sentences(["Cố lên thử lại nào. Cố lên thử lại nào."] * 2) == [("cố lên thử lại nào", 4)]
     assert story.repeated_sentences(["Gấu Nâu nói: «Đi thôi.»", "Gấu Nâu nói: «Về thôi.»"]) == []    # lời dẫn không tính
@@ -223,7 +224,8 @@ def test_blocking_beats_and_recap():
     assert story.blocking(st, brief, DATA) == []
     beats = story.add_beats(st, brief, DATA)
     assert [en for en, _ in beats] == [w["en"] for w in brief["words"]]
-    assert beats[0][1] == 1                                                  # từ đầu tiên xuất hiện ở cảnh 2 -> chèn ở đó
+    # từ đầu tiên xuất hiện ở cảnh 2 -> 1.7.0: không dạy trong 15 giây đầu, chuyển sang cảnh êm sau đó (cảnh 4)
+    assert beats[0][1] == 3 and all(i not in story.EARLY_SCENES for _, i in beats)
     for en, i in beats:                                                      # không chen vào cảnh biến cố / cao trào khi tránh được
         w = {"en": en, "vi": story.word_info(DATA, en)["vi"]}
         mention = [j for j, sc in enumerate(st["scenes"]) if story.vi_mentioned(sc["text"], w, DATA)]
@@ -233,7 +235,7 @@ def test_blocking_beats_and_recap():
     for sc in st4["scenes"][:3]:
         sc["text"] += " Có trái banh và cái nón."
     two = {**brief, "words": [{"en": "ball", "vi": "trái banh"}, {"en": "hat", "vi": "cái nón"}]}
-    assert [i for _, i in story.add_beats(st4, two, DATA)] == [0, 1]
+    assert [i for _, i in story.add_beats(st4, two, DATA)] == [3, 4]          # 1.7.0: cảnh 1-3 không dạy -> cảnh êm sau
     txt = story.script_text(st)
     for k, w in enumerate(brief["words"]):
         assert story.beat_text(w, k, DATA) in txt and "nha" not in story.beat_text(w, k, DATA)
@@ -253,13 +255,15 @@ def test_blocking_beats_and_recap():
     assert bq == [("ball", 3)]                                                       # cảnh 2 hỏi bé -> ưu tiên cảnh 4
     stq2 = story.normalize(_good_story(brief), DATA)
     stq2["scenes"][1]["text"] += " Có trái banh. Bé đoán xem banh lăn đi đâu?"
-    story.add_beats(stq2, {**brief, "words": [{"en": "ball", "vi": "trái banh"}]}, DATA)
-    assert stq2["scenes"][1]["text"].endswith("Bé đoán xem banh lăn đi đâu?") and "ball!" in stq2["scenes"][1]["text"]
+    bq2 = story.add_beats(stq2, {**brief, "words": [{"en": "ball", "vi": "trái banh"}]}, DATA)
+    # 1.7.0: chỉ cảnh 2 nhắc tới -> không dạy trong 15 giây đầu, dạy ở cảnh êm sau đó («trái banh đó»)
+    assert bq2 == [("ball", 3)] and stq2["scenes"][1]["text"].endswith("Bé đoán xem banh lăn đi đâu?")
+    assert "ball!" not in stq2["scenes"][1]["text"] and "trái banh đó tiếng Anh là ball" in stq2["scenes"][3]["text"]
     # không cảnh nào nhắc tới -> chèn kèm câu dẫn «Ở đây có ... nè»
     st2 = story.normalize(_good_story(brief), DATA)
     extra = {"en": "rainbow", "vi": "cầu vồng"}
     beats = story.add_beats(st2, {**brief, "words": [extra]}, DATA)
-    assert beats == [("rainbow", 1)] and ("Ở đây có cầu vồng nè. " + story.beat_text(extra, 0, DATA)) in st2["scenes"][1]["text"]
+    assert beats == [("rainbow", 3)] and ("Ở đây có cầu vồng nè. " + story.beat_text(extra, 0, DATA)) in st2["scenes"][3]["text"]
     assert "nha" not in story.recap_text(brief) and story.recap_text(brief).endswith("Hẹn gặp lại bé ở chuyện sau!")
     preach = json.loads(json.dumps(st2))
     preach["scenes"][7]["text"] += " Các bé ơi, nhớ chơi vui với bạn nha!"
@@ -269,13 +273,13 @@ def test_blocking_beats_and_recap():
     st5["scenes"][1]["text"] += " Có trái táo, bánh mì và cái giỏ."
     st5["scenes"][7]["text"] += " Có trái táo, bánh mì và cái giỏ."
     three = {**brief, "words": [{"en": "apple", "vi": "trái táo"}, {"en": "bread", "vi": "bánh mì"}, {"en": "basket", "vi": "cái giỏ"}]}
-    assert [i for _, i in story.add_beats(st5, three, DATA)] == [1, 1, 7]
+    assert [i for _, i in story.add_beats(st5, three, DATA)] == [3, 4, 6]       # 1.7.0: cảnh 2 + kết -> cảnh êm sau
     st3 = story.normalize(_good_story(brief), DATA)
     greet = {**brief, "words": [{"en": "good morning", "vi": "chào buổi sáng"}, {"en": "bye bye", "vi": "tạm biệt"}]}
     assert not any("nhắc tới" in p for p in story.validate(st3, greet, DATA))
-    assert story.add_beats(st3, greet, DATA) == [("good morning", 0), ("bye bye", 7)]
+    assert story.add_beats(st3, greet, DATA) == [("good morning", 3), ("bye bye", 7)]      # 1.7.0: không dạy ở cảnh 1
     assert "Ở đây có chào buổi sáng" not in story.script_text(st3) and "Ở đây có tạm biệt" not in story.script_text(st3)
-    assert st3["scenes"][7]["text"].endswith(": bye bye!") and "good morning" in st3["scenes"][0]["text"]
+    assert st3["scenes"][7]["text"].endswith(": bye bye!") and "good morning" in st3["scenes"][3]["text"]
     assert "«chào buổi sáng»" not in prompts.user_prompt(greet, DATA) and "PHẢI nhắc tới" not in prompts.user_prompt(greet, DATA)
     short = {**st, "scenes": [{**s, "text": "Hai bạn chơi vui."} for s in st["scenes"]]}
     assert any("quá ngắn" in p for p in story.blocking(short, brief, DATA))
@@ -448,7 +452,7 @@ def test_imgcheck_merge_and_regenerate(tmp_path, monkeypatch):
     out = images_mod.generate(["p1", "p2"], [11, 22], str(tmp_path / "img"), "schnell", lambda s: None, pipe=object(),
                               expected=[1, 2], checker=checker, stats=st, colors=[["red"], ["red", "green"]])
     assert len(out) == 2 and all(os.path.exists(p) for p in out)
-    assert seeds_used == [11, 11 + 7919 * 2, 11 + 7919 * 3, 22] and st == {"checked": 4, "redo": 2}
+    assert seeds_used == [11, 11 + 7919 * 2, 11 + 7919 * 3, 22] and st == {"checked": 4, "redo": 2, "heads": [[], []]}
     assert os.path.exists(tmp_path / "img" / "raw_01_bad1.png") and os.path.exists(tmp_path / "img" / "raw_01_bad3.png")
     assert checked == [(11, 1), (11 + 7919 * 2, 1), (11 + 7919 * 3, 1), (22, 2)]
     seeds_used.clear()
@@ -802,8 +806,8 @@ def test_prompts_and_schema():
     u2 = prompts.user_prompt(brief, DATA, ["cảnh 1 thiếu hook"])
     assert "chưa đạt vì" in u2 and "thiếu hook" in u2
     sch = prompts.schema(DATA)
-    assert sch["properties"]["scenes"]["minItems"] == 8 and set(sch["required"]) == {"title", "hook", "hook_text", "scenes",
-                                                                                       "description", "hashtags", "prop_vi", "prop_en"}
+    assert sch["properties"]["scenes"]["minItems"] == 8 and set(sch["required"]) == {
+        "title", "hook", "hook_text", "answer_vi", "reveal_scene", "scenes", "description", "hashtags", "prop_vi", "prop_en"}
     assert "prop_vi" in u and "wooden ladder" in u and "prop_vi: con diều" in u
     st0 = story.normalize(_good_story(brief), DATA)
     assert st0["hook_text"] == "RỚT MẤT RỒI!" and st0["hook"].endswith("?")
@@ -824,7 +828,7 @@ def test_prompts_and_schema():
     assert any("`hook`" in q for q in probs) and any("`hook_text`" in q for q in probs)
     rv = prompts.revise_messages(st0, brief, DATA, {"name": "Kể Bé Nghe"})
     assert "checklist" in rv[1]["content"] and "nhân quả" in rv[1]["content"] and st0["hook"] in rv[1]["content"]
-    assert sch["properties"]["scenes"]["items"]["properties"]["text"]["minLength"] >= 60    # grammar ép độ dài cảnh
+    assert sch["properties"]["scenes"]["items"]["properties"]["text"]["minLength"] >= 30    # grammar ép độ dài cảnh (1.7.0)
     assert len(prompts.example_sentences()) >= 10 and len(prompts.EXAMPLE) == 8
     p = prompts.image_prompt({"characters": ["orange_cat"], "action_en": "Orange Cat jumps over a puddle."}, brief, DATA)
     assert p.startswith("Exactly one character in the picture, alone: Orange Cat jumps over a puddle, dynamic low angle shot. "
@@ -857,7 +861,7 @@ def test_prompts_and_schema():
 # ---------------- kế hoạch cảnh + dựng thật ----------------
 
 def test_plan_follows_voice():
-    pl = render.plan([2.0, 1.0, 6.0, 2.0, 2.0, 2.0, 2.0, 4.0], random.Random(1))
+    pl = render.plan([1.0, 1.0, 6.0, 2.0, 2.0, 2.0, 2.0, 4.0], random.Random(1))
     sc = pl["scenes"]
     assert sc[0]["voice_at"] == render.INTRO and sc[0]["end"] - sc[0]["start"] == render.SCENE_MIN
     assert sc[2]["end"] - sc[2]["start"] == pytest.approx(render.GAP + 6.0 + render.PAD)
@@ -949,20 +953,20 @@ def test_plan_with_hook():
 
 
 def test_plan_fits_max_len():
-    """Lời dài (đo thật 236 chữ -> 88,9s): co đệm trước, vẫn quá thì đọc nhanh hơn; không bao giờ quá MAX_LEN khi còn co được."""
-    pl = render.plan([9.0] * 8, random.Random(3), recap_dur=6.5)             # tự nhiên ≈ 90,6s
+    """Lời dài: co đệm trước, vẫn quá thì đọc nhanh hơn; không bao giờ quá MAX_LEN khi còn co được (1.7.0: MAX_LEN 62 s)."""
+    pl = render.plan([6.3] * 8, random.Random(3), recap_dur=4.0)             # tự nhiên ≈ 63s: co đệm là vừa
     assert pl["length"] <= render.MAX_LEN and pl["pad"] == render.PAD_MIN and pl["factor"] == 1.0
-    pl2 = render.plan([10.5] * 8, random.Random(3), recap_dur=6.5)           # ≈ 102s tự nhiên: phải đọc nhanh hơn
+    pl2 = render.plan([7.2] * 8, random.Random(3), recap_dur=4.0)            # ≈ 70s tự nhiên: phải đọc nhanh hơn
     assert pl2["length"] <= render.MAX_LEN + 0.05 and 1.0 < pl2["factor"] <= render.TEMPO_MAX
-    assert pl2["scenes"][1]["end"] - pl2["scenes"][1]["start"] == pytest.approx(render.GAP_MIN + 10.5 / pl2["factor"]
+    assert pl2["scenes"][1]["end"] - pl2["scenes"][1]["start"] == pytest.approx(render.GAP_MIN + 7.2 / pl2["factor"]
                                                                                + render.PAD_MIN, abs=0.01)
-    pl3 = render.plan([20.0] * 8, random.Random(3))                           # quá sức co: dừng ở TEMPO_HARD, QA sẽ chặn
+    pl3 = render.plan([14.0] * 8, random.Random(3))                           # quá sức co: dừng ở TEMPO_HARD, QA sẽ chặn
     assert pl3["factor"] == render.TEMPO_HARD and pl3["length"] > render.MAX_LEN
-    pl4 = render.plan([11.3] * 8, random.Random(3), recap_dur=6.5)           # 1,15 chưa đủ, 1,22 vừa (đo thật mẫu 27)
+    pl4 = render.plan([7.8] * 8, random.Random(3), recap_dur=4.0)            # 1,15 chưa đủ, 1,22 vừa
     assert render.TEMPO_MAX < pl4["factor"] <= render.TEMPO_HARD and pl4["length"] <= render.MAX_LEN + 0.05
     short = render.plan([2.0] * 8, random.Random(3))
     assert short["factor"] == 1.0 and short["pad"] == render.PAD
-    assert [s["motion"] for s in render.plan([9.0] * 8, random.Random(3))["scenes"]] == \
+    assert [s["motion"] for s in render.plan([7.2] * 8, random.Random(3))["scenes"]] == \
            [s["motion"] for s in render.plan([2.0] * 8, random.Random(3))["scenes"]]   # cùng hạt -> cùng chuyển động
 
 
@@ -1064,7 +1068,7 @@ def test_llm_retries_with_feedback():
     srv = _FakeSrv(brief2, drop_word=dropped)
     st, attempts = llm.generate_story({"brief": brief2, "channel": {}}, DATA, "/tmp", srv=srv)
     assert len(attempts) == 1 and attempts[-1]["words_en"] == [w["en"] for w in brief2["words"]]
-    assert len(brief2["words"]) >= 3 and all(story.vi_mentioned(story.script_text(st), w, DATA) for w in brief2["words"])
+    assert len(brief2["words"]) >= 2 and all(story.vi_mentioned(story.script_text(st), w, DATA) for w in brief2["words"])
     assert dropped["en"] not in attempts[-1]["words_en"] and f"Ở đây có {dropped['vi']} nè." not in story.script_text(st)
     # bộ viết có revise: thêm một lượt soát; bản sửa hỏng JSON thì giữ bản nháp
     srv = _FakeSrv(brief)
@@ -1089,9 +1093,12 @@ def test_kaggle_job_kids_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "backend", lambda spec_llm, tmp, log=None: _FakeSrv(brief))
 
     def fake_images(plist, seeds, out_dir, model="schnell", log=None, pipe=None, **kw):
-        assert len(plist) == 8 and len(seeds) == 8 and model == "schnell"
+        # 1.7.0: ảnh thứ 9 = cận mặt nhân vật chính cho câu móc + ảnh bìa
+        assert len(plist) == 9 and len(seeds) == 9 and model == "schnell" and "extreme close-up portrait" in plist[8]
         os.makedirs(out_dir, exist_ok=True)
-        return [_png(os.path.join(out_dir, f"scene_{k + 1:02d}.png"), k * 30) for k in range(8)]
+        if kw.get("stats") is not None:
+            kw["stats"]["heads"] = [[("a rabbit head", [0.3, 0.2, 0.6, 0.45])]] * 9
+        return [_png(os.path.join(out_dir, f"scene_{k + 1:02d}.png"), k * 30) for k in range(9)]
     monkeypatch.setattr(images_mod, "generate", fake_images)
     monkeypatch.setattr(render, "render", _small_render)
     monkeypatch.setattr(kids_job, "qa_video", _qa_small)
@@ -1112,6 +1119,7 @@ def test_kaggle_job_kids_end_to_end(tmp_path, monkeypatch):
             "image": {"model": "schnell"}, "llm": {}, "channel": kids_auto.channel(), "music": None, "token": "t1"}
     out_dir = tmp_path / "out"
     out_dir.mkdir()
+    monkeypatch.setattr(kaggle_job, "JOB_TMP", str(tmp_path / "rm_job"))     # song song: mỗi test một thư mục tạm
     res = kaggle_job.main(spec, str(out_dir))[0]
     assert res["ok"] and res["token"] == "t1" and res["story"]["title"] and res["srt"], res.get("error")
     assert "Thục Đoan" in voices and len(set(voices)) >= 2 and res["timings"]["voices"]   # lời thoại đọc giọng nhân vật
@@ -1124,6 +1132,9 @@ def test_kaggle_job_kids_end_to_end(tmp_path, monkeypatch):
     assert res["timings"]["voice_qa"]["checked"] >= 8 and res["timings"]["voice_qa"]["redo"] == 0
     assert (out_dir / "output.mp4").exists() and (out_dir / "cover.jpg").exists() and (out_dir / "story.json").exists()
     assert (out_dir / "scene_08.png").exists() and (out_dir / "result.json").exists()
+    assert (out_dir / "hook.png").exists() and not (out_dir / "scene_09.png").exists() and res["timings"]["hook_image"]
+    plan = json.loads((out_dir / "story.json").read_text(encoding="utf-8"))["plan"]
+    assert plan["hook"]["scene"] == -1 and plan["punches"]                      # móc = ảnh cận mặt, có cú cận giữa cảnh
 
 
 async def _small_render(images, clips, texts, brief, out, tmp, **kw):
@@ -1254,7 +1265,8 @@ def test_writer_schema_and_backend(monkeypatch):
     sch = writer.gemini_schema(prompts.schema(DATA))
     dumped = json.dumps(sch)
     assert "minLength" not in dumped and "additionalProperties" not in dumped and "enum" in dumped
-    assert sch["propertyOrdering"] == ["title", "hook", "hook_text", "prop_vi", "prop_en", "scenes", "description", "hashtags"]
+    assert sch["propertyOrdering"] == ["title", "hook", "hook_text", "answer_vi", "reveal_scene", "prop_vi", "prop_en", "scenes",
+                                       "description", "hashtags"]
     seen = []
 
     async def fake(prompt, images=None, schema=None, label="", timeout=60, thinking="", model=""):
@@ -1297,6 +1309,7 @@ def test_kaggle_job_skips_llm_when_story_given(tmp_path, monkeypatch):
             "story": st, "attempts": [{"attempt": 1, "problems": [], "beats": [["ball", 1]]}]}
     out_dir = tmp_path / "out2"
     out_dir.mkdir()
+    monkeypatch.setattr(kaggle_job, "JOB_TMP", str(tmp_path / "rm_job"))     # song song: mỗi test một thư mục tạm
     res = kaggle_job.main(spec, str(out_dir))[0]
     # timings["llm"] gồm cả prefetch model ảnh: máy bận (pytest -n auto) có lúc quá 1 giây dù không gọi model chữ (1.5.3)
     assert res["ok"] and res["story"]["title"] == st["title"] and res["timings"]["llm"] < 5 and res["attempts"][0]["beats"]
