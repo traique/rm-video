@@ -156,8 +156,10 @@ async def _ask(prompt: str, schema: Any, models: Sequence[str]) -> str:
 
 
 async def choose(brief: dict, data: dict, stories: Sequence[dict], models: Sequence[str] = ("",),
-                 log: Any = logging.info) -> dict | None:
-    """Nghĩ N_PITCHES ý truyện, chấm, trả ý thắng {"kind", "title", "premise", "mood", "score", "n"} hoặc None."""
+                 log: Any = logging.info, insights: dict | None = None) -> dict | None:
+    """Nghĩ N_PITCHES ý truyện, chấm, trả ý thắng {"kind", "title", "premise", "mood", "score", "n"} hoặc None.
+    insights (1.9.0, yt_insights.learn()): số liệu kênh YouTube — vài dòng kinh nghiệm vào lời nhắc nghĩ ý, và điểm chấm mỗi
+    ý cộng/trừ theo kiểu truyện (yt_insights.kind_bonus, tối đa ±1,5) trước khi chọn."""
     chars = data["characters"]
     main = chars.get(brief.get("main", ""), {}).get("name_vi", "")
     lesson = story_mod.by_id(data["lessons"], brief.get("lesson", "")).get("vi", "") or "(tự chọn)"
@@ -170,11 +172,17 @@ async def choose(brief: dict, data: dict, stories: Sequence[dict], models: Seque
     if avoid:
         recent_txt += "\n- chi tiết đã dùng gần đây: " + ", ".join(avoid)
     models = [m for m in dict.fromkeys(models)] or [""]
+    from rmvideo.app import yt_insights
+    hints = yt_insights.pitch_hints(insights)
+    extra = ("\nSố liệu kênh YouTube (kinh nghiệm thật, dùng để nghĩ ý hay hơn, không chép lại truyện cũ):\n"
+             + "\n".join(f"- {h}" for h in hints)) if hints else ""
+    prompt = PITCH_PROMPT.format(n=N_PITCHES, world=data["world"]["name"], cast=cast, main=main, setting=setting,
+                                 lesson=lesson, things=things, seed=seed_text(brief, data), recent=recent_txt,
+                                 kinds=", ".join(KINDS), question_kinds=", ".join(QUESTION_KINDS))
+    if extra:
+        prompt = prompt.replace("Trả về DUY NHẤT JSON:", extra.strip() + "\nTrả về DUY NHẤT JSON:", 1)
     try:
-        raw = await _ask(PITCH_PROMPT.format(n=N_PITCHES, world=data["world"]["name"], cast=cast, main=main, setting=setting,
-                                             lesson=lesson, things=things, seed=seed_text(brief, data), recent=recent_txt,
-                                             kinds=", ".join(KINDS), question_kinds=", ".join(QUESTION_KINDS)), PitchesOut,
-                            models)
+        raw = await _ask(prompt, PitchesOut, models)
         pool = _parse(raw)
     except Exception as e:
         log(f"Ý truyện: AI nghĩ ý lỗi ({writer.err_text(e)}), viết theo ý gợi ý của khung")
@@ -221,6 +229,10 @@ async def choose(brief: dict, data: dict, stories: Sequence[dict], models: Seque
             best = max(scores, key=lambda k: scores[k])
         if not 0 <= best < len(ok):
             best = 0
-    p = dict(ok[best], score=scores.get(best), n=len(ok))
+        if insights and scores:                    # 1.9.0: kiểu truyện kênh xem nhiều / ít -> cộng / trừ điểm chấm
+            adj = {i: x + yt_insights.kind_bonus(ok[i]["kind"], insights) for i, x in scores.items()}
+            best = max(adj, key=lambda k: adj[k])
+    p = dict(ok[best], score=scores.get(best), n=len(ok),
+             bonus=yt_insights.kind_bonus(ok[best]["kind"], insights) if insights else 0.0)
     log(f"Ý truyện chọn ({p['kind']}, {p['score'] if p['score'] is not None else '?'} điểm): {p['title']}")
     return p

@@ -13,6 +13,33 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.9.0 — 📈 Bot tự theo dõi kênh YouTube truyện bé: đọc số sau 3 / 7 ngày, báo cáo, rút kinh nghiệm kiểu truyện + giờ đăng (30/11/2026)
+
+Yêu cầu 30/11: «để bot tự theo dõi và cải tiến kênh YouTube». RSS công khai của kênh 30/11: lượt xem chia hai cực — Short
+hoặc qua được nhóm xem thử (~1.000 lượt: 07:30 ×2, 08:00, 19:00) hoặc gần như không ai xem (3-49 lượt: cả 4 video 20:30,
+một video 07:30). Bot giờ tự đọc số để biết kiểu truyện / giờ nào được đẩy.
+- **Đọc số** (`rmvideo/app/yt_insights.py`, chạy nền mỗi 30 phút): mỗi Short kênh bé bot đã đăng, sau 3 ngày và lại sau 7
+  ngày. Data API (quyền sẵn có): lượt xem / thích / bình luận, độ dài, `madeForKids` (YouTube tự đặt «dành cho trẻ em» thì
+  báo admin). Analytics API (quyền mới `yt-analytics.readonly`): lượt xem có tương tác, thời lượng / % xem trung bình, người
+  đăng ký mới, chia sẻ, và đường giữ chân 100 điểm -> giây người xem bỏ đi nhiều nhất. API không có số «Đã xem so với vuốt
+  qua». Kênh đã kết nối trước 1.9.0 phải bấm **«▶️ Kết nối YouTube kênh bé» lại một lần** để cấp quyền Analytics; chưa cấp thì
+  bot chỉ dùng lượt xem và nhắc mỗi tuần một lần. Dự án Google Cloud chưa bật **YouTube Analytics API** thì bot nhắc cách bật
+  (APIs & Services → Library → YouTube Analytics API → Enable).
+- **Báo cáo**: mỗi video một dòng khi đọc số 3 ngày («📈 «…» (đăng 07:30, sau 3 ngày): 1.077 lượt, xem TB 22 s / 50 s (43%),
+  bỏ đi nhiều nhất ở giây 4 (100% → 35%)»); tóm tắt sáng thứ Hai: lượt xem / % xem trung bình, số video qua nhóm xem thử,
+  video nhiều / ít nhất, theo giờ đăng, giây bỏ đi (trung vị), video bị đặt «dành cho trẻ em», bot đang ưu tiên gì.
+- **Rút kinh nghiệm** (đủ 6 video đã đo): điểm mỗi video = log lượt xem chuẩn hoá trong kênh + nửa điểm % xem; điểm mỗi kiểu
+  truyện / nhân vật / giờ đăng co về 0 như thêm 2 video trung bình (ít mẫu thì không vội kết luận). Tự áp dụng: lượt nghĩ ý
+  truyện nhận vài dòng «số liệu kênh» (kiểu xem nhiều / ít, truyện xem nhiều / gần như không ai xem), và điểm chấm mỗi ý
+  cộng / trừ tối đa 1,5 theo kiểu truyện (kiểu chưa thử +0,3 để vẫn được thử). Ghi chú job ghi số điểm cộng.
+- **Cài đặt mới «Bot tự theo dõi số liệu YouTube và rút kinh nghiệm»** (`KIDS_LEARN`, mục 🧸): `1` mặc định; `2` thêm tự chọn giờ
+  đăng YouTube theo số liệu (ứng viên: giờ đã cài + 07:00, 11:00, 12:30, 16:30, 17:00, 18:00, 19:00; cứ 4 ngày một ngày thử giờ
+  ít số liệu nhất; chưa đủ số liệu thì dùng giờ đã cài); `0` tắt.
+- **Sửa 1.8.0**: flow chỉ chép kiểu / tiêu đề / ý / nhạc của ý truyện sang bước viết — câu hỏi, đáp án, chỗ bé thấy trước bị
+  rơi mất. Giờ chép đủ.
+- `kids_auto.json` ghi thêm `video_job` (job thu video về, có thể khác job nghĩ đề) để ghép số liệu YouTube đúng truyện.
+- Test: `tests/test_v190.py` (Google giả cho cả Data API lẫn Analytics API).
+
 ## 1.8.0 — Truyện bé gây cấn hơn: một câu hỏi mở giữ tới cảnh 6-7, câu móc cuối cảnh, bé thấy manh mối trước, đáp án bất ngờ vẽ được (30/11/2026)
 
 Yêu cầu 30/11: «làm cho cốt truyện hấp dẫn và gây cấn hơn để giữ chân người xem, đặc biệt là các bé». Bé (và ba mẹ đang

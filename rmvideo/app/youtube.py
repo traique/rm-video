@@ -44,7 +44,9 @@ REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 API = "https://www.googleapis.com/youtube/v3"
 UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos"
 THUMB_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
-SCOPES = ("https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly")
+# 1.9.0: + yt-analytics.readonly (yt_insights đọc % xem, đường giữ chân); kênh kết nối trước đó bấm «Kết nối YouTube» lại
+SCOPES = ("https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly",
+          "https://www.googleapis.com/auth/yt-analytics.readonly")
 CALLBACK = "/youtube/callback"
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 STATE_FILE = os.environ.get("YT_STATE") or os.path.join(_ROOT, "youtube.json")
@@ -254,9 +256,15 @@ def slot_for(ch: str, when: float | None, now: float | None = None) -> float | N
     if not when or ch != "kids":
         return when
     yt = _times(str(getattr(config, "KIDS_YT_TIMES", "") or ""))
+    fb = _times(str(getattr(config, "KIDS_TIMES", "") or ""))
+    try:                                        # 1.9.0, KIDS_LEARN=2: giờ YouTube bot tự chọn theo số liệu kênh
+        from rmvideo.app import yt_insights
+        if yt_insights.mode() == "2":
+            yt = yt_insights.auto_slots(max(1, len(fb)), float(when), configured=yt) or yt
+    except Exception as e:
+        logging.info("YouTube: chưa tự chọn được giờ đăng (%s), dùng giờ đã cài", str(e)[:120])
     if not yt:
         return when
-    fb = _times(str(getattr(config, "KIDS_TIMES", "") or ""))
     d = datetime.fromtimestamp(float(when), VN)
     hm = d.strftime("%H:%M")
     if hm in fb and fb.index(hm) < len(yt):

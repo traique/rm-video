@@ -41,14 +41,23 @@ async def write_on_botkeep(job: Job, brief: dict, data: dict) -> tuple[dict | No
     if not brief.get("pitch"):                  # ý truyện: nghĩ nhiều ý, chọn ý hay nhất, rồi mới viết (1.4.1)
         job.step = "Truyện bé: AI nghĩ ý truyện — " + story_mod.describe(brief, data)
         import kids_auto
+        learned = None
+        try:                                    # 1.9.0: kinh nghiệm từ số liệu kênh YouTube (yt_insights)
+            from rmvideo.app import yt_insights
+            learned = yt_insights.learn()
+        except Exception as e:
+            _log(f"chưa đọc được số liệu kênh ({str(e)[:100]})")
         got = await pitch.choose(brief, data, kids_auto.load_state()["stories"],
                                  [config.KIDS_GEMINI_MODEL, config.KIDS_GEMINI_REVISE_MODEL, ""],
-                                 log=_log)
+                                 log=_log, insights=learned)
         if got:
-            brief["pitch"] = {k: got[k] for k in ("kind", "title", "premise", "mood")}
+            # 1.8.0: câu hỏi / đáp án / chỗ bé thấy trước cũng tới người viết (trước đây chỉ 4 trường đầu)
+            brief["pitch"] = {k: got[k] for k in ("kind", "title", "premise", "mood", "question", "answer", "peek")
+                              if got.get(k)}
             if got.get("things"):           # 1.5.3: 3 đồ vật ý đã chọn tới người viết (1.4.2 định vậy nhưng flow bỏ rơi)
                 brief["pitch"]["things"] = list(got["things"])
-            job.note(f"ℹ️ Ý truyện ({got['kind']}, chọn trong {got['n']} ý): «{got['title']}». ")
+            job.note(f"ℹ️ Ý truyện ({got['kind']}, chọn trong {got['n']} ý"
+                     + (f", số liệu kênh {got['bonus']:+.1f} điểm" if got.get("bonus") else "") + f"): «{got['title']}». ")
     job.step = "Truyện bé: Gemini viết truyện — " + story_mod.describe(brief, data)
     be = writer.GeminiBackend(config.KIDS_GEMINI_MODEL, log=_log,
                               revise_model=config.KIDS_GEMINI_REVISE_MODEL, thinking=config.KIDS_GEMINI_THINKING)

@@ -231,8 +231,14 @@ khi nội dung hướng tới trẻ nhỏ, khai sai thì YouTube có thể tự 
 Một tài khoản Google quản lý được nhiều kênh (kênh thương hiệu): youtube.com → ảnh đại diện → Cài đặt → **Thêm hoặc
 quản lý kênh** → Tạo kênh. Lúc kết nối Google hỏi chọn kênh nào.
 
+**📈 Bot tự theo dõi kênh bé (1.9.0, `KIDS_LEARN`)**: sau 3 và 7 ngày bot đọc số từng Short (lượt xem; % xem, đường giữ chân
+qua YouTube Analytics), báo mỗi video một dòng + tóm tắt sáng thứ Hai, và khi đã đo đủ 6 video thì ưu tiên kiểu truyện kênh
+xem nhiều khi chọn ý truyện; `KIDS_LEARN=2` thêm tự chọn giờ đăng YouTube. Kênh kết nối trước 1.9.0: bấm «▶️ Kết nối YouTube
+kênh bé» lại một lần để cấp quyền Analytics (`rmvideo/app/yt_insights.py`).
+
 Cài đặt một lần:
-1. console.cloud.google.com: tạo dự án → **APIs & Services → Library** → bật **YouTube Data API v3**.
+1. console.cloud.google.com: tạo dự án → **APIs & Services → Library** → bật **YouTube Data API v3** và (1.9.0)
+   **YouTube Analytics API**.
 2. **OAuth consent screen**: loại External, điền tên app + email; **Publish app** (chuyển sang *In production*). Để
    *Testing* thì Google thu hồi quyền sau 7 ngày, phải kết nối lại.
 3. **Credentials → Create credentials → OAuth client ID**, loại **Web application**, *Authorized redirect URIs* =

@@ -543,6 +543,16 @@ SCHEMA: tuple[Setting, ...] = (
       options=(("0", "Không — video thường: có bình luận, thông báo, được đề xuất rộng (mặc định)"),
                ("1", "Có — khai «dành cho trẻ em» (như bản 1.6.1 trở về trước)")),
       choices=ON_OFF, live=True),
+    S("KIDS_LEARN", "1", "kids", "Bot tự theo dõi số liệu YouTube và rút kinh nghiệm",
+      help="1.9.0: sau 3 và 7 ngày bot đọc số liệu từng Short kênh bé (lượt xem; % xem và đường giữ chân khi kênh đã cấp quyền "
+           "YouTube Analytics — bấm «▶️ Kết nối YouTube kênh bé» lại một lần), báo mỗi video một dòng + tóm tắt sáng thứ Hai, "
+           "và khi đã đo đủ 6 video thì ưu tiên kiểu truyện kênh xem nhiều (cộng/trừ tối đa 1,5 điểm khi chọn ý truyện). Mức 2: "
+           "giờ đăng YouTube cũng do bot tự chọn theo số liệu (thử thêm 07:00, 11:00, 12:30, 16:30, 17:00, 18:00, 19:00; cứ 4 "
+           "ngày thử một giờ ít số liệu), ô «Giờ đăng YouTube truyện bé» chỉ dùng tới khi đủ số liệu.",
+      options=(("1", "Bật: đọc số + báo cáo + ưu tiên kiểu truyện xem nhiều (mặc định)"),
+               ("2", "Bật + tự chọn giờ đăng YouTube theo số liệu"),
+               ("0", "Tắt")),
+      choices=("0", "1", "2"), live=True),
     S("KIDS_WEEKLY", "CN 08:00", "kids", "Video tổng hợp tuần (YouTube)",
       help="1.6.0: mỗi tuần bot ghép các truyện đã lên YouTube trong tuần thành MỘT video dài trên kênh YouTube truyện bé — "
            "mục lục theo tên truyện (YouTube tự chia chương), ảnh bìa ghép 3 truyện, khai đối tượng người xem như ô "
@@ -710,7 +720,7 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "AUTO_POST_VERSION", "AUTO_SKIP_ADS", "AUTO_MIN_HEIGHT", "TIKTOK_KIT",
     "AUTO_PLATFORMS", "AUTO_SOURCES", "AUTO_TIKTOK_SOURCES", "ALLOWED_USERS", "ADMIN_CHAT_ID", "NOTIFY_JOBS",
     "ALLOWED_SOURCES", "ZOOM_APP_TYPE", "ZOOM_ALLOWED_USERS", "ZOOM_ADMIN",
-    "KIDS_AUTO", "KIDS_TIMES", "KIDS_YT_TIMES", "KIDS_YT_MADE_FOR_KIDS", "KIDS_WEEKLY", "KIDS_WEEKLY_MAX", "KIDS_FB_PAGE_ID", "KIDS_FB_PAGE_TOKEN", "KIDS_YT_REFRESH_TOKEN", "KIDS_TIKTOK_KIT",
+    "KIDS_AUTO", "KIDS_TIMES", "KIDS_YT_TIMES", "KIDS_YT_MADE_FOR_KIDS", "KIDS_LEARN", "KIDS_WEEKLY", "KIDS_WEEKLY_MAX", "KIDS_FB_PAGE_ID", "KIDS_FB_PAGE_TOKEN", "KIDS_YT_REFRESH_TOKEN", "KIDS_TIKTOK_KIT",
     "KIDS_VOICE", "KIDS_MULTI_VOICE", "KIDS_EN_VOICE", "KIDS_IMAGE_MODEL", "KIDS_LORA", "KIDS_IMAGE_CHECK",
     "KIDS_LLM_PROVIDER", "KIDS_GEMINI_MODEL", "KIDS_GEMINI_REVISE_MODEL", "KIDS_GEMINI_THINKING",
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",

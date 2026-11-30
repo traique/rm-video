@@ -148,6 +148,7 @@ def remember_done(job, brief: dict, story: dict):
         st["stories"].append(hit)
     hit["title"] = story.get("title", "")
     hit["done_at"] = time.time()
+    hit["video_job"] = job.id                       # 1.9.0: job thu video về (có thể khác job nghĩ đề) -> ghép số liệu YouTube
     hit["motifs"] = story_mod.motifs(story)         # chi tiết đã dùng: vài truyện sau tránh lặp (phản hồi 21/11)
     if story.get("answer_vi"):                      # 1.8.0: đáp án câu móc — ý truyện sau tránh lặp kiểu lộ đáp án
         hit["answer"] = str(story["answer_vi"])[:60]

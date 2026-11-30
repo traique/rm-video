@@ -97,6 +97,8 @@ async def main():
     spawn(kids_auto.run_forever())                 # 🧸 truyện bé: 2 truyện/ngày lên Fanpage riêng (KIDS_AUTO=1 mới chạy)
     from rmvideo.app import youtube
     spawn(youtube.run_forever())                   # ▶️ YouTube Shorts: tải video đã hẹn Fanpage lên kênh đã kết nối
+    from rmvideo.app import yt_insights
+    spawn(yt_insights.run_forever())               # 📈 số liệu kênh YouTube bé: báo cáo + rút kinh nghiệm (KIDS_LEARN)
     from rmvideo.app import tiktok_kit
     spawn(tiktok_kit.run_forever())                # 🎵 gói đăng TikTok (video + chữ) gửi admin trước giờ vàng
     import potoken_setup
