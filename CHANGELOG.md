@@ -13,6 +13,36 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.8.0 — Truyện bé gây cấn hơn: một câu hỏi mở giữ tới cảnh 6-7, câu móc cuối cảnh, bé thấy manh mối trước, đáp án bất ngờ vẽ được (30/11/2026)
+
+Yêu cầu 30/11: «làm cho cốt truyện hấp dẫn và gây cấn hơn để giữ chân người xem, đặc biệt là các bé». Bé (và ba mẹ đang
+lướt) xem tới cuối khi có MỘT câu hỏi muốn biết đáp án — kiểu «Ai đã lấy chiếc giỏ?», «Có kịp trước khi mưa không?». Trước
+đây lời nhắc chỉ có «leo thang, gần cuối xoay chiều»: đáp án có thể lộ từ cảnh 4-5, câu dạy tiếng Anh chen ngay sau câu móc
+cuối cảnh («…Bỗng có tiếng sột soạt! À, cái giỏ tiếng Anh là basket…») làm mất hồi hộp, và ý truyện có thể kết bằng con vật
+lạ (chú nhím) mà tranh không vẽ được (prompt ảnh chỉ có bốn bạn, «no other animals»).
+- **Ý truyện** (`pitch.py`): mỗi ý có `question` (câu hỏi bé thắc mắc từ giây đầu — chính là câu móc), `answer` (bất ngờ mà
+  hợp lý, chỉ lộ ở cảnh 6-7) và `peek` (một lúc bé thấy manh mối trước nhân vật); ít nhất 2 ý thuộc kiểu có câu hỏi mạnh
+  (bí ẩn, đua giờ, hiểu lầm, giải cứu); ý có đáp án là con vật / người mới bị loại; lượt chấm thêm tiêu chí câu hỏi giữ tới
+  cuối, mỗi cảnh thêm điều mới, đáp án bất ngờ mà hợp lý. Lời nhắc sửa «~80 giây» thành «~50 giây».
+- **Bộ xương hồi hộp** trong lời nhắc viết: cảnh 1 có chuyện + nêu câu hỏi; cảnh 2-5 mỗi cảnh thêm MỘT điều mới (manh mối, đoán
+  sai buồn cười, chuyện tệ hơn, đồng hồ đếm ngược) mà không trả lời câu hỏi, ít nhất 2 cảnh kết bằng câu móc; một lúc bé thấy
+  manh mối trước nhân vật («Bé có thấy cái đuôi vàng sau bụi hoa không? Gấu Nâu thì chưa thấy đâu!»); cảnh 6-7 lộ đáp án có
+  chi tiết hài; cảnh 8 chốt hài gọi lại câu móc. `action_en` trước cảnh lộ đáp án không vẽ đáp án (chỉ manh mối).
+- **Trường mới** `answer_vi` + `reveal_scene` trong schema (đứng trước các cảnh: model định đáp án rồi mới viết); kịch bản
+  hiện «🔑 Đáp án … (lộ ở cảnh N)» để soát.
+- **Bộ kiểm** (lỗi mềm, model sửa theo): ít hơn 2 trong 6 cảnh đầu kết bằng câu móc (`story.cliffhanger`: câu cuối là câu hỏi,
+  bỏ lửng «…», «Bỗng / Ai ngờ / tiếng động»); lộ đáp án trước cảnh 6; đáp án không được nói ở cảnh lộ đáp án; đáp án là con
+  vật / người mới. Checklist tự soát thêm mục 12-13 (hồi hộp, đáp án).
+- **Câu dạy tiếng Anh không phá câu móc**: cảnh kết bằng câu móc thì câu dạy chèn TRƯỚC câu móc (`story.insert_beat`, tách
+  câu ngoài ngoặc thoại — không cắt lời nhân vật); chọn cảnh dạy ưu tiên cảnh không kết bằng câu móc; không dạy ở cảnh lộ đáp án.
+- **Ảnh cận mặt của câu móc**: câu móc là câu hỏi thì chỉ vẽ gương mặt ngạc nhiên, không cầm đồ vật (cầm trong tay là ngược
+  với «Ai lấy chiếc giỏ?»).
+- **Bộ nhớ truyện** lưu đáp án (`kids_auto.json` → `answer`); dòng «truyện gần đây» trong lời nhắc kèm «(đáp án: …)» để ý
+  sau không lần nào cũng «hoá ra là Sóc Nhỏ».
+- Test: thư mục tạm của việc Kaggle đặt lại được (`kaggle_job.JOB_TMP`) — hai test cùng dùng `/tmp/rm_job_0` chạy song song
+  thì test này dời mất video của test kia (lỗi cũ, lộ ra khi phần dựng lâu hơn). `tests/test_v180.py`; cập nhật
+  `tests/test_kids.py` (truyện mẫu có câu móc + đáp án), `tests/test_kids_variety.py`, `tests/test_v170.py`.
+
 ## 1.7.0 — Truyện bé giữ chân người xem Shorts: mở bằng mặt nhân vật, không thẻ tiêu đề, video 45-60 giây, cú cận mặt, ảnh bìa sạch, giờ YouTube 11:00 / 17:00 (30/11/2026)
 
 YouTube Studio 30/11 (kênh «Kể Bé Nghe»): mỗi Short lên khoảng 1.000 lượt ngày đầu rồi đứng hẳn (400/430 lượt từ bảng tin

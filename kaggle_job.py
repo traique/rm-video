@@ -395,6 +395,9 @@ def mounted_ambient(token: str, root: str = "/kaggle/input") -> str | None:
     return None
 
 
+JOB_TMP = "/tmp/rm_job"        # thư mục tạm từng việc (+ "_0", "_1"…); test đặt riêng để chạy song song không giẫm nhau
+
+
 async def run_one(spec: dict, tmp: str) -> dict:
     import core_video
     from rmvideo.media import filtergraph
@@ -475,7 +478,7 @@ def main(spec: dict, out_dir: str = "/kaggle/working"):
         sp = {**{x: spec[x] for x in ("settings", "ref_b64", "ref_ext") if x in spec}, **sp}
         tag = "" if spec.get("kind") != "batch" else f"_{k}"
         try:
-            res = asyncio.run(run_one(sp, f"/tmp/rm_job{tag or '_0'}"))
+            res = asyncio.run(run_one(sp, f"{JOB_TMP}{tag or '_0'}"))
             res.setdefault("token", sp.get("token", ""))     # Botkeep đối chiếu: kết quả đúng của việc này
             if res.get("video"):
                 shutil.move(res.pop("video"), os.path.join(out_dir, f"output{tag}.mp4"))   # /tmp và /kaggle/working khác ổ

@@ -96,8 +96,10 @@ def test_norm_heads_maps_raw_boxes_to_output_frame():
 
 def test_hook_image_prompt_close_up_main_character():
     b = {"main": "orange_cat", "setting": DATA["settings"][0]["id"]}
-    p = prompts.hook_image_prompt({"hook": "Ai đã ăn sạch hộp bánh của Mèo Cam?", "prop_en": "cookie box"}, b, DATA,
+    p = prompts.hook_image_prompt({"hook": "Hộp bánh của Mèo Cam cứ kêu lục cục!", "prop_en": "cookie box"}, b, DATA,
                                   use_lora=True)
+    q = prompts.hook_image_prompt({"hook": "Ai đã ăn sạch hộp bánh của Mèo Cam?", "prop_en": "cookie box"}, b, DATA)
+    assert "holding" not in q and prompts.HOOK_FACE_EN in q                  # 1.8.0: câu hỏi -> chỉ gương mặt
     assert p.startswith("Exactly one character in the picture, alone: extreme close-up portrait of Orange Cat")
     assert "meocam Orange Cat" in p and prompts.HOOK_FACE_EN in p and "holding the cookie box" in p
     assert "standing on two legs" not in p and len(p.split()) <= prompts.PROMPT_WORDS_MAX

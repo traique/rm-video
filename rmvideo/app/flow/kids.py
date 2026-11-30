@@ -148,7 +148,9 @@ async def _finish_kids(job: Job, brief: dict, res: dict, col: dict | None, st0: 
     job.out_dur = float(res.get("duration") or 0.0)
     attempts = res.get("attempts") or []
     job.script = (f"🧸 {title}\n{story_mod.describe(brief, data)}\n\n"
-                  + (f"🎣 {st.get('hook')} [{st.get('hook_text')}]\n\n" if st.get("hook") else "") + story_mod.script_text(st)
+                  + (f"🎣 {st.get('hook')} [{st.get('hook_text')}]\n" if st.get("hook") else "")
+                  + (f"🔑 Đáp án: {st.get('answer_vi')} (lộ ở cảnh {st.get('reveal_scene')})\n" if st.get("answer_vi") else "")
+                  + ("\n" if st.get("hook") or st.get("answer_vi") else "") + story_mod.script_text(st)
                   + (f"\n\n(model viết {len(attempts)} lượt)" if len(attempts) > 1 else ""))
     t = res.get("timings") or {}
     job.note("ℹ️ Kaggle (GPU): " + (f"viết {t.get('llm', 0):.0f}s, " if not st0 and not col else "")

@@ -285,6 +285,12 @@ Nâu, Mèo Cam, Sóc Nhỏ), một bài học, 2 từ tiếng Anh, giọng kể 
 truyện theo đề, FLUX.1-schnell 4-bit vẽ 8 cảnh, VieNeu đọc, FFmpeg dựng; Botkeep chỉ chọn đề, kiểm, giao và đăng. Kế hoạch và lý do
 từng lựa chọn: `docs/KE_HOACH_KIDS_STORY.md`.
 
+**Truyện gây cấn (1.8.0)**: mỗi truyện là MỘT câu hỏi mở — chính là câu móc («Ai đã lấy chiếc giỏ của Gấu Nâu?») — giữ bí mật
+tới cảnh 6-7 (`answer_vi`, `reveal_scene`); cảnh 2-5 mỗi cảnh thêm một điều mới (manh mối, đoán sai, chuyện tệ hơn, đếm
+ngược), ít nhất 2 cảnh kết bằng câu móc; một lúc bé thấy manh mối trước nhân vật; đáp án bất ngờ mà vẽ được (bốn bạn / đồ vật /
+thiên nhiên, không thêm con vật mới); cảnh 8 chốt hài gọi lại câu móc. Câu dạy tiếng Anh chèn trước câu móc cuối cảnh, không
+vào cảnh lộ đáp án. Bộ kiểm bằng mã bắt đáp án lộ sớm, thiếu câu móc, đáp án không vẽ được.
+
 **Ý truyện (1.4.1)**: trước khi viết, Gemini nghĩ 4 ý truyện khác kiểu nhau (bí ẩn, giải cứu, hài, đua giờ, hiểu lầm, phiêu lưu…),
 tránh ý của các truyện gần đây, rồi một lượt AI khác chọn ý mở đầu có chuyện ngay, hồi hộp, có bất ngờ bé không đoán được. Truyện
 viết theo ý đó; lời nhắc chỉ giữ bộ xương (cảnh 1 có chuyện ngay, leo thang, gần cuối xoay chiều, cảnh 8 kết) và giới hạn kỹ

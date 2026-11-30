@@ -42,6 +42,7 @@ NORTH_VI = "bố, quả bóng, cái mũ, cái ô, bít tất, bát, thìa, ngã,
 
 
 EXAMPLE_HOOK = ("Ôi, con diều cứ rớt hoài, Sóc Nhỏ phải làm sao đây?", "DIỀU RỚT HOÀI!")
+EXAMPLE_ANSWER = ("Gấu Nâu cầm diều", 6)    # 1.8.0: đáp án câu móc + cảnh lộ đáp án của truyện mẫu
 EXAMPLE_PROP = "con diều"       # ví dụ chỉ ghi tiếng Việt: KHÔNG đưa từ tiếng Anh trong kho (kite, candy, box…) vào lời nhắc
 # Ánh sáng theo lời kể (đo thật mẫu 32: «trời sắp tối» mà ảnh nắng trưa; FLUX bỏ qua «as evening approaches» nhẹ nhàng)
 LIGHTING_VI = (
@@ -102,7 +103,8 @@ def example_sentences() -> list[str]:
 
 
 def _example_block() -> str:
-    return (f"  hook: {EXAMPLE_HOOK[0]} · hook_text: {EXAMPLE_HOOK[1]} · prop_vi: {EXAMPLE_PROP}\n"
+    return (f"  hook: {EXAMPLE_HOOK[0]} · hook_text: {EXAMPLE_HOOK[1]} · answer_vi: {EXAMPLE_ANSWER[0]} · reveal_scene: "
+            f"{EXAMPLE_ANSWER[1]} · prop_vi: {EXAMPLE_PROP}\n"
             + "\n".join(f"  Cảnh {i}: {t}\n    characters: {c} · action_en: {a}" for i, (t, c, a) in enumerate(EXAMPLE, 1)))
 
 
@@ -141,6 +143,12 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
         if pitch.get("things"):        # 1.4.2 (job 12-13): ý không định trước đồ vật -> 4 lượt liền «mới nhắc tới 2»
             text += ("Ý này dùng: " + ", ".join(f"«{t}»" for t in pitch["things"])
                      + " — giữ đủ các thứ đó trong lời kể, viết đúng chữ như vậy.\n")
+        if pitch.get("question"):      # 1.8.0: câu hỏi mở giữ bé tới cuối
+            text += (f"Câu hỏi bé thắc mắc suốt truyện: «{pitch['question']}»"
+                     + (f" — đáp án: «{pitch['answer']}», CHỈ lộ ở cảnh {story_mod.REVEAL_MIN} hoặc 7" if pitch.get("answer") else "")
+                     + ".\n")
+        if pitch.get("peek"):
+            text += f"Chỗ bé thấy trước nhân vật: {pitch['peek']}\n"
     else:
         idea = story_mod.plot_premise(brief, data)
         text += (f"Chuyện xảy ra: {main['name_vi']} {conflict['vi']}."
@@ -161,15 +169,26 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
     if avoid:       # phản hồi 21/11: «lúc nào cũng chạy rồi té» — nhớ chi tiết các truyện gần đây để đổi chuyện
         text += ("Mấy truyện gần đây ĐÃ CÓ những chi tiết sau: " + ", ".join(avoid) + ". Truyện hôm nay KHÔNG dùng lại các "
                  "chi tiết / đồ vật đó; rắc rối và cách giải quyết phải khác hẳn.\n")
-    text += (f"\nĐúng {story_mod.N_SCENES} cảnh. Chỉ có BỘ XƯƠNG sau, còn lại tự do (thử mấy lần, ai giúp, có điệp khúc hay "
-             "không, bài học nói ra hay chỉ làm — tuỳ truyện; KHÔNG theo khuôn «thử ba lần, bạn tới giúp, nói bài học»):\n"
+    text += (f"\nĐúng {story_mod.N_SCENES} cảnh. Chỉ có BỘ XƯƠNG HỒI HỘP sau, còn lại tự do (thử mấy lần, ai giúp, có điệp khúc "
+             "hay không, bài học nói ra hay chỉ làm — tuỳ truyện; KHÔNG theo khuôn «thử ba lần, bạn tới giúp, nói bài học»). Bé "
+             "xem tới cuối vì muốn biết ĐÁP ÁN của câu móc, nên truyện là MỘT câu hỏi mở được giữ bí mật tới gần cuối:\n"
              "  - Cảnh 1: câu ĐẦU TIÊN đã là điều lạ / rắc rối / tiếng động bất ngờ của truyện (người xem lướt đi ngay nếu 3 "
-             "giây đầu chưa có gì xảy ra); giới thiệu nhân vật, bối cảnh lồng vào câu sau. KHÔNG mở bằng tả thời tiết, «Hôm "
-             "nay…», «Ngày xửa ngày xưa», «Một buổi sáng…».\n"
-             "  - Giữa truyện: chuyện LEO THANG tới lúc căng nhất; nhiều cảnh kết bằng một câu móc («Bỗng…», tiếng động lạ, "
-             "chuyện sắp hỏng, hay một câu hỏi bé) để bé muốn nghe tiếp.\n"
-             "  - Gần cuối: một chỗ XOAY CHIỀU / BẤT NGỜ mà bé không đoán trước.\n"
-             "  - Cảnh 8: kết vui hoặc ấm, càng hay nếu có chi tiết hài khiến bé bật cười; KHÔNG «các bé ơi», không dặn dò.\n"
+             "giây đầu chưa có gì xảy ra), và bé hiểu ngay CÂU HỎI của truyện (đúng câu hỏi của `hook`: ai? cái gì? có kịp "
+             "không?); giới thiệu nhân vật, bối cảnh lồng vào câu sau. KHÔNG mở bằng tả thời tiết, «Hôm nay…», «Ngày xửa ngày "
+             "xưa», «Một buổi sáng…».\n"
+             f"  - Cảnh 2 tới {story_mod.REVEAL_MIN - 1}: MỖI cảnh thêm MỘT điều mới — một manh mối, một lần đoán sai buồn cười, "
+             "hay chuyện tệ hơn (đồng hồ đếm ngược: «trời sắp mưa», «bánh sắp nguội», «mẹ sắp về») — nhưng KHÔNG trả lời câu "
+             f"hỏi. Ít nhất {story_mod.CLIFF_MIN} cảnh KẾT bằng câu móc khiến bé muốn xem cảnh sau («Bỗng…», «Ai ngờ…», tiếng "
+             "động lạ, câu hỏi, bỏ lửng «…»).\n"
+             "  - Một lúc BÉ THẤY TRƯỚC nhân vật: người kể chỉ cho bé một manh mối nhỏ mà nhân vật chưa thấy («Bé có thấy cái "
+             "đuôi vàng sau bụi hoa không? Gấu Nâu thì chưa thấy đâu!») — bé hồi hộp muốn nhắc nhân vật; `action_en` cảnh đó vẽ "
+             "manh mối ấy.\n"
+             f"  - Cảnh {story_mod.REVEAL_MIN} hoặc 7: LỘ ĐÁP ÁN — bất ngờ mà hợp lý (manh mối trước đó dẫn tới), có chi tiết "
+             "hài; đây cũng là chỗ xoay chiều.\n"
+             "  - Cảnh 8: kết vui hoặc ấm, câu cuối là một cú chốt hài gọi lại câu móc / hình ảnh cảnh 1 (bé muốn xem lại); "
+             "KHÔNG «các bé ơi», không dặn dò.\n"
+             "  - Đáp án phải VẼ ĐƯỢC: một trong bốn bạn, một đồ vật, hay thời tiết / thiên nhiên (gió, mưa, quả rơi…); KHÔNG "
+             "thêm con vật hay người mới (hình chỉ vẽ bốn bạn).\n"
              "Cách kể:\n"
              f"- Mỗi cảnh 1-3 câu ngắn, {story_mod.SCENE_MIN + 6}-{story_mod.SCENE_MAX - 6} chữ; cả truyện "
              f"{story_mod.WORDS_MIN + 10}-{story_mod.WORDS_MAX - 15} chữ (video chỉ 45-60 giây, dài hơn là bị cắt; bỏ câu tả "
@@ -182,7 +201,8 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
              "một bạn khác; mỗi bạn được nhắc trong lời phải có trong `characters` của cảnh.\n"
              f"- Tiểu từ «nha», «hen» ở cuối câu: cả truyện tối đa {story_mod.TAIL_MAX} lần (nhiều quá nghe ngang); câu móc "
              "không kết bằng «nha». Câu kết bình thường bằng dấu chấm / chấm than.\n"
-             f"- `hook`: câu nói ĐẦU video (3 giây đầu quyết định bé xem tiếp hay lướt): MỘT câu hỏi hoặc câu cảm "
+             f"- `hook`: câu nói ĐẦU video (3 giây đầu quyết định bé xem tiếp hay lướt), tốt nhất là CÂU HỎI mà cả truyện trả lời "
+             "ở cảnh lộ đáp án: MỘT câu hỏi hoặc câu cảm "
              f"{story_mod.HOOK_WORDS[0]}-{story_mod.HOOK_WORDS[1]} chữ (tối đa 50 ký tự: câu này cũng là tiêu đề YouTube), "
              "gợi ngay chuyện sắp xảy ra và nhân vật chính, không "
              "kể trước cách giải quyết; nêu điều lạ / rắc rối CỤ THỂ (đồ gì, của ai, chuyện gì) như «Ai đã ăn sạch hộp bánh "
@@ -202,6 +222,10 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
              "back in surprise, hugging tightly…), KHÔNG đứng yên nhìn thẳng; không tả ngoại hình hay quần áo (đã có sẵn), "
              "không chữ. CHỈ tả thứ VẼ ĐƯỢC: KHÔNG có bóng (shadow), bóng tối, tiếng động, mùi, gió, thứ vô hình — chuyện có cái "
              "bóng lạ / tiếng động lạ thì tả nhân vật đang phản ứng (hiding behind a tree, peeking out, ears perked up).\n"
+             "- Trước cảnh lộ đáp án, `action_en` KHÔNG vẽ đáp án (bé nhìn hình là đoán ra mất): chỉ vẽ nhân vật đang tìm, đoán, "
+             "phản ứng, hay một manh mối nhỏ (dấu chân, vụn bánh, cái đuôi ló ra).\n"
+             "- `answer_vi`: đáp án ngắn (1-6 chữ) cho câu hỏi của câu móc, ví dụ «Sóc Nhỏ mượn giỏ», «cơn gió»; `reveal_scene`: "
+             f"số cảnh lộ đáp án ({story_mod.REVEAL_MIN} hoặc 7), đáp án phải được nói rõ trong lời cảnh đó.\n"
              "- `prop_vi` / `prop_en`: MỘT đồ vật chính xuyên suốt truyện (ví dụ «cái thang gỗ» / «wooden ladder»): tiếng Việt "
              "1-3 chữ, tên tiếng Anh 1-3 từ. Đồ vật này phải có trong lời kể cảnh 1 hoặc 2 và được tả trong `action_en` của mọi "
              "cảnh nó xuất hiện (bé phải THẤY nó trong hình).\n"
@@ -215,6 +239,8 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
              "thả diều, chạy rồi rớt / té):\n" + _example_block() + "\n")
     if feedback and previous:
         draft = (f"Tiêu đề: {previous.get('title', '')}\nCâu móc: {previous.get('hook', '')} | Chữ to: {previous.get('hook_text', '')}\n"
+                 + (f"Đáp án: {previous.get('answer_vi')} (lộ ở cảnh {previous.get('reveal_scene')})\n"
+                    if previous.get("answer_vi") else "")
                  + "\n".join(f"Cảnh {i}: {sc.get('text', '')}" for i, sc in enumerate(previous.get("scenes") or [], 1)))
         text += ("\nBẢN NHÁP TRƯỚC (giữ cốt truyện, lời thoại hay, chỗ bất ngờ, nét riêng của bản này):\n" + draft
                  + "\nBản nháp chưa đạt vì:\n" + "\n".join(f"- {p}" for p in feedback)
@@ -224,7 +250,8 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
         text += ("\nBản trước chưa đạt vì:\n" + "\n".join(f"- {p}" for p in feedback)
                  + "\nViết lại TOÀN BỘ truyện, sửa đúng các lỗi trên và giữ ý hay. Kiểm lại trước khi trả: đủ 8 cảnh"
                  + (", có ít nhất 3 thứ trong: " + must if must else "")
-                 + ", không chữ tiếng Anh trong lời, action_en bằng tiếng Anh, có hook, hook_text, prop_vi và prop_en.")
+                 + ", không chữ tiếng Anh trong lời, action_en bằng tiếng Anh, có hook, hook_text, answer_vi, reveal_scene, prop_vi "
+                 "và prop_en.")
     return text
 
 
@@ -246,6 +273,11 @@ REVISE_CHECK = (
     "trước ngoặc chưa?\n"
     "11. CUỐN chưa? Nhiều cảnh có kết bằng câu móc? Rắc rối có chi tiết hài + tiếng động? Cảm xúc tả qua hành động (tai cụp, "
     "đuôi rũ) thay vì gọi tên? Bạn chính có dùng nét riêng / câu cửa miệng? Cảnh 8 có kết vui / ấm, có chi tiết hài?\n"
+    "12. HỒI HỘP chưa? Câu hỏi của câu móc có bị trả lời (hay lộ qua hình / lời) TRƯỚC cảnh lộ đáp án không — có thì giấu lại? "
+    "Mỗi cảnh trước đó có thêm một ĐIỀU MỚI (manh mối, đoán sai, chuyện tệ hơn, đếm ngược) không, hay chỉ kể lại? Có ít nhất 2 "
+    "cảnh kết bằng câu móc? Có một lúc bé thấy manh mối trước nhân vật?\n"
+    "13. Đáp án có BẤT NGỜ mà hợp lý (bé nghe xong «à, ra vậy!») không? Đáp án là bốn bạn / đồ vật / thiên nhiên, không thêm "
+    "con vật hay người mới? Câu cuối có chốt hài gọi lại câu móc?\n"
     "Không chỉ sửa lỗi: hãy NÂNG bản nháp lên mức một cuốn sách tranh hay — thêm chi tiết ngộ nghĩnh, bớt câu nhạt, giữ cốt truyện.")
 
 
@@ -253,10 +285,11 @@ def revise_messages(story: dict, brief: dict, data: dict, channel: dict) -> list
     """Lượt tự soát: bản nháp + checklist -> bản sửa cùng schema (giữ đề, giữ các đồ vật phải nhắc tới)."""
     import json
     must = ", ".join(f"«{w['vi']}»" for w in story_mod.must_mention(brief, data))
-    draft = {k: story.get(k) for k in ("title", "hook", "hook_text", "scenes", "description", "hashtags")}
+    draft = {k: story.get(k) for k in ("title", "hook", "hook_text", "answer_vi", "reveal_scene", "scenes", "description",
+                                       "hashtags")}
     text = ("Đây là bản nháp truyện (JSON):\n" + json.dumps(draft, ensure_ascii=False, indent=1)
             + "\n\nSoát theo checklist, chỗ nào chưa đạt thì SỬA, chỗ đã tốt thì giữ nguyên:\n" + REVISE_CHECK
-            + f"\n\nGiữ đúng: 8 cảnh, mỗi cảnh 1-3 câu ngắn, cả truyện tối đa {story_mod.WORDS_MAX} chữ (video 45-60 giây), "
+            + f"\n\nGiữ đúng: 8 cảnh, đáp án chỉ lộ ở cảnh `reveal_scene` (6 hoặc 7), mỗi cảnh 1-3 câu ngắn, cả truyện tối đa {story_mod.WORDS_MAX} chữ (video 45-60 giây), "
             "thuần tiếng Việt (không chữ tiếng Anh), vẫn có ít nhất 3 thứ trong: "
             + (must + ", " if must else "") + "action_en bằng tiếng Anh, cùng nhân vật chính. Trả JSON đầy đủ cùng schema.")
     return [{"role": "system", "content": system_prompt(channel)}, {"role": "user", "content": text}]
@@ -285,13 +318,16 @@ def schema(data: dict) -> dict:
             "properties": {"title": {"type": "string", "minLength": 6, "maxLength": story_mod.TITLE_MAX + 10},
                            "hook": {"type": "string", "minLength": 10, "maxLength": 110},
                            "hook_text": {"type": "string", "minLength": 4, "maxLength": 32},
+                           "answer_vi": {"type": "string", "minLength": 2, "maxLength": 60},     # 1.8.0
+                           "reveal_scene": {"type": "integer"},
                            "prop_vi": {"type": "string", "minLength": 2, "maxLength": 40},
                            "prop_en": {"type": "string", "minLength": 3, "maxLength": 40},
                            "scenes": {"type": "array", "items": scene, "minItems": story_mod.N_SCENES,
                                       "maxItems": story_mod.N_SCENES},
                            "description": {"type": "string", "maxLength": 1200},
                            "hashtags": {"type": "array", "items": {"type": "string", "maxLength": 40}, "maxItems": 4}},
-            "required": ["title", "hook", "hook_text", "prop_vi", "prop_en", "scenes", "description", "hashtags"],
+            "required": ["title", "hook", "hook_text", "answer_vi", "reveal_scene", "prop_vi", "prop_en", "scenes", "description",
+                         "hashtags"],
             "additionalProperties": False}
 
 
@@ -427,8 +463,10 @@ def hook_image_prompt(story: dict, brief: dict, data: dict, use_lora: bool = Fal
     emo = emotion_en(hook)
     face = emo if emo.startswith(HOOK_EMOTIONS_KEEP) else HOOK_FACE_EN
     prop_en = str(story.get("prop_en") or "").strip()
+    # 1.8.0: câu móc là CÂU HỎI («Ai lấy chiếc giỏ của Gấu Nâu?») thì chỉ vẽ gương mặt đang ngạc nhiên — cầm đồ vật trong tay
+    # là lộ / ngược với câu hỏi; câu cảm về đồ vật («Cái giỏ cứ tự lăn đi!») thì cầm đồ vật lên cạnh mặt
     hold = (f", holding the {prop_en} up next to the face" if prop_en and story_mod.is_english(prop_en)
-            and not PROP_LOST_RE.search(hook.lower()) else "")
+            and not PROP_LOST_RE.search(hook.lower()) and not hook.rstrip(" »\"'").endswith("?") else "")
     desc = ((c.get("lora_token", "") + " ") if use_lora and c.get("lora_token") else "") + c["prompt_en"]
     setting = story_mod.by_id(data["settings"], brief["setting"]).get("en", "")
     return (f"Exactly one character in the picture, {ONLY_EN[1]}: extreme close-up portrait of {c['name_en']}, the face and "

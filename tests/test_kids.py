@@ -129,7 +129,7 @@ def _good_story(brief):
     vis = [w["vi"] for w in brief["words"]]
     lesson = story.by_id(DATA["lessons"], brief["lesson"])
     base = [                                                # 1.7.0: truyện 80-115 chữ, cảnh 6-22 chữ (video 45-60 giây)
-        "Hôm nay Thỏ Trắng ra đồi chơi, gặp Gấu Nâu ở gốc cây.",
+        "Thỏ Trắng ra đồi chơi, gặp Gấu Nâu ở gốc cây. Bỗng có tiếng sột soạt…",   # 1.8.0: ≥ 2 cảnh đầu kết bằng câu móc
         f"Thỏ Trắng thấy {vis[0]} đẹp ghê, muốn mang về cho Mèo Cam.",
         "Bịch! Thỏ Trắng lỡ tay làm rơi mất rồi. Bé đoán xem ai chạy tới?",
         "Thỏ Trắng nói: «Cố lên, thử lại nào.» Thỏ Trắng cúi xuống nhặt.",
@@ -149,7 +149,7 @@ def _good_story(brief):
     scenes = [{"text": t, "characters": ["white_rabbit", "brown_bear"], "action_en": "White Rabbit talks to Brown Bear"}
               for t in base]
     return {"title": f"Thỏ Trắng và {vis[0]} trên đồi", "hook": f"Ôi, {vis[0]} rớt mất rồi, làm sao đây?",
-            "hook_text": "rớt mất rồi", "scenes": scenes, "description": "Truyện dạy bé xin lỗi.",
+            "hook_text": "rớt mất rồi", "answer_vi": "Gấu Nâu giúp", "reveal_scene": 6, "scenes": scenes, "description": "Truyện dạy bé xin lỗi.",
             "hashtags": ["#BeXinLoi", "bai hoc"]}
 
 
@@ -206,7 +206,7 @@ def test_validate_good_and_bad():
     probs = story.validate(nha, brief, DATA)
     assert any("«nha/hen»" in p for p in probs) and any("câu móc không kết" in p for p in probs)
     rep = json.loads(json.dumps(st))
-    rep["scenes"][1]["text"] += " Hôm nay Thỏ Trắng ra đồi chơi, gặp Gấu Nâu ở gốc cây."   # câu của cảnh 1 lặp lại
+    rep["scenes"][1]["text"] += " Thỏ Trắng ra đồi chơi, gặp Gấu Nâu ở gốc cây."          # câu của cảnh 1 lặp lại
     assert any("lặp câu/cụm" in p and "ra đồi chơi" in p for p in story.validate(rep, brief, DATA))
     assert story.repeated_sentences(["Cố lên thử lại nào. Cố lên thử lại nào.", "Cố lên thử lại nào. Vui ghê."]) == []
     assert story.repeated_sentences(["Cố lên thử lại nào. Cố lên thử lại nào."] * 2) == [("cố lên thử lại nào", 4)]
@@ -806,8 +806,8 @@ def test_prompts_and_schema():
     u2 = prompts.user_prompt(brief, DATA, ["cảnh 1 thiếu hook"])
     assert "chưa đạt vì" in u2 and "thiếu hook" in u2
     sch = prompts.schema(DATA)
-    assert sch["properties"]["scenes"]["minItems"] == 8 and set(sch["required"]) == {"title", "hook", "hook_text", "scenes",
-                                                                                       "description", "hashtags", "prop_vi", "prop_en"}
+    assert sch["properties"]["scenes"]["minItems"] == 8 and set(sch["required"]) == {
+        "title", "hook", "hook_text", "answer_vi", "reveal_scene", "scenes", "description", "hashtags", "prop_vi", "prop_en"}
     assert "prop_vi" in u and "wooden ladder" in u and "prop_vi: con diều" in u
     st0 = story.normalize(_good_story(brief), DATA)
     assert st0["hook_text"] == "RỚT MẤT RỒI!" and st0["hook"].endswith("?")
@@ -1119,6 +1119,7 @@ def test_kaggle_job_kids_end_to_end(tmp_path, monkeypatch):
             "image": {"model": "schnell"}, "llm": {}, "channel": kids_auto.channel(), "music": None, "token": "t1"}
     out_dir = tmp_path / "out"
     out_dir.mkdir()
+    monkeypatch.setattr(kaggle_job, "JOB_TMP", str(tmp_path / "rm_job"))     # song song: mỗi test một thư mục tạm
     res = kaggle_job.main(spec, str(out_dir))[0]
     assert res["ok"] and res["token"] == "t1" and res["story"]["title"] and res["srt"], res.get("error")
     assert "Thục Đoan" in voices and len(set(voices)) >= 2 and res["timings"]["voices"]   # lời thoại đọc giọng nhân vật
@@ -1264,7 +1265,8 @@ def test_writer_schema_and_backend(monkeypatch):
     sch = writer.gemini_schema(prompts.schema(DATA))
     dumped = json.dumps(sch)
     assert "minLength" not in dumped and "additionalProperties" not in dumped and "enum" in dumped
-    assert sch["propertyOrdering"] == ["title", "hook", "hook_text", "prop_vi", "prop_en", "scenes", "description", "hashtags"]
+    assert sch["propertyOrdering"] == ["title", "hook", "hook_text", "answer_vi", "reveal_scene", "prop_vi", "prop_en", "scenes",
+                                       "description", "hashtags"]
     seen = []
 
     async def fake(prompt, images=None, schema=None, label="", timeout=60, thinking="", model=""):
@@ -1307,6 +1309,7 @@ def test_kaggle_job_skips_llm_when_story_given(tmp_path, monkeypatch):
             "story": st, "attempts": [{"attempt": 1, "problems": [], "beats": [["ball", 1]]}]}
     out_dir = tmp_path / "out2"
     out_dir.mkdir()
+    monkeypatch.setattr(kaggle_job, "JOB_TMP", str(tmp_path / "rm_job"))     # song song: mỗi test một thư mục tạm
     res = kaggle_job.main(spec, str(out_dir))[0]
     # timings["llm"] gồm cả prefetch model ảnh: máy bận (pytest -n auto) có lúc quá 1 giây dù không gọi model chữ (1.5.3)
     assert res["ok"] and res["story"]["title"] == st["title"] and res["timings"]["llm"] < 5 and res["attempts"][0]["beats"]

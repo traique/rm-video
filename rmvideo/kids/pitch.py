@@ -9,7 +9,12 @@ là MỘT gợi ý trong số các ý; độ đa dạng đến từ khâu chọn
   3. Một lượt Gemini chấm từng ý (mở đầu có chuyện ngay, hồi hộp, bất ngờ bé không đoán được, dễ hiểu cho bé 3-6, khác các
      truyện gần đây) và chọn.
 Ý đã chọn vào brief["pitch"]; prompts.user_prompt viết truyện theo ý đó, tự quyết diễn biến từng cảnh. Lỗi gì cũng trả None:
-truyện viết theo ý gợi ý của khung như trước (không quy định từng cảnh)."""
+truyện viết theo ý gợi ý của khung như trước (không quy định từng cảnh).
+
+1.8.0 (yêu cầu 30/11: «cốt truyện hấp dẫn, gây cấn hơn để giữ chân bé»): mỗi ý là MỘT câu hỏi mở (`question`, chính là câu
+móc) với đáp án (`answer`) chỉ lộ ở cảnh 6-7 — bé xem tới cuối để biết đáp án — và một chỗ bé thấy manh mối trước nhân vật
+(`peek`). Đáp án phải vẽ được (bốn bạn / đồ vật / thiên nhiên; ảnh không có con vật lạ). Ít nhất 2 ý thuộc kiểu có câu hỏi
+mạnh (bí ẩn, đua giờ, hiểu lầm, giải cứu). Lượt chấm thêm tiêu chí câu hỏi giữ tới cuối và đáp án bất ngờ mà hợp lý."""
 from __future__ import annotations
 
 import logging
@@ -24,9 +29,10 @@ N_PITCHES = 4
 RECENT = story_mod.RECENT_IDEAS     # số truyện gần nhất đưa vào lời nhắc «đừng lặp ý» (1.5.3: 14 = một tuần, trước 6)
 TIMEOUT = 60.0
 KINDS = ("bí ẩn", "giải cứu", "hài", "đua giờ", "hiểu lầm", "phiêu lưu nhỏ", "tưởng tượng", "tình bạn", "khám phá")
+QUESTION_KINDS = ("bí ẩn", "đua giờ", "hiểu lầm", "giải cứu")      # 1.8.0: kiểu có sẵn câu hỏi mạnh giữ bé tới cuối
 MOODS = tuple(__import__("rmvideo.kids.bgm", fromlist=["MOODS"]).MOODS)     # màu nhạc = kho nhạc bé (một nguồn)
 
-PITCH_PROMPT = """Bạn là biên kịch truyện tranh hoạt hình ngắn cho bé 3-6 tuổi (video dọc ~80 giây, 8 cảnh, mỗi cảnh một bức tranh có 1-2 nhân vật). Nghĩ {n} Ý TRUYỆN thật khác nhau để chọn ra ý hay nhất.
+PITCH_PROMPT = """Bạn là biên kịch truyện tranh hoạt hình ngắn cho bé 3-6 tuổi (video dọc ~50 giây, 8 cảnh, mỗi cảnh một bức tranh có 1-2 nhân vật trong bốn bạn). Bé lướt qua ngay nếu giây đầu không có chuyện, và chỉ xem tới cuối khi có một CÂU HỎI muốn biết đáp án. Nghĩ {n} Ý TRUYỆN thật khác nhau để chọn ra ý hay nhất.
 Thế giới: {world}. Bốn bạn nhỏ: {cast}.
 Nhân vật chính: {main}. Bối cảnh: {setting}.
 Giá trị nhẹ nhàng truyện gửi gắm (thể hiện qua việc nhân vật làm, không giảng): {lesson}.
@@ -35,21 +41,24 @@ Một hướng gợi ý (có thể dùng, đổi, hoặc bỏ hẳn): {seed}
 Các truyện gần đây (KHÔNG lặp lại ý, rắc rối, đồ vật chính hay cách giải quyết của chúng):
 {recent}
 Yêu cầu mỗi ý:
-- Mỗi ý một KIỂU khác nhau, chọn trong: {kinds}.
+- Mỗi ý một KIỂU khác nhau, chọn trong: {kinds}; ít nhất 2 ý thuộc: {question_kinds}.
 - MỞ ĐẦU đã có chuyện xảy ra ngay (điều lạ, rắc rối, tiếng động bất ngờ), có lúc HỒI HỘP, và một BẤT NGỜ mà bé không đoán trước; kết vui hoặc ấm.
+- "question": CÂU HỎI bé thắc mắc từ giây đầu tới gần cuối (sẽ là câu nói đầu video), cụ thể: «Ai đã lấy chiếc giỏ của Gấu Nâu?», «Mèo Cam có kịp cứu bánh trước khi mưa không?».
+- "answer": đáp án BẤT NGỜ mà HỢP LÝ, chỉ lộ ở cảnh 6-7, giữa truyện có manh mối dẫn tới. Đáp án phải VẼ ĐƯỢC: một trong bốn bạn, một đồ vật, hay thời tiết / thiên nhiên (gió, mưa, quả rơi…) — KHÔNG thêm con vật hay người mới (tranh chỉ vẽ bốn bạn).
+- "peek": một lúc BÉ THẤY manh mối trước nhân vật (cái đuôi ló sau bụi, dấu chân nhỏ…) — bé muốn hét lên nhắc nhân vật.
 - Đơn giản, bé 3-6 tuổi hiểu được; an toàn (không bạo lực, không đáng sợ, không ai bị phạt).
 - Không theo khuôn «thử ba lần, bạn tới giúp, nói bài học».
 - "premise": 2-3 câu NGẮN tiếng Việt (tối đa 70 chữ) kể chuyện gì xảy ra ngay đầu, căng nhất ở đâu, bất ngờ gì, kết ra sao.
 - "things": ĐÚNG 3 thứ chép nguyên văn từ danh sách đồ vật / con vật / việc ở trên mà ý này dùng TỰ NHIÊN (là thứ nhân vật cầm, thấy, làm trong chuyện; bé sẽ học tên tiếng Anh của chúng).
 - "title": tiêu đề gây tò mò có tên {main}, không lộ kết.
 - "mood": playful (vui nhộn) / curious (tò mò, hồi hộp nhẹ) / tender (ấm áp).
-Trả về DUY NHẤT JSON: {{"pitches": [{{"kind": "...", "title": "...", "premise": "...", "mood": "...", "things": ["...", "...", "..."]}}]}}"""
+Trả về DUY NHẤT JSON: {{"pitches": [{{"kind": "...", "title": "...", "premise": "...", "question": "...", "answer": "...", "peek": "...", "mood": "...", "things": ["...", "...", "..."]}}]}}"""
 
 JUDGE_PROMPT = """Bạn là biên tập viên kênh truyện hoạt hình cho bé có hàng triệu lượt xem. Ba mẹ và bé đang lướt video: chỉ dừng lại nếu ngay giây đầu có chuyện, và xem tới cuối nếu truyện hồi hộp, có bất ngờ. Chấm từng ý truyện 1-10:
-(1) mở đầu có chuyện xảy ra ngay, khiến muốn biết chuyện gì tiếp theo;
-(2) có hồi hộp và một bất ngờ bé không đoán được (ý theo khuôn «thử ba lần, bạn giúp, rút bài học» tối đa 5 điểm);
-(3) bé 3-6 tuổi hiểu được, kể vừa 8 cảnh, mỗi cảnh 1-2 nhân vật;
-(4) khác hẳn các truyện gần đây: {recent}
+(1) mở đầu có chuyện xảy ra ngay, và CÂU HỎI của truyện khiến muốn biết đáp án tới mức xem hết;
+(2) câu hỏi được giữ tới gần cuối, giữa truyện mỗi cảnh thêm manh mối / đoán sai / chuyện tệ hơn; đáp án bất ngờ mà hợp lý, có chỗ bé thấy manh mối trước nhân vật (ý theo khuôn «thử ba lần, bạn giúp, rút bài học» tối đa 5 điểm);
+(3) bé 3-6 tuổi hiểu được, kể vừa 8 cảnh, mỗi cảnh 1-2 nhân vật, đáp án vẽ được (không con vật / người mới);
+(4) khác hẳn các truyện gần đây (cả kiểu đáp án): {recent}
 {items}
 Trả về DUY NHẤT JSON: {{"scores": [{{"i": số ý, "score": điểm}}], "best": số ý tốt nhất}}"""
 
@@ -62,6 +71,9 @@ try:
         premise: str
         mood: str = "playful"
         things: list[str] = []
+        question: str = ""
+        answer: str = ""
+        peek: str = ""
 
     class PitchesOut(BaseModel):
         pitches: list[_Pitch]
@@ -104,6 +116,8 @@ def problems(p: dict, recent_titles: Sequence[str]) -> list[str]:
         why.append("từ cấm " + ", ".join(bad))
     if title.strip().lower() in {t.strip().lower() for t in recent_titles}:
         why.append("trùng tiêu đề truyện cũ")
+    if story_mod.NEW_BEING_RE.search(p.get("answer", "")):        # 1.8.0: tranh chỉ có bốn bạn, đáp án phải vẽ được
+        why.append("đáp án là con vật / người mới (không vẽ được)")
     return why
 
 
@@ -114,7 +128,7 @@ def _parse(raw: str) -> list[dict]:
         if not isinstance(x, dict):
             continue
         p: dict[str, Any] = {k: story_mod.south_kids(re.sub(r"\s+", " ", str(x.get(k) or "")).strip().strip('"«»'))
-                             for k in ("kind", "title", "premise")}
+                             for k in ("kind", "title", "premise", "question", "answer", "peek")}
         p["mood"] = str(x.get("mood") or "").strip().lower()
         if p["mood"] not in MOODS:
             p["mood"] = "playful"
@@ -159,7 +173,8 @@ async def choose(brief: dict, data: dict, stories: Sequence[dict], models: Seque
     try:
         raw = await _ask(PITCH_PROMPT.format(n=N_PITCHES, world=data["world"]["name"], cast=cast, main=main, setting=setting,
                                              lesson=lesson, things=things, seed=seed_text(brief, data), recent=recent_txt,
-                                             kinds=", ".join(KINDS)), PitchesOut, models)
+                                             kinds=", ".join(KINDS), question_kinds=", ".join(QUESTION_KINDS)), PitchesOut,
+                            models)
         pool = _parse(raw)
     except Exception as e:
         log(f"Ý truyện: AI nghĩ ý lỗi ({writer.err_text(e)}), viết theo ý gợi ý của khung")
@@ -181,7 +196,9 @@ async def choose(brief: dict, data: dict, stories: Sequence[dict], models: Seque
         return None
     best, scores = 0, {}
     if len(ok) >= 2:
-        items = "\n".join(f"{k} | {p['kind']} | {p['title']} — {p['premise']}" for k, p in enumerate(ok))
+        items = "\n".join(f"{k} | {p['kind']} | {p['title']} — {p['premise']}"
+                          + (f" | câu hỏi: {p['question']} | đáp án: {p['answer']}" if p.get("question") else "")
+                          for k, p in enumerate(ok))
         try:
             import prompt_engine
             d = prompt_engine.loads_lenient(await _ask(JUDGE_PROMPT.format(recent="; ".join(titles) or "(chưa có)",
