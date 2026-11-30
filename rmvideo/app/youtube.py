@@ -64,6 +64,11 @@ UPLOAD_TIMEOUT = 1800
 SESSION_TTL = 6 * 86400        # địa chỉ phiên tải resumable của YouTube sống ~1 tuần: quá 6 ngày thì mở phiên mới
 VIEWS_AFTER, VIEWS_RETRY, VIEWS_GIVEUP = 24 * 3600, 6 * 3600, 7 * 86400
 KEEP_ITEMS = 300
+# Ảnh bìa riêng cho Shorts (1.7.0, kênh bé): YouTube bỏ qua ảnh bìa đặt trước khi xử lý xong video (tài liệu thumbnails.set)
+# -> chờ THUMB_WAIT sau khi tải lên, hỏi uploadStatus, «processed» mới đặt; chưa xong thì hỏi lại mỗi THUMB_RETRY, tối đa
+# THUMB_TRIES lần. YouTube từ chối hẳn (403: kênh chưa xác minh số điện thoại / chưa được đặt ảnh bìa Shorts) thì thôi đặt
+# cho kênh đó THUMB_OFF giây và báo admin một lần.
+THUMB_WAIT, THUMB_RETRY, THUMB_TRIES, THUMB_OFF = 10 * 60, 15 * 60, 8, 7 * 86400
 PENDING_MAX_AGE = 3 * 86400    # chờ quá 3 ngày (kênh dừng mà chưa kết nối lại): bỏ, để storage được dọn file
 # 401 / authError KHÔNG nằm đây: access token hết hạn giữa lúc tải (PUT tới 30 phút) cũng trả 401 -> bỏ token trong bộ
 # nhớ, thử lại như lỗi thường; refresh token bị thu hồi thì máy chủ OAuth trả invalid_grant -> dừng kênh.
@@ -144,7 +149,7 @@ def load_state(path: str | None = None) -> dict:
         st = {}
     for k in ("items",):
         st.setdefault(k, [])
-    for k in ("paused", "channels"):
+    for k in ("paused", "channels", "thumb_off"):
         st.setdefault(k, {})
     return st
 
@@ -423,6 +428,15 @@ async def set_thumbnail(ch: str, vid: str, path: str, session: aiohttp.ClientSes
         await _json(r)
 
 
+async def processed(ch: str, vid: str, session: aiohttp.ClientSession) -> str:
+    """status.uploadStatus của video («uploaded» = đang xử lý, «processed» = xong; «rejected» / «failed» / «deleted»)."""
+    tok = await access_token(ch, session)
+    async with session.get(f"{API}/videos", params={"part": "status", "id": vid}, headers=_auth(tok)) as r:
+        d = await _json(r)
+    items = d.get("items") or []
+    return str(((items[0].get("status") or {}) if items else {}).get("uploadStatus") or ("deleted" if not items else ""))
+
+
 async def long_uploads(ch: str, session: aiohttp.ClientSession) -> str:
     """status.longUploadsStatus của kênh (1.6.0): «allowed» = tải được video dài hơn 15 phút (kênh đã xác minh số điện
     thoại); khác đi thì YouTube từ chối video dài (rejectionReason «length»)."""
@@ -600,7 +614,11 @@ def after_facebook(ch: str, job: Any, path: str, title: str, desc: str, when: fl
     try:
         t, d = texts(str(getattr(job, "post", "") or ""), title, desc)
         at = slot_for(ch, when)
-        ok = enqueue(ch, int(job.id), path, t, d, at, tags=video_tags(ch, d))
+        thumb = ""
+        if ch == "kids":                          # 1.7.0: ảnh bìa riêng (sạch, không phụ đề) — đặt sau khi YouTube xử lý xong
+            thumb = next((str(p.get("path") or "") for p in getattr(job, "parts", None) or []
+                          if str(p.get("label", "")).startswith("Ảnh bìa") and os.path.isfile(str(p.get("path") or ""))), "")
+        ok = enqueue(ch, int(job.id), path, t, d, at, tags=video_tags(ch, d), thumb=thumb)
         if ok:
             logging.info("YouTube: xếp video #%s lên %s%s", job.id, CHANNELS[ch]["vi"],
                          f" lúc {_at(at)}" if at else (" (đăng ngay)" if when else ""))
@@ -643,7 +661,11 @@ async def _tick(now: float, session: aiohttp.ClientSession | None) -> str:
            and i.get("ch") in CHANNELS and i["ch"] not in st["paused"] and not missing(i["ch"])
            and float(i.get("publish") or 0) + VIEWS_AFTER <= now < float(i.get("publish") or 0) + VIEWS_GIVEUP
            and float(i.get("views_next") or 0) <= now]
-    if it is None and not due:
+    off = {ch for ch, o in st["thumb_off"].items() if float((o or {}).get("until") or 0) > now}
+    thumbs = [i for i in st["items"] if i.get("status") == "done" and i.get("yt_id") and i.get("thumb_wait")
+              and float(i.get("thumb_at") or 0) <= now and i.get("ch") in CHANNELS and i["ch"] not in st["paused"]
+              and i["ch"] not in off and not missing(i["ch"])]
+    if it is None and not due and not thumbs:
         return ""
     own = session is None
     s = session or _session()
@@ -651,6 +673,9 @@ async def _tick(now: float, session: aiohttp.ClientSession | None) -> str:
         msg = await _upload_one(it, now, s) if it else ""
         if due:
             await _update_views(due[0], now, s)
+        if thumbs:
+            tm = await _thumb_one(thumbs[0], now, s)
+            msg = "; ".join(x for x in (msg, tm) if x)
         return msg
     finally:
         if own:
@@ -716,7 +741,10 @@ async def _upload_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
         warn = (f"\n⚠️ YouTube để video ở chế độ «{info['privacyStatus']}» (bot yêu cầu «{want}»): mở YouTube Studio "
                 "kiểm tra (dự án Google Cloud có thể đang bị giới hạn).")
     thumb = str(it.get("thumb") or "")
-    if thumb and os.path.isfile(thumb):              # ảnh bìa riêng (video tổng hợp tuần): lỗi không làm hỏng video đã lên
+    if thumb and os.path.isfile(thumb) and not it.get("long"):
+        # Shorts (1.7.0): đặt ảnh bìa sau khi YouTube xử lý xong video (_thumb_one), đặt ngay thì YouTube bỏ qua
+        _patch(key, thumb_wait=True, thumb_at=max(now, time.time()) + THUMB_WAIT, thumb_tries=0)
+    elif thumb and os.path.isfile(thumb):            # ảnh bìa riêng (video tổng hợp tuần): lỗi không làm hỏng video đã lên
         try:
             await set_thumbnail(ch, vid, thumb, s)
         except Exception as e:
@@ -729,6 +757,54 @@ async def _upload_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
     await notify_admin(f"▶️ Đã {'hẹn đăng' if sched else 'đăng'} {name} lên YouTube ({vi}) lúc {at}: "
                        f"{it['title'][:80]}\n{link}{warn}")
     return f"{vi}: {'hẹn' if sched else 'đăng'} {vid} lúc {at}" + (" (cần kiểm tra)" if "⚠️" in warn else "")
+
+
+async def _thumb_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
+    """Đặt ảnh bìa riêng cho một Short đã tải lên (1.7.0): YouTube xử lý xong mới đặt; lỗi gì cũng không đụng tới video.
+    403 (kênh chưa được đặt ảnh bìa: chưa xác minh số điện thoại / chưa có quyền ảnh bìa Shorts) -> thôi đặt cho kênh đó
+    THUMB_OFF giây, báo admin một lần cách chọn khung đầu (sạch, không phụ đề) làm ảnh bìa trong ứng dụng YouTube."""
+    from state import notify_admin
+    key, ch, vid = it["key"], it["ch"], str(it["yt_id"])
+    vi, name = CHANNELS[ch]["vi"], _name(it)
+    path = str(it.get("thumb") or "")
+    tries = int(it.get("thumb_tries") or 0) + 1
+    if not os.path.isfile(path):
+        _patch(key, thumb_wait=False, thumb_why="file ảnh bìa không còn trên máy")
+        return ""
+    try:
+        up = await processed(ch, vid, s)
+        if up in ("rejected", "failed", "deleted"):
+            _patch(key, thumb_wait=False, thumb_why=f"video {up}")
+            return ""
+        if up != "processed":
+            if tries >= THUMB_TRIES:
+                _patch(key, thumb_wait=False, thumb_why=f"YouTube xử lý video quá lâu ({up or '?'})")
+            else:
+                _patch(key, thumb_tries=tries, thumb_at=now + THUMB_RETRY)
+            return ""
+        await set_thumbnail(ch, vid, path, s)
+    except Exception as e:
+        why = (str(e) or type(e).__name__)[:200]
+        err = e if isinstance(e, YTError) else None
+        if err is not None and err.status == 401:
+            _ACCESS.pop(ch, None)
+        if err is not None and err.status in (400, 403):
+            _patch(key, thumb_wait=False, thumb_why=why)
+            st = load_state()
+            st["thumb_off"][ch] = {"why": why, "at": now, "until": now + THUMB_OFF}
+            save_state(st)
+            await notify_admin(f"ℹ️ YouTube ({vi}): chưa đặt được ảnh bìa riêng cho Short ({why}). YouTube chỉ nhận ảnh bìa "
+                               "Shorts khi kênh đã xác minh số điện thoại (youtube.com/verify) và kênh được dùng ảnh bìa "
+                               "Shorts. Bot thôi thử 7 ngày. Trong lúc đó: ứng dụng YouTube → mở Short → Chỉnh sửa → Hình "
+                               "thu nhỏ → chọn khung ĐẦU (khung đầu không phụ đề, có chữ móc to).")
+            return f"{vi}: không đặt được ảnh bìa ({why})"
+        if tries >= THUMB_TRIES:
+            _patch(key, thumb_wait=False, thumb_why=why)
+        else:
+            _patch(key, thumb_tries=tries, thumb_at=now + THUMB_RETRY, thumb_why=why)
+        return ""
+    _patch(key, thumb_wait=False, thumb_done=True, thumb_why="")
+    return f"{vi}: đã đặt ảnh bìa riêng cho {name}"
 
 
 async def _update_views(it: dict, now: float, s: aiohttp.ClientSession) -> None:

@@ -26,11 +26,13 @@ N_SCENES = 8
 # model viết truyện THUẦN TIẾNG VIỆT cho bé 3-6 tuổi (câu ngắn, tiếng động, điệp khúc ba lần) và chỉ cần nhắc tới đồ vật /
 # màu / con vật của hôm nay; mã chèn «À, trái banh đó tiếng Anh là ball. Bé nói theo nè: ball!» ngay cảnh đồ vật đó xuất hiện
 # (cách các kênh dạy tiếng Anh cho bé làm), thẻ nghĩa + câu ôn từ + màn kết nhắc lại.
-WORDS_MIN, WORDS_MAX = 130, 200       # đo thật 19/11: 221 chữ + 3 câu dạy -> 91,6 s dù đã đọc nhanh 1,15x (QA 88 s)        # chữ model viết (chưa kể ~12 chữ/từ mã chèn + câu ôn từ): đo 129 chữ -> 62 giây
-WORDS_HARD = 95
-WORDS_BLOCK = WORDS_MAX + 15           # dài hơn mức này thì CHẶN (video không vừa 88 giây dù đọc nhanh)                        # dưới mức này thì không chấp nhận dù đã hết lượt
+# chữ model viết (chưa kể ~12 chữ/từ mã chèn + câu ôn từ). Đo 19/11: 129 chữ -> 62 giây; 221 chữ + 3 câu dạy -> 91,6 s.
+# 1.7.0 (YouTube Studio 30/11: video 87 giây xem trung bình 0:22 = 25,8%): video 45-60 giây -> truyện 80-115 chữ, 2 từ.
+WORDS_MIN, WORDS_MAX = 80, 115
+WORDS_HARD = 60                        # dưới mức này thì không chấp nhận dù đã hết lượt
+WORDS_BLOCK = WORDS_MAX + 15           # dài hơn mức này thì CHẶN (video không vừa 62 giây dù đọc nhanh)
 EN_ALSO_VI = {"run"}                   # chữ tiếng Anh trong kho trùng chữ tiếng Việt («run rẩy»): không coi là chen tiếng Anh
-SCENE_MIN, SCENE_MAX = 10, 38          # chữ mỗi cảnh
+SCENE_MIN, SCENE_MAX = 6, 22           # chữ mỗi cảnh (1.7.0: trước 10-38)
 QUESTIONS_MAX = 2                      # câu hỏi tối đa một cảnh (đo thật: model hỏi dồn 5 câu cho đủ chữ)
 HOOK_WORDS = (4, 14)                   # câu móc 3 giây đầu: 4-12 chữ (đo thật: 15 chữ -> móc kéo dài 4,3 giây)
 TAIL_WORDS = ("nha", "hen", "nhé", "nghen")   # tiểu từ cuối câu: dùng ít thôi (phản hồi 19/11: «quá nhiều nha ở cuối câu»)
@@ -44,14 +46,19 @@ TITLE_STOP = {"và", "với", "của", "cho", "ở", "trong", "trên", "dưới"
               "nay", "ngày", "lần", "đầu", "tiên", "nhỏ", "to", "bé", "mới", "cũ", "vui", "buồn", "ghê", "quá", "lắm",
               # từ trừu tượng hay gặp trong tiêu đề (job 3 ngày 24/11: «Bí mật dưới cái mền» bị báo thiếu «bí», «mật»)
               "bí", "mật", "điều", "kỳ", "kì", "lạ", "bất", "ngờ", "phép", "giấc", "mơ", "thật", "biết", "đâu"}
-AVOID_BEAT_SCENES = {2, 5, 7}          # cảnh 3 (biến cố), 6 (cao trào), 8 (kết) không chen câu dạy từ (trừ lời chào)
+# cảnh 3 (biến cố), 6 (cao trào), 8 (kết) không chen câu dạy từ; 1.7.0: cả cảnh 1-2 — 15 giây đầu là lúc người xem quyết định
+# ở lại hay lướt (YouTube Studio 30/11: mất nửa người xem trong 10 giây sau câu móc), câu «Bé nói theo nè» làm chuyện khựng lại
+EARLY_SCENES = {0, 1}
+AVOID_BEAT_SCENES = {0, 1, 2, 5, 7}
+LATE_BEAT_SCENES = (3, 4, 6, 2, 5)    # đồ vật chỉ nhắc ở cảnh 1-2: dạy ở cảnh êm sau đó (cảnh 4, 5, 7; hết chỗ thì 3, 6)
 RECENT_DAYS = 30                       # không lặp bộ ba đề / bộ từ trong chừng này ngày
-N_WORDS = (3,)                         # số từ tiếng Anh mỗi truyện: bé nhỏ nên 3 là vừa (4 làm truyện hết chỗ kể)
+N_WORDS = (2,)                         # số từ tiếng Anh mỗi truyện (1.7.0: 2 — video 45-60 giây; trước 3)
 TITLE_MAX = 70
 SAD = ("buồn", "khóc", "giận", "sợ", "một mình", "bỏ đi")   # cảnh kết KHÔNG được còn những chữ này (đo thật 19/11: đòi phải có
                                                                # «vui/cười» thì «tặng hoa cho Mèo Cam», «cùng ăn trái cây» bị trượt)
 # lời chào không bắt truyện phải nhắc tới (ép thì ra «Chào buổi sáng ngon ghê», đo thật 19/11): câu dạy từ đặt ở cảnh hợp
-GREETING_SCENE = {"hello": 0, "good morning": 0, "bye bye": 7, "good night": 7}
+# 1.7.0: lời chào đầu truyện không dạy ở cảnh 1 nữa (15 giây đầu) -> cảnh 4, lúc các bạn gặp nhau / nói chuyện
+GREETING_SCENE = {"hello": 3, "good morning": 3, "bye bye": 7, "good night": 7}
 BANNED = ("chết", "máu", "giết", "đánh nhau", "ma quỷ", "con ma", "súng", "con dao", "đâm", "ngu ngốc", "đồ ngốc",
           "ghét", "đồ ngu", "xấu xí")
 # 8 nhịp của một truyện mầm non (học từ truyện kể cho bé 3-5 tuổi: mở bằng lời chào, một chuyện nhỏ, thử ba lần với một câu
@@ -407,7 +414,7 @@ def validate(story: dict, brief: dict, data: dict, example_sentences: Sequence[s
         longest = sorted(((word_count(t), i + 1) for i, t in enumerate(texts)), reverse=True)[:3]
         problems.append(f"cả truyện {total} chữ, tối đa {WORDS_MAX} chữ: cắt câu tả cảnh / câu đệm, giữ lời thoại, điệp khúc, câu "
                         f"hỏi bé; cảnh dài nhất: {', '.join(f'cảnh {i} ({n} chữ)' for n, i in longest)} -> mỗi cảnh "
-                        f"{SCENE_MIN + 6}-{SCENE_MAX - 10} chữ")
+                        f"{SCENE_MIN + 4}-{SCENE_MAX - 6} chữ")
     for i, t in enumerate(texts, 1):
         n = word_count(t)
         if n < SCENE_MIN or n > SCENE_MAX:
@@ -633,7 +640,7 @@ def blocking(story: dict, brief: dict, data: dict) -> list[str]:
     if total < WORDS_HARD:
         out.append(f"cả truyện {total} chữ, quá ngắn (dưới {WORDS_HARD})")
     elif total > WORDS_BLOCK:
-        out.append(f"cả truyện {total} chữ, quá dài (trên {WORDS_BLOCK}: video không vừa 88 giây)")
+        out.append(f"cả truyện {total} chữ, quá dài (trên {WORDS_BLOCK}: video không vừa 60 giây)")
     low = " ".join(texts).lower()
     bad = [b for b in BANNED if b in low]
     if bad:
@@ -692,7 +699,12 @@ def add_beats(story: dict, brief: dict, data: dict) -> list[tuple[str, int]]:
 
     def spread(cands: list[int], strict: bool = True) -> int:
         """Cảnh êm (không biến cố / cao trào / kết, không kết bằng câu hỏi bé) chưa có câu dạy -> cảnh êm có 1 câu -> cảnh khác
-        có nhắc tới (đo thật 19/11: ba từ cùng xuất hiện ở cảnh 2 thì dồn cả ba câu dạy vào đó) -> đành cảnh êm đầu."""
+        có nhắc tới (đo thật 19/11: ba từ cùng xuất hiện ở cảnh 2 thì dồn cả ba câu dạy vào đó) -> đành cảnh êm đầu.
+        1.7.0: KHÔNG BAO GIỜ cảnh 1-2 (EARLY_SCENES); đồ vật chỉ được nhắc ở đó thì dạy ở cảnh êm sau («trái banh đó»)."""
+        later = [j for j in cands if j not in EARLY_SCENES]
+        if not any(j not in AVOID_BEAT_SCENES for j in later):      # chỉ nhắc ở cảnh 1-3 / cao trào / kết: thêm cảnh êm sau đó
+            later += [j for j in LATE_BEAT_SCENES if j not in later and j > min(cands, default=-1)]
+        cands = later or list(LATE_BEAT_SCENES)
         calm = [j for j in cands if j not in AVOID_BEAT_SCENES] if strict else list(cands)
         quiet = [j for j in calm if j not in asking]
         for pool in (quiet, calm, cands):
@@ -720,7 +732,7 @@ def add_beats(story: dict, brief: dict, data: dict) -> list[tuple[str, int]]:
 
 def recap_text(brief: dict, cta: str = "") -> str:
     """Câu ôn từ cuối truyện (mã viết, đọc trong màn kết): «Hôm nay mình học: turn là lượt, wait là chờ... Hẹn gặp lại bé ở
-    chuyện sau!». cta (1.5.0): lời kêu gọi theo dõi kênh đọc THAY câu hẹn gặp (không đọc thêm: video tối đa 88 giây)."""
+    chuyện sau!». cta (1.5.0): lời kêu gọi theo dõi kênh đọc THAY câu hẹn gặp (không đọc thêm: video tối đa 62 giây)."""
     ws = brief.get("words", [])
     if not ws:
         return ""

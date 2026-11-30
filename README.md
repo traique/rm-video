@@ -280,8 +280,8 @@ suy luận Bandit / RIFE lấy từ FreeVideo (Apache-2.0, FlashML-org).
 
 ## 🧸 Truyện bé «Kể Bé Nghe» (1.1.0)
 
-Kênh thứ hai, Fanpage RIÊNG: truyện 60–90 giây cho bé 3–8 tuổi ở thế giới **Đồi Cỏ Non** (Thỏ Trắng, Gấu Nâu, Mèo Cam, Sóc Nhỏ),
-một bài học, 3–5 từ tiếng Anh, giọng kể miền Nam. Toàn bộ chạy trên **Kaggle** (GPU): model chữ Qwen3.6-35B-A3B (llama.cpp) viết
+Kênh thứ hai, Fanpage RIÊNG: truyện 45–60 giây (1.7.0; trước 60–90) cho bé 3–8 tuổi ở thế giới **Đồi Cỏ Non** (Thỏ Trắng, Gấu
+Nâu, Mèo Cam, Sóc Nhỏ), một bài học, 2 từ tiếng Anh, giọng kể miền Nam. Toàn bộ chạy trên **Kaggle** (GPU): model chữ Qwen3.6-35B-A3B (llama.cpp) viết
 truyện theo đề, FLUX.1-schnell 4-bit vẽ 8 cảnh, VieNeu đọc, FFmpeg dựng; Botkeep chỉ chọn đề, kiểm, giao và đăng. Kế hoạch và lý do
 từng lựa chọn: `docs/KE_HOACH_KIDS_STORY.md`.
 
@@ -304,11 +304,17 @@ Cài một lần:
 3. Bấm **🧸 Làm 1 truyện ngay** (hoặc `kids_now`): job vào hàng đợi như job thường, xong thì tải về soát (video, phụ đề `.srt`, ảnh
    bìa; `job.script` có cả kịch bản). Vài video đầu ưng rồi mới bật `KIDS_AUTO=1`: bot tự làm trước cho các khung `KIDS_TIMES`
    (mặc định 11:30, 19:30 từ 1.5.0) trong 36 giờ tới và hẹn đăng Reels đúng giờ; 3 truyện lỗi liên tiếp thì dừng và báo admin (`kids_resume`).
-   **YouTube có khung giờ riêng** `KIDS_YT_TIMES` (mặc định 07:30, 20:30): khung Facebook thứ k đi với khung YouTube thứ k cùng
+   **YouTube có khung giờ riêng** `KIDS_YT_TIMES` (mặc định 11:00, 17:00 từ 1.7.0; trước 07:30 / 20:30 — giờ bé ở trường / sắp
+   ngủ, mà YouTube đẩy Short cho nhóm người xem thử trong vài giờ đầu): khung Facebook thứ k đi với khung YouTube thứ k cùng
    ngày, nên cùng một truyện lên YouTube lúc bé ăn sáng / sau bữa tối và lên Facebook lúc ba mẹ nghỉ trưa / giờ kể chuyện; trống =
    cùng giờ Facebook. Hai nền tảng không có luật phạt đăng cùng giờ, nhưng lệch giờ thì mỗi bài có một «giờ ra mắt» riêng theo thói
    quen xem của từng nơi và so lượt xem hai bên được.
-   **Tìm kiếm (1.5.0)**: tiêu đề nối đuôi `KIDS_TITLE_TAG` («… | Truyện kể bé nghe, học tiếng Anh») khi còn chỗ trong 100 ký tự
+   **Tiêu đề YouTube = câu móc (1.7.0)**: «Ai làm chiếc giỏ của Gấu Nâu tự lăn đi?» (≤ 60 ký tự, không thì tên truyện), không
+   đuôi từ khoá — bảng tin Shorts chỉ hiện vài chữ đầu và 93% lượt xem kênh bé đến từ bảng tin. Đuôi từ khoá chỉ còn ở Facebook.
+   **Ảnh bìa riêng cho Short (1.7.0)**: bot đặt ảnh bìa SẠCH (ảnh cận mặt + chữ móc, không phụ đề) sau khi YouTube xử lý xong
+   video; kênh chưa được đặt ảnh bìa (chưa xác minh số điện thoại…) thì bot báo một lần và thôi thử 7 ngày — chọn khung đầu
+   trong ứng dụng YouTube (khung đầu cũng sạch, có chữ móc).
+   **Tìm kiếm (1.5.0)**: tiêu đề Facebook nối đuôi `KIDS_TITLE_TAG` («… | Truyện kể bé nghe, học tiếng Anh») khi còn chỗ trong 100 ký tự
    của YouTube; mô tả có dòng từ khoá `KIDS_KEYWORDS` và lời kêu gọi `KIDS_CTA`; YouTube nhận thêm thẻ (tags) từ hashtag + từ khoá
    + tên kênh; hashtag cố định xếp theo mức quan trọng (Facebook chỉ lấy 3 thẻ đầu: 2 cố định + 1 theo truyện). `KIDS_CTA` còn được
    người kể đọc thay câu «Hẹn gặp lại bé» sau phần ôn từ và in dưới bảng «Hôm nay bé học» (video vẫn ≤ 88 giây).
@@ -382,11 +388,14 @@ Thỏ Trắng «Ôi chao!», Gấu Nâu «Ừm…», Mèo Cam «meo», Sóc Nh�
 hình ảnh mở đầu; cảnh 8 KHÔNG nói với «các bé» hay dặn dò lần nữa (bài học đã ở cảnh 7, nói thêm nghe giảng), màn kết chỉ ôn
 từ rồi «Hẹn gặp lại bé ở chuyện sau!». Bộ kiểm thêm: thiếu câu hỏi cho bé (cảnh 2–6), cảnh 8 nói với «các bé», lời kể gọi «các bạn / cả nhóm» khi hình chỉ có 2 bạn, tiêu đề
 nhắc thứ không có trong truyện; checklist soát của Gemini thêm mục «cuốn chưa?» và yêu cầu nâng bản nháp, không chỉ sửa lỗi.
-Mỗi truyện 3 từ tiếng Anh; câu dạy từ không chen vào cảnh kết, không dồn quá 2 câu một cảnh.
+Mỗi truyện 2 từ tiếng Anh (1.7.0; trước 3); câu dạy từ không chen vào cảnh 1–2 (15 giây đầu), cảnh biến cố, cao trào, cảnh kết,
+không dồn quá 2 câu một cảnh — đồ vật chỉ nhắc ở cảnh 1–2 thì dạy ở cảnh êm sau đó («trái banh đó tiếng Anh là ball»).
 
-3 giây đầu (19/11): video mở bằng **câu móc** do model viết (`hook`, câu hỏi/câu cảm 4–14 chữ về chuyện sắp xảy ra, đọc ngay
-giây 0,25) trên ảnh cảnh biến cố zoom nhanh, chữ to `hook_text` (2–5 chữ in hoa), whoosh + nảy; thẻ tiêu đề lùi ra sau và chỉ
-còn 2,2 giây, lời kể vào sớm hơn. Gemini còn tự **soát lại** bản nháp một lượt theo checklist (móc có gây tò mò, cảnh sau xảy ra
+3 giây đầu (19/11, sửa 1.7.0): video mở bằng **câu móc** do model viết (`hook`, câu hỏi/câu cảm 4–14 chữ về chuyện sắp xảy ra,
+đọc ngay giây 0,25), chữ to `hook_text` (2–5 chữ in hoa) hiện ngay **khung đầu** (trên Shorts khung đầu là ảnh bìa ở bảng tin),
+whoosh + nảy. 1.7.0: ảnh móc là ảnh **cận mặt nhân vật chính đang phản ứng** vẽ riêng (ảnh thứ 9, `prompts.hook_image_prompt`,
+~35 giây GPU; lỗi thì ảnh cảnh biến cố như cũ), **không còn thẻ tiêu đề** sau móc (YouTube Studio 30/11: người xem rời đi từ giây
+3,5 — đúng lúc thẻ hiện) và không in phụ đề câu móc (chữ to đã đủ; `.srt` vẫn có). Lời kể cảnh 1 vào ngay sau móc. Gemini còn tự **soát lại** bản nháp một lượt theo checklist (móc có gây tò mò, cảnh sau xảy ra
 vì cảnh trước, ba lần thử khác nhau và leo thang, bài học rút từ chính chuyện đó, câu ngắn, giọng miền Nam); bản sửa chỉ được
 nhận khi qua bộ kiểm và không tệ hơn bản nháp (+1 lượt gọi, ~3 giây; Qwen trên Kaggle không soát).
 
@@ -397,7 +406,10 @@ nhận theo tên ngay trước ngoặc («Gấu Nâu nói: «…»») hoặc tê
 chảy: câu 5–14 chữ, có từ nối, câu đầu mỗi cảnh nối với cảnh trước; câu dạy từ có từ dẫn («À, cái ly tiếng Anh là cup…»).
 
 Khung hình (19/11): không mờ từ đen hay về đen; khung đầu là cảnh móc, khung cuối là bảng «Hôm nay bé học» trắng bo góc trên nền
-sáng (Reels lặp lại không lộ màn đen); thẻ tiêu đề cùng kiểu bảng trắng (`rmvideo/kids/cards.py`, PIL + font Be Vietnam Pro).
+sáng (Reels lặp lại không lộ màn đen); thẻ tiêu đề (chỉ còn khi không có móc) cùng kiểu bảng trắng (`rmvideo/kids/cards.py`, PIL
++ font Be Vietnam Pro). **Cú cận mặt (1.7.0)**: cảnh dài ≥ 3,4 giây được cắt làm hai cú máy — ảnh rộng rồi cắt thẳng vào mặt
+nhân vật chính (khung đầu OWLv2 đã dò lúc kiểm ảnh), ở chỗ hết câu gần giữa cảnh — hình đổi mỗi 2–4 giây thay vì 8–10, không vẽ
+thêm ảnh (`render.punch_plan`). **Ảnh bìa (1.7.0)**: ảnh cận mặt sạch + chữ móc (`cards.cover_image`), không còn cắt từ video.
 
 Hiệu ứng động (`KIDS_FX`, mặc định `full`, FFmpeg thuần): Ken Burns mạnh hơn có nhịp "thở", nảy zoom + rung máy đúng lúc lời có
 tiếng động (Bịch! Rầm! Ối!), hạt bokeh bay nhẹ, vignette, phụ đề bật lên, tiếng whoosh khi chuyển cảnh và "ting" khi dạy từ (tiếng
@@ -407,14 +419,14 @@ Cách kể (19/11, học theo truyện kể cho bé 3–5 tuổi và kênh dạy
 (chào các bé → chuyện nhỏ → có tiếng động, có vấn đề → thử lần 1, 2 với một câu điệp khúc → bạn giúp, lần 3 được → bài học nói
 nhẹ qua lời nhân vật → kết vui, nhắn nhủ các bé), câu ngắn, có truyện mẫu trong lời nhắc để học giọng kể (chép lại ≥ 2 câu là
 lỗi). Từ tiếng Anh là **đồ vật / màu / con vật / lời chào** có mặt trong truyện: model nhận kho gợi ý (đồ vật của bối cảnh + từ theo bài
-học), lồng ít nhất 3 thứ tự nhiên; truyện viết xong, mã chọn 3 từ hôm nay từ chính những thứ đã xuất hiện (`story.choose_words`,
+học), lồng ít nhất 3 thứ tự nhiên; truyện viết xong, mã chọn 2 từ hôm nay (1.7.0; trước 3) từ chính những thứ đã xuất hiện (`story.choose_words`,
 phản hồi 19/11: từ chọn trước bị ép vào như «xe hơi bóp còi»), rồi chèn câu dạy từ ngay cảnh đó (tránh cảnh biến cố và cao trào) («Trái banh, tiếng Anh là ball. Bé nói theo nha:
 ball!»), thẻ nghĩa hiện lúc đó, cuối truyện ôn lại. Chống trùng: đề = bài học × bối cảnh × xung đột chưa dùng trong 30 ngày, bài học
-chia đều, nhân vật chính luân phiên, từ lâu chưa dùng (`kids_auto.json`). Kịch bản kiểm bằng mã (130–200 chữ, 8 cảnh 10–36 chữ, nhắc
+chia đều, nhân vật chính luân phiên, từ lâu chưa dùng (`kids_auto.json`). Kịch bản kiểm bằng mã (80–115 chữ, 8 cảnh 6–22 chữ từ 1.7.0, nhắc
 đủ đồ vật của hôm nay, không chen tiếng Anh, có nhân vật chính + bạn, có bài học, kết vui, không từ cấm, `action_en` bằng tiếng Anh,
 không hỏi dồn dập, không chép mẫu); chưa đạt thì model viết lại tối đa 3 lần kèm lý do, hết lượt thì lấy bản ít lỗi nhất. Model chữ
-suy nghĩ trước khi viết tối đa `KIDS_LLM_THINK` token (mặc định 1200, 0 = tắt). Video kiểm bằng mã (60–88 giây, 1080×1920, có
-tiếng) cả trên Kaggle lẫn khi tải về; lời dài thì phần dựng tự co đệm rồi đọc nhanh hơn (≤ ×1,15) để không quá 87 giây. Thêm bài
+suy nghĩ trước khi viết tối đa `KIDS_LLM_THINK` token (mặc định 1200, 0 = tắt). Video kiểm bằng mã (35–88 giây từ 1.7.0, 1080×1920, có
+tiếng) cả trên Kaggle lẫn khi tải về; lời dài thì phần dựng tự co đệm rồi đọc nhanh hơn (≤ ×1,15) để không quá 62 giây (1.7.0; trước 87). Thêm bài
 học / bối cảnh / từ mới: sửa `rmvideo/kids/data.json` (từ: `en`, `vi`, `group`, `match` = các cách viết tiếng Việt tính là có nhắc tới;
 bối cảnh: `words` = đồ vật có mặt ở đó).
 

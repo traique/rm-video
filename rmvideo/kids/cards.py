@@ -179,6 +179,48 @@ def gloss_pill(en: str, vi: str, W: int, H: int, path: str) -> str:
     return path
 
 
+HOOK_YELLOW = (255, 224, 130)      # cùng màu chữ móc trong video (render.overlays: 0xFFE082)
+COVER_W, COVER_H = 1080, 1920
+
+
+def cover_image(src: str, text: str, path: str, W: int = COVER_W, H: int = COVER_H) -> str:
+    """Ảnh bìa (1.7.0): ảnh SẠCH (cận mặt nhân vật của câu móc) phủ kín W x H + chữ móc to vàng viền tối ở phần trên, cùng
+    kiểu khung đầu video — KHÔNG phụ đề (yêu cầu 30/11). Dải tối mờ phía trên cho chữ nổi trên nền sáng. JPEG ~0,3-0,6 MB
+    (YouTube nhận ảnh bìa ≤ 2 MB)."""
+    from PIL import Image, ImageDraw
+    k = W / 1080
+    img = Image.open(src).convert("RGB")
+    s = max(W / img.width, H / img.height)
+    big = img.resize((max(W, round(img.width * s)), max(H, round(img.height * s))), Image.Resampling.LANCZOS)
+    x, y = (big.width - W) // 2, (big.height - H) // 2
+    im = big.crop((x, y, x + W, y + H)).convert("RGBA")
+    text = " ".join(str(text or "").split()).upper()
+    if text:
+        shade = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(shade)
+        top = int(H * 0.40)
+        for r in range(top):                                     # tối dần từ mép trên xuống 40% chiều cao
+            sd.line([(0, r), (W, r)], fill=(0, 0, 0, int(120 * (1 - r / top) ** 1.6)))
+        im.alpha_composite(shade)
+        d = ImageDraw.Draw(im)
+        fs = int(128 * k)
+        font = _font(fs)
+        lines = _wrap(d, text, font, int(W * 0.88))
+        while (len(lines) > 3 or max(d.textlength(ln, font=font) for ln in lines) > W * 0.92) and fs > 48 * k:
+            fs = int(fs * 0.9)
+            font = _font(fs)
+            lines = _wrap(d, text, font, int(W * 0.88))
+        lh = int(fs * 1.16)
+        y0 = int(H * 0.15) - (lh * (len(lines) - 1)) // 2
+        stroke = max(3, fs // 11)
+        for i, ln in enumerate(lines):
+            tw = d.textlength(ln, font=font)
+            d.text(((W - tw) / 2, y0 + i * lh), ln, font=font, fill=HOOK_YELLOW, stroke_width=stroke,
+                   stroke_fill=(20, 14, 30))
+    im.convert("RGB").save(path, "JPEG", quality=90, optimize=True)
+    return path
+
+
 def make_cards(title: str, words: Sequence[dict], channel: dict, W: int, H: int, work: str) -> dict[str, str]:
     os.makedirs(work, exist_ok=True)
     return {"title": title_card(title, channel, W, H, os.path.join(work, "card_title.png")),

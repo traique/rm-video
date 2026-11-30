@@ -314,6 +314,29 @@ def apply_lora(pipe: Any, path: str, scale: float = LORA_SCALE, log: Log = loggi
         return False
 
 
+def norm_heads(heads: Sequence, w: int, h: int, W: int = OUT_W, H: int = OUT_H) -> list[tuple[str, list[float]]]:
+    """Khung ĐẦU nhân vật (bỏ áo / đồ vật / lý do của bộ kiểm) từ toạ độ ảnh gốc w x h sang tỉ lệ 0-1 của khung dựng W x H
+    (upscale phủ kín rồi cắt giữa, như _cover) -> [(câu hỏi OWLv2, [x0, y0, x1, y1])] cho cú cận mặt (render.punch_plan)."""
+    out: list[tuple[str, list[float]]] = []
+    if not w or not h:
+        return out
+    k = max(W / w, H / h)
+    ox, oy = (w * k - W) / 2, (h * k - H) / 2
+    for item in heads or []:
+        try:
+            q, _sc, box = item
+        except (TypeError, ValueError):
+            continue
+        if str(q).startswith(("shirt:", "why:", "prop:")) or not box or len(box) != 4:
+            continue
+        x0, y0, x1, y1 = [float(v) for v in box]
+        nb = [max(0.0, min(1.0, (x0 * k - ox) / W)), max(0.0, min(1.0, (y0 * k - oy) / H)),
+              max(0.0, min(1.0, (x1 * k - ox) / W)), max(0.0, min(1.0, (y1 * k - oy) / H))]
+        if nb[2] > nb[0] and nb[3] > nb[1]:
+            out.append((str(q), [round(v, 4) for v in nb]))
+    return out
+
+
 def generate(prompt_list: Sequence[str], seeds: Sequence[int], out_dir: str, model: str = "schnell",
              log: Log = logging.info, pipe: Any = None, expected: Sequence[int] | None = None,
              checker: Any = None, stats: dict | None = None, colors: Sequence[Sequence[str]] | None = None,
@@ -322,11 +345,13 @@ def generate(prompt_list: Sequence[str], seeds: Sequence[int], out_dir: str, mod
     expected: số bạn có mặt mỗi cảnh -> kiểm đầu nhân vật bằng OWLv2 (rmvideo.kids.imgcheck), thừa đầu thì vẽ lại với seed
     khác (tối đa imgcheck.RETRIES lần, giữ ảnh ít đầu thừa nhất). checker(img, n) -> (ok, số đầu, khung) để test.
     contact: cảnh nào hai bạn phải chạm nhau (ôm / dắt tay) -> checker(..., contact=True); props: đồ vật chính phải có trong
-    cảnh («toy box», rỗng = không soát) -> checker(..., prop=...). stats: ghi {"checked", "redo"}."""
+    cảnh («toy box», rỗng = không soát) -> checker(..., prop=...). stats: ghi {"checked", "redo"} và (1.7.0) "heads":
+    khung đầu nhân vật của ảnh được giữ, mỗi ảnh một danh sách (norm_heads; không kiểm ảnh thì rỗng)."""
     os.makedirs(out_dir, exist_ok=True)
     st = stats if stats is not None else {}
     st.setdefault("checked", 0)
     st.setdefault("redo", 0)
+    st["heads"] = []
     if expected is not None and checker is None:
         try:
             from rmvideo.kids import imgcheck
@@ -374,6 +399,7 @@ def generate(prompt_list: Sequence[str], seeds: Sequence[int], out_dir: str, mod
                 if props is not None and i - 1 < len(props) and props[i - 1]:
                     kw["prop"] = str(props[i - 1])
                 best, best_rank = img, None     # giữ ảnh ít lỗi nhất: (số lý do hỏng, lệch số đầu), không chỉ ít đầu
+                best_heads: list = []
                 for r in range(imgcheck.RETRIES + 1):
                     if kw:
                         ok, n, heads = checker(img, want, want_c, **kw)
@@ -381,7 +407,7 @@ def generate(prompt_list: Sequence[str], seeds: Sequence[int], out_dir: str, mod
                         ok, n, heads = checker(img, want, want_c) if want_c is not None else checker(img, want)
                     st["checked"] += 1
                     if ok:
-                        best = img
+                        best, best_heads = img, list(heads or [])
                         break
                     shirts = [h[0].split(":")[1] for h in heads if h[0].startswith("shirt:")]
                     whys = [h[0][4:] for h in heads if h[0].startswith("why:")]
@@ -401,13 +427,17 @@ def generate(prompt_list: Sequence[str], seeds: Sequence[int], out_dir: str, mod
                         pass
                     rank = (len(whys), abs(int(n) - want))
                     if best_rank is None or rank < best_rank:
-                        best, best_rank = img, rank
+                        best, best_rank, best_heads = img, rank, list(heads or [])
                     if r == imgcheck.RETRIES:
                         break
                     st["redo"] += 1
                     img = generate_one(pipe, m["kind"], prompt, seed + 7919 * (r + 2), int(m["steps"]), float(m["guidance"]),
                                        embeds=emb)
                 img = best
+                st["heads"].append(norm_heads(best_heads, int(getattr(img, "width", 0) or 0),
+                                              int(getattr(img, "height", 0) or 0)))
+            else:
+                st["heads"].append([])
             raw = os.path.join(out_dir, f"raw_{i:02d}.png")
             img.save(raw)
             out.append(upscale(raw, os.path.join(out_dir, f"scene_{i:02d}.png")))
