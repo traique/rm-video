@@ -33,7 +33,7 @@ def test_pitch_things_reach_writer_through_flow(monkeypatch):
     got = {"kind": "bí ẩn", "title": "Gấu Nâu và chiếc giỏ tự chuyển động", "premise": "Cái giỏ tự nhích lên đồi, trong là bé nhím.",
            "mood": "curious", "things": ["cái giỏ", "trái chuối", "nụ cười"], "n": 4, "score": 7.5}
 
-    async def choose(brief, data, stories, models, log=None):
+    async def choose(brief, data, stories, models, log=None, insights=None):     # 1.9.0: + số liệu kênh
         return dict(got)
     seen = {}
 

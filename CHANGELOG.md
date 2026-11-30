@@ -38,7 +38,7 @@ một video 07:30). Bot giờ tự đọc số để biết kiểu truyện / gi
 - **Sửa 1.8.0**: flow chỉ chép kiểu / tiêu đề / ý / nhạc của ý truyện sang bước viết — câu hỏi, đáp án, chỗ bé thấy trước bị
   rơi mất. Giờ chép đủ.
 - `kids_auto.json` ghi thêm `video_job` (job thu video về, có thể khác job nghĩ đề) để ghép số liệu YouTube đúng truyện.
-- Test: `tests/test_v190.py` (Google giả cho cả Data API lẫn Analytics API).
+- Test: `tests/test_v190.py` (Google giả cho cả Data API lẫn Analytics API); `tests/test_v153.py` (hàm chọn ý giả nhận thêm `insights`).
 
 ## 1.8.0 — Truyện bé gây cấn hơn: một câu hỏi mở giữ tới cảnh 6-7, câu móc cuối cảnh, bé thấy manh mối trước, đáp án bất ngờ vẽ được (30/11/2026)
 
