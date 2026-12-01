@@ -54,6 +54,9 @@ SPEED_FILE = os.environ.get("RENDER_SPEED_FILE") or DEFAULT_SPEED_FILE
 # (21 khúc, balanced) 1235 MB; bản đầy đủ dựng mạnh 59 khúc preset medium (high) 2465 MB; cùng bản đó 720p 571 MB.
 # Botkeep 2 GB (bot chiếm một phần) bị giết từ ~970 MB (job 6) -> bản ngắn 1080p trên Botkeep chắc chắn chết.
 HD_RAM_MB = {"balanced": 1800, "high": 3000}
+# 1.11.1: nhạc / nền giọng lặp (-stream_loop -1) có độ dài hữu hạn (-t trước -i) như rmvideo/kids/render.py: lặp vô hạn +
+# chỉ cắt ở đầu ra từng làm FFmpeg ≥ 7 kẹt chéo không bao giờ xong
+LOOP_PAD = 1.0
 RENDER_BUDGET = float(os.environ.get("RENDER_BUDGET", "600") or 0)     # giây; 0 = tắt (luôn 1080p khi nguồn đủ nét)
 
 
@@ -502,7 +505,7 @@ async def render(input_mp4: str, voice_mp3: str, output_mp4: str, mode: str,
         if vb is not None:
             vb["idx"] = audio_in.count("-i")
             audio_in += ["-stream_loop", "-1", "-ss", f"{float(voice_bed.get('trim') or 0.0):.3f}",
-                         "-i", voice_bed["path"]]
+                         "-t", f"{out_dur + LOOP_PAD:.3f}", "-i", voice_bed["path"]]
     side_inputs: dict = {}
     side_audio: dict = {}
     if plan:
@@ -649,7 +652,7 @@ async def music_bed(input_mp4: str, music_path: str | None, out_wav: str, out_du
     og = f"[0:a]aformat=sample_rates=44100:channel_layouts=stereo,{slow}apad=whole_dur={out_dur:.2f}"
     ins = ["-i", input_mp4]
     if music_path:
-        ins += ["-stream_loop", "-1", "-ss", f"{max(0.0, trim):.3f}", "-i", music_path]
+        ins += ["-stream_loop", "-1", "-ss", f"{max(0.0, trim):.3f}", "-t", f"{out_dur + LOOP_PAD:.3f}", "-i", music_path]
         mus = (f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:{out_dur:.2f},asetpts=PTS-STARTPTS,"
                f"afade=t=in:st=0:d=1.0,afade=t=out:st={max(0.0, out_dur - 2.0):.2f}:d=2.0")
         if not has_orig:
@@ -698,7 +701,8 @@ async def render_music(input_mp4: str, music_path: str, output_mp4: str,
     v = ("[0:v]crop=in_w*0.96:in_h*0.96,"
          "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,"
          f"setpts=PTS/{speed:.4f},fps=30,hqdn3d=1.2:1.2:3:3,eq=contrast=1.05:brightness=0.012:saturation=1.04,vibrance=intensity=0.12,cas=strength=0.5[v];")
-    audio_in = ["-i", input_mp4, *(["-stream_loop", "-1"] if keep_orig else []), "-ss", f"{trim:.3f}", "-i", music_path]
+    audio_in = ["-i", input_mp4, *(["-stream_loop", "-1"] if keep_orig else []), "-ss", f"{trim:.3f}",
+                "-t", f"{out_dur + LOOP_PAD:.3f}", "-i", music_path]
     fc = await two_pass_loudness(v + a, audio_in, out_dur)
     await ff._run_ffmpeg(
         "-y", *ff.thread_args(),

@@ -32,6 +32,11 @@ from typing import Any
 STDERR_KEEP = 16_000                   # giữ ~16KB cuối stderr để báo lỗi
 DEFAULT_TIMEOUT = 4 * 3600.0           # trần an toàn: dài hơn mọi ngân sách job (tối đa 3 giờ + chờ Kaggle)
 STALL_POLL = 5.0                       # 1.11.1: hỏi CPU tiến trình mỗi 5 giây khi có canh «đứng yên» (stall)
+STALL_CPU = 0.01                       # dưới 1% một lõi suốt `stall` giây = đứng yên (ffmpeg kẹt chéo vẫn nhích lẻ tẻ 1 tick)
+try:
+    _CLK = os.sysconf("SC_CLK_TCK") or 100
+except (ValueError, OSError, AttributeError):
+    _CLK = 100
 
 _OWNER: contextvars.ContextVar[Any] = contextvars.ContextVar("proc_owner", default=None)
 # 1.11.1: trần thời gian MỖI lệnh của việc đang chạy (vd truyện bé trên Kaggle: 20 phút thay vì 4 giờ), tự truyền vào task
@@ -191,8 +196,8 @@ async def run(cmd: Sequence[str], *, timeout: float = DEFAULT_TIMEOUT, stdout: b
               stderr_keep: int | None = STDERR_KEEP, check: bool = True, stall: float | None = None) -> ProcResult:
     """Chạy `cmd` (không qua shell). stdout=True: trả stdout nhị phân, không thì bỏ. stderr_keep=None: giữ toàn bộ
     stderr (cần khi phân tích log của ffmpeg, vd ebur128 / silencedetect). Quá giờ: TimeoutError, cả nhóm bị giết.
-    stall (1.11.1): CPU của tiến trình không tăng suốt `stall` giây -> StallError, cả nhóm bị giết (ffmpeg treo từng giữ
-    job tới 4 giờ). Trần CAP của việc đang chạy (nếu có) thắng `timeout` dài hơn."""
+    stall (1.11.1): tiến trình dùng dưới STALL_CPU (1%) một lõi suốt `stall` giây -> StallError, cả nhóm bị giết (ffmpeg
+    treo từng giữ job tới 4 giờ). Trần CAP của việc đang chạy (nếu có) thắng `timeout` dài hơn."""
     t0 = time.monotonic()
     c = CAP.get()
     limit = min(timeout, c) if c else timeout
@@ -220,6 +225,7 @@ async def run(cmd: Sequence[str], *, timeout: float = DEFAULT_TIMEOUT, stdout: b
             deadline = t0 + limit
             last = cpu_ticks(p.pid) if stall else None
             quiet = time.monotonic()
+            busy = max(1, int((stall or 0) * _CLK * STALL_CPU))      # tick cần dùng trong một cửa sổ để tính là «đang chạy»
             while True:
                 left = deadline - time.monotonic()
                 done, _ = await asyncio.wait({task}, timeout=max(0.0, min(left, STALL_POLL) if last is not None else left))
@@ -231,10 +237,10 @@ async def run(cmd: Sequence[str], *, timeout: float = DEFAULT_TIMEOUT, stdout: b
                     raise TimeoutError(f"{name} quá {limit:.0f}s")
                 if stall and last is not None:
                     cur = cpu_ticks(p.pid)
-                    if cur is not None and cur != last:
+                    if cur is not None and cur - last >= busy:
                         last, quiet = cur, now
                     elif cur is not None and now - quiet >= stall:
-                        raise StallError(f"{name} đứng yên {stall:.0f}s (không dùng CPU, bị treo): đã dừng")
+                        raise StallError(f"{name} đứng yên {stall:.0f}s (gần như không dùng CPU, bị treo): đã dừng")
         finally:
             if not task.done():
                 task.cancel()

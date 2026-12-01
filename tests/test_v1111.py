@@ -90,3 +90,79 @@ def test_kids_job_runs_under_20_minute_cap(monkeypatch):
     monkeypatch.setattr(kids_job, "_run", inner)
     assert asyncio.run(kids_job.run({}, "/tmp/x")) == {"ok": True}
     assert seen == [20 * 60] and kids_job.CMD_CAP == 1200 and proc.CAP.get() is None
+
+
+# ---------------- gốc lỗi: đầu vào lặp vô hạn làm FFmpeg ≥ 7 kẹt chéo ----------------
+
+def _loops_ok(args: list) -> list:
+    """Các đầu vào lặp (-loop 1 / -stream_loop -1) KHÔNG có -t trước -i của chính nó."""
+    bad = []
+    for i, a in enumerate(args):
+        if a in ("-loop", "-stream_loop") and str(args[i + 1]) in ("1", "-1"):
+            j = args.index("-i", i)
+            if "-t" not in args[i:j]:
+                bad.append(args[j + 1])
+    return bad
+
+
+def test_no_unbounded_looped_input_in_source():
+    """Chặn tái phát: mọi «-loop 1» / «-stream_loop -1» trong mã đều có «-t» trước «-i» kế tiếp."""
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    bad = []
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in ("tests", ".git", "__pycache__", "tools", ".cache", ".local", "golden")]
+        for fn in files:
+            if not fn.endswith(".py"):
+                continue
+            src = open(os.path.join(dirpath, fn), encoding="utf-8").read()
+            for m in re.finditer(r'"-loop", "1"|"-stream_loop", "-1"', src):
+                nxt = src.find('"-i"', m.end())
+                if '"-t"' not in src[m.end():nxt]:
+                    bad.append(f"{fn}:{src.count(chr(10), 0, m.start()) + 1}")
+    assert bad == [], bad
+
+
+def test_kids_render_inputs_are_finite_and_length_unchanged(monkeypatch, tmp_path):
+    import random
+    import subprocess
+
+    from rmvideo.kids import render, story
+    from test_kids import DATA, _png, _wav
+    import kids_auto
+    seen: list = []
+    real = ff._run_ffmpeg
+
+    async def spy(*args, **kw):
+        seen.append(list(args))
+        return await real(*args, **kw)
+    monkeypatch.setattr(ff, "_run_ffmpeg", spy)
+    brief = story.pick(DATA, [], random.Random(2))
+    imgs = [_png(str(tmp_path / f"i{k}.png"), k * 40) for k in range(8)]
+    clips = [{"path": _wav(str(tmp_path / f"v{k}.wav"))} for k in range(8)]
+    texts = [f"Cảnh {k + 1}: Thỏ Trắng nói {brief['words'][0]['en']} với Gấu Nâu nha!" for k in range(8)]
+    music = str(tmp_path / "m.mp3")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=6", "-c:a",
+                    "libmp3lame", music], check=True)
+    out = str(tmp_path / "out.mp4")
+    recap = ({"path": _wav(str(tmp_path / "recap.wav"), 2.0)}, story.recap_text(brief))
+    res = asyncio.run(render.render(imgs, clips, texts, brief, out, str(tmp_path), music=music, title="Thỏ Trắng học nói",
+                                    channel=kids_auto.channel(), W=180, H=320, fps=12, rnd=random.Random(1), recap=recap))
+    main = next(a for a in seen if "-filter_complex" in a and a[-1] == out)
+    assert main.count("-loop") >= 3 and main.count("-stream_loop") == 1          # hạt bokeh, thẻ, nhạc nền lặp
+    assert _loops_ok(main) == []
+    t_in = [float(main[i + 1]) for i, a in enumerate(main[:main.index("-filter_complex")]) if a == "-t"]
+    assert t_in and all(v == pytest.approx(res["length"] + render.LOOP_PAD, abs=1e-3) for v in t_in)
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out],
+                               capture_output=True, text=True).stdout)
+    assert dur == pytest.approx(res["length"], abs=0.1)                          # đầu ra vẫn đúng độ dài truyện
+
+
+@pytest.mark.skipif(not os.path.exists("/proc/self/stat"), reason="canh đứng yên cần /proc (Linux)")
+def test_stall_ignores_tiny_cpu_blips(fast):
+    """ffmpeg kẹt chéo vẫn nhích lẻ tẻ (1 tick / vài giây): vẫn tính là đứng yên. Mô phỏng: thức dậy làm việc rất nhỏ."""
+    blip = [sys.executable, "-c", "import time\nwhile True:\n    time.sleep(0.5)\n    sum(range(2000))"]
+    t0 = time.monotonic()
+    with pytest.raises(proc.StallError):
+        asyncio.run(proc.run(blip, stall=1.5))
+    assert time.monotonic() - t0 < 8
