@@ -504,18 +504,80 @@ async def disconnect(ch: str, session: aiohttp.ClientSession | None = None) -> N
 # ---------------- hàng chờ ----------------
 
 def enqueue(ch: str, job: int, path: str, caption: str, when: float | None, send_at: float, link: str = "",
-            now: float | None = None) -> bool:
+            now: float | None = None, key: str = "", label: str = "", draft: bool = False) -> bool:
+    """Thêm video vào hàng chờ TikTok (một lần mỗi key). label: tên trong tin báo thay «video #job»; draft: luôn gửi nháp
+    (video gửi thử: không bao giờ đăng thẳng công khai)."""
     if ch not in CHANNELS or missing(ch):
         return False
     st = load_state()
-    key = f"{ch}:{job}"
+    key = key or f"{ch}:{job}"
     if any(it.get("key") == key for it in st["items"]):
         return False
-    st["items"].append({"key": key, "ch": ch, "job": job, "path": path, "caption": cut16(caption), "link": link,
-                        "when": when, "send_at": send_at, "status": "pending", "tries": 0, "next_try": 0,
-                        "created": time.time() if now is None else now})
+    it: dict[str, Any] = {"key": key, "ch": ch, "job": job, "path": path, "caption": cut16(caption), "link": link,
+                          "when": when, "send_at": send_at, "status": "pending", "tries": 0, "next_try": 0,
+                          "created": time.time() if now is None else now}
+    it.update({k: v for k, v in (("label", label), ("draft", draft)) if v})
+    st["items"].append(it)
     save_state(st)
     return True
+
+
+def _name(it: dict) -> str:
+    return str(it.get("label") or f"video #{it.get('job')}")
+
+
+def latest_video(ch: str) -> tuple[str, str, str]:
+    """(file, chữ đăng, tên) của video mới nhất của kênh còn trên máy — tìm trong hàng chờ TikTok, gói đăng TikTok,
+    hàng chờ YouTube và (truyện bé) kho video tổng hợp tuần. ("", "", "") khi không có."""
+    from rmvideo.app import tiktok_kit, youtube
+    found: list[tuple[float, str, str, str]] = []
+    for it in load_state()["items"]:
+        if it.get("ch") == ch and not it.get("draft"):
+            found.append((float(it.get("created") or 0), str(it.get("path") or ""), str(it.get("caption") or ""),
+                          f"video #{it.get('job')}"))
+    for it in tiktok_kit.load_state()["items"]:
+        if it.get("ch") == ch:
+            found.append((float(it.get("when") or 0), str(it.get("path") or ""), str(it.get("caption") or ""),
+                          f"video #{it.get('job')}"))
+    for it in youtube.load_state()["items"]:
+        if it.get("ch") == ch and not it.get("long"):
+            text = "\n\n".join(x for x in (str(it.get("title") or ""), str(it.get("desc") or "")) if x)
+            found.append((float(it.get("created") or 0), str(it.get("path") or ""), text, _name(it)))
+    if ch == "kids":
+        from rmvideo.app import kids_weekly
+        for c in kids_weekly.load_state().get("clips") or []:
+            found.append((float(c.get("added") or 0), str(c.get("path") or ""), str(c.get("title") or ""),
+                          f"truyện #{c.get('job')}"))
+    ok = [f for f in found if f[1] and os.path.isfile(f[1])]
+    if not ok:
+        return "", "", ""
+    _t, path, text, name = max(ok, key=lambda f: f[0])
+    return path, text, name
+
+
+def send_test(ch: str, now: float | None = None) -> str:
+    """Nút «📤 Gửi thử video lên TikTok» (1.10.1): gửi NGAY video mới nhất của kênh vào hộp thư nháp (luôn gửi nháp, kể cả
+    khi TIKTOK_POST=direct) — để thử kết nối Sandbox và quay video demo, không phải chờ tới giờ vàng."""
+    now = time.time() if now is None else now
+    if ch not in CHANNELS:
+        raise TTError("kênh không hợp lệ")
+    why = missing(ch)
+    if why:
+        raise TTError(why)
+    p = paused(ch)
+    if p:
+        raise TTError(f"kết nối TikTok đang dừng ({p.get('why', '')}): bấm «🎵 Kết nối TikTok» lại trước")
+    if any(it.get("ch") == ch and it.get("draft") and it.get("status") in ("pending", "uploading", "processing")
+           for it in load_state()["items"]):
+        raise TTError("đang gửi thử một video, chờ nó vào hộp thư TikTok rồi hãy gửi tiếp")
+    path, text, name = latest_video(ch)
+    if not path:
+        raise TTError(f"chưa có video nào của {CHANNELS[ch]['vi']} còn trên máy: làm một video trước (vd «🧸 Làm 1 "
+                      "truyện ngay»)")
+    label = f"video thử ({name})"
+    enqueue(ch, 0, path, text or "Video thử", None, now, now=now, key=f"{ch}:test:{int(now)}", label=label, draft=True)
+    logging.info("TikTok: gửi thử %s lên %s", name, CHANNELS[ch]["vi"])
+    return f"📤 Đang gửi {label} vào hộp thư nháp TikTok, khoảng 1–2 phút nữa Telegram / Zoom báo «đã vào hộp thư»."
 
 
 def after_facebook(ch: str, job: Any, path: str, desc: str, when: float | None, now: float | None = None) -> bool:
@@ -537,8 +599,8 @@ def after_facebook(ch: str, job: Any, path: str, desc: str, when: float | None, 
         return False
 
 
-def _want_direct(ch: str, now: float, st: dict) -> bool:
-    if mode() != "direct":
+def _want_direct(ch: str, now: float, st: dict, it: dict | None = None) -> bool:
+    if mode() != "direct" or (it or {}).get("draft"):
         return False
     off = st["direct_off"].get(ch) or {}
     return float(off.get("until") or 0) <= now
@@ -578,7 +640,7 @@ async def _no_direct(ch: str, why: str, now: float) -> None:
 async def _upload_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
     from state import notify_admin
     ch, key, vi = it["ch"], it["key"], CHANNELS[it["ch"]]["vi"]
-    name = f"video #{it.get('job')}"
+    name = _name(it)
     path = str(it.get("path") or "")
     if not os.path.isfile(path):
         _patch(key, status="failed", why="file video không còn trên máy")
@@ -602,7 +664,7 @@ async def _upload_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
                 return f"{vi}: {name} TikTok đã nhận từ lượt trước"
         st = load_state()
         direct, post = False, None
-        if _want_direct(ch, now, st):
+        if _want_direct(ch, now, st, it):
             try:
                 info = await creator_info(tok, s)
                 if info.get("creator_username"):
@@ -672,7 +734,7 @@ async def _check_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
     """Hỏi trạng thái một video đã tải lên: vào hộp thư / đã đăng / lỗi."""
     from state import notify_admin
     ch, key, vi = it["ch"], it["key"], CHANNELS[it["ch"]]["vi"]
-    name = f"video #{it.get('job')}"
+    name = _name(it)
     try:
         tok = await access_token(ch, s)
         got = await fetch_status(tok, s, str(it.get("publish_id") or ""))

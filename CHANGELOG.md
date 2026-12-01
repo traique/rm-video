@@ -13,6 +13,16 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.10.1 — 📤 Nút «Gửi thử video lên TikTok»: thử Sandbox và quay video demo ngay, không chờ giờ vàng (01/12/2026)
+
+- **Nút «📤 Gửi thử video lên TikTok»** (mục 🤖 Tự động đăng / 🧸 Truyện bé): gửi NGAY video mới nhất của kênh còn trên máy
+  (hàng chờ TikTok, gói đăng TikTok, hàng chờ YouTube, kho video tổng hợp tuần) vào hộp thư nháp TikTok; bot chạy lượt gửi
+  luôn, 1–2 phút sau Telegram / Zoom báo «đã vào hộp thư» kèm chữ đăng. Luôn gửi nháp kể cả khi `TIKTOK_POST=direct` (không
+  đăng công khai một video trùng), không gửi chồng khi lượt thử trước chưa xong, báo rõ khi chưa kết nối / kết nối đang
+  dừng / chưa có video. Dùng để kiểm tra app Sandbox gửi nháp được thật và để quay video demo nộp kiểm duyệt.
+- `docs/HUONG_DAN_TIKTOK.md`: mục 9b — kịch bản quay video demo thật (TikTok bắt quay toàn bộ luồng trên Sandbox, tên miền
+  trùng Website URL, thấy rõ Login Kit + `user.info.basic`, Content Posting API + `video.upload`).
+
 ## 1.10.0 — 🎵 TikTok tự động qua API chính thức: bot gửi video vào hộp thư nháp TikTok đúng giờ, bạn chỉ bấm Đăng (01/12/2026)
 
 Yêu cầu 01/12: «hướng dẫn tạo tài khoản TikTok developer để đăng video tự động lên TikTok, cần gì thì bổ sung». Tài liệu

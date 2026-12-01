@@ -270,6 +270,7 @@ Sandbox + Target users, xác minh URL, điền khoá, kết nối).
   token lưu ở `TIKTOK_REFRESH_TOKEN` / `KIDS_TIKTOK_REFRESH_TOKEN` (TikTok đổi token mỗi lần làm mới, bot tự lưu).
 - Giới hạn TikTok: tối đa 5 bản nháp chờ / 24 giờ mỗi tài khoản; đăng thẳng khi app chưa kiểm duyệt chỉ ra «chỉ mình tôi»
   trên tài khoản riêng tư (nên bot không dùng). Kết nối chưa có / đang dừng: kênh đó dùng gói đăng TikTok qua Telegram bên dưới.
+- Nút «📤 Gửi thử video lên TikTok» (1.10.1): gửi ngay video mới nhất của kênh vào hộp thư nháp — thử Sandbox, quay video demo.
 - `rmvideo/app/tiktok.py` (trạng thái `tiktok.json`), web `rmvideo/interfaces/web/routes_tiktok.py`.
 
 ## 🎵 Gói đăng TikTok (1.2.0, bán tự động)
