@@ -95,8 +95,12 @@ def _at(ts: float) -> str:
 
 def after_facebook(ch: str, job: Any, path: str, desc: str, when: float | None, now: float | None = None) -> bool:
     """Gọi sau khi Fanpage đã nhận bài: xếp gói TikTok cho giờ hẹn `when` (None = đăng ngay). Lỗi gì cũng không làm
-    hỏng bài Facebook."""
+    hỏng bài Facebook. 1.10.0: đã kết nối TikTok API (rmvideo/app/tiktok.py) thì API lo, gói đăng chỉ là đường dự phòng
+    khi kết nối đang dừng."""
     try:
+        from rmvideo.app import tiktok
+        if tiktok.handles(ch):
+            return tiktok.after_facebook(ch, job, path, desc, when, now)
         m = mode(ch)
         if m == "off":
             return False
@@ -205,6 +209,14 @@ async def tick(now: float | None = None) -> str:
 
 def status_lines(ch: str, now: float | None = None) -> list[str]:
     now = time.time() if now is None else now
+    from rmvideo.app import tiktok
+    api = tiktok.status_lines(ch, now) if tiktok.connected(ch) else []
+    if api and tiktok.handles(ch):
+        return api
+    return api + _kit_lines(ch, now)
+
+
+def _kit_lines(ch: str, now: float) -> list[str]:
     m = mode(ch)
     if m == "off":
         return ["🎵 TikTok: tắt gói đăng (bật ở Cài đặt)"]

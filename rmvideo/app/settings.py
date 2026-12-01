@@ -490,7 +490,8 @@ SCHEMA: tuple[Setting, ...] = (
     S("TIKTOK_KIT", "slot", "auto", "Gói đăng TikTok (kênh bếp)",
       help="TikTok không cho bot đăng thẳng lên tài khoản của chính mình (API chỉ đăng «chỉ mình tôi» khi chưa kiểm duyệt, "
            "kiểm duyệt từ chối công cụ kiểu này). Bot gửi qua Telegram file video + tin riêng chứa chữ đăng TikTok "
-           "(Zoom: chữ + link tải) để bạn đăng tay ~30 giây, hoặc hẹn giờ trong TikTok Studio.",
+           "(Zoom: chữ + link tải) để bạn đăng tay ~30 giây, hoặc hẹn giờ trong TikTok Studio. 1.10.0: đã bấm «🎵 Kết nối "
+           "TikTok» thì bot gửi video thẳng vào hộp thư nháp TikTok (TIKTOK_POST), gói này chỉ dùng khi kết nối dừng.",
       options=(("slot", "Gửi 10 phút trước giờ vàng (mặc định)"),
                ("ready", "Gửi ngay khi video xong (tự hẹn giờ trong TikTok Studio)"), ("off", "Tắt")),
       choices=("slot", "ready", "off"), live=True),
@@ -516,6 +517,35 @@ SCHEMA: tuple[Setting, ...] = (
     S("YT_CLIENT_SECRET", "", "api", "YouTube · Client Secret", need="optional", secret=True, reauth=True, live=True),
     S("YT_REFRESH_TOKEN", "", "api", "YouTube kênh bếp (tự điền)",
       help="Tự điền khi bấm «▶️ Kết nối YouTube» ở mục 🤖 Tự động đăng (Google hỏi chọn kênh). Điền - để xoá.",
+      need="optional", secret=True, reauth=True, live=True),
+    # ----- 🎵 TikTok Content Posting API (1.10.0, rmvideo/app/tiktok.py, docs/HUONG_DAN_TIKTOK.md) -----
+    S("TIKTOK_CLIENT_KEY", "", "api", "TikTok · Client key",
+      help="Đưa video vào TikTok tự động (thay gói đăng qua Telegram). developers.tiktok.com → Manage apps → app của bạn "
+           "(chế độ Sandbox) → Client key. Cần Login Kit (Redirect URI = PUBLIC_URL + /tiktok/callback) và Content Posting "
+           "API; tài khoản TikTok của kênh thêm vào «Target users». Xong bấm «🎵 Kết nối TikTok» ở mục 🤖 Tự động đăng / "
+           "🧸 Truyện bé. Hướng dẫn từng bước: docs/HUONG_DAN_TIKTOK.md.",
+      link="https://developers.tiktok.com/apps", need="optional",
+      validate=_regex(r"[A-Za-z0-9_-]{8,64}", "TIKTOK_CLIENT_KEY là dãy chữ + số (Client key trong trang app TikTok)"),
+      reauth=True, live=True),
+    S("TIKTOK_CLIENT_SECRET", "", "api", "TikTok · Client secret", need="optional", secret=True, reauth=True, live=True),
+    S("TIKTOK_VERIFY", "", "api", "TikTok · Mã xác minh URL",
+      help="TikTok bắt xác minh bạn sở hữu link web của bot (URL properties → Verify → URL prefix = PUBLIC_URL + /): tải "
+           "file chữ ký tiktok….txt TikTok đưa, mở bằng ứng dụng ghi chú, dán NGUYÊN nội dung vào đây rồi bấm Verify bên "
+           "TikTok. Bot tự trả file đó ở PUBLIC_URL/tiktok….txt. Nhiều mã (app chính + Sandbox): cách nhau dấu cách.",
+      validate=_regex(r"[\w.:=\-\s,]{0,1000}", "TIKTOK_VERIFY chỉ gồm chữ, số và = . : - _ (nội dung file tiktok….txt)"),
+      reauth=True, live=True),
+    S("TIKTOK_POST", "draft", "api", "TikTok · Cách đưa video lên",
+      help="Chỉ dùng khi đã kết nối TikTok. «Gửi nháp»: đúng giờ vàng trừ 10 phút, video vào hộp thư TikTok, bạn chạm thông "
+           "báo, dán chữ đăng (bot gửi qua Telegram / Zoom) rồi bấm Đăng — chạy được với app chưa kiểm duyệt (Sandbox). «Đăng "
+           "thẳng»: đăng công khai đúng giờ vàng, chỉ được khi app ĐÃ qua kiểm duyệt của TikTok (app chưa kiểm duyệt TikTok "
+           "chặn, bot tự gửi nháp thay); đổi sang «Đăng thẳng» thì bấm «🎵 Kết nối TikTok» lại để cấp quyền đăng. «Tắt»: "
+           "không dùng API, gửi gói đăng TikTok qua Telegram như cũ.",
+      options=(("draft", "Gửi nháp vào hộp thư TikTok, bạn bấm Đăng (mặc định)"),
+               ("direct", "Đăng thẳng công khai (cần app đã qua kiểm duyệt TikTok)"), ("off", "Tắt")),
+      choices=("draft", "direct", "off"), live=True),
+    S("TIKTOK_REFRESH_TOKEN", "", "api", "TikTok kênh bếp (tự điền)",
+      help="Tự điền khi bấm «🎵 Kết nối TikTok» ở mục 🤖 Tự động đăng (đăng nhập đúng tài khoản TikTok kênh bếp trước). "
+           "TikTok đổi token mỗi lần làm mới, bot tự lưu. Điền - để xoá.",
       need="optional", secret=True, reauth=True, live=True),
     # ----- 🧸 truyện bé (kênh «Kể Bé Nghe», docs/KE_HOACH_KIDS_STORY.md) -----
     S("KIDS_AUTO", "0", "kids", "Tự động làm + đăng truyện bé",
@@ -576,6 +606,9 @@ SCHEMA: tuple[Setting, ...] = (
     S("KIDS_YT_REFRESH_TOKEN", "", "api", "YouTube kênh truyện bé (tự điền)",
       help="Tự điền khi bấm «▶️ Kết nối YouTube» ở mục 🧸 Truyện bé — chọn kênh YouTube RIÊNG của truyện bé (khác kênh "
            "bếp). Điền - để xoá.", secret=True, reauth=True, live=True),
+    S("KIDS_TIKTOK_REFRESH_TOKEN", "", "api", "TikTok kênh truyện bé (tự điền)",
+      help="Tự điền khi bấm «🎵 Kết nối TikTok kênh bé» ở mục 🧸 Truyện bé — đăng nhập tài khoản TikTok RIÊNG của truyện bé "
+           "trước. Điền - để xoá.", secret=True, reauth=True, live=True),
     S("KIDS_TIKTOK_KIT", "slot", "kids", "Gói đăng TikTok (kênh bé)",
       help="Như TIKTOK_KIT nhưng cho truyện bé: video + chữ đăng TikTok gửi qua Telegram / Zoom để đăng lên tài khoản TikTok "
            "của kênh bé.",
@@ -706,7 +739,8 @@ GROUPS: list[tuple[str, str, str]] = [
 # Thứ tự hiện trên web (trong mỗi nhóm theo thứ tự này).
 DISPLAY_ORDER: tuple[str, ...] = (
     "GEMINI_API_KEY", "KAGGLE_USERNAME", "KAGGLE_API_TOKEN", "PUBLIC_URL", "FB_PAGE_ID", "FB_PAGE_TOKEN", "YT_CLIENT_ID", "YT_CLIENT_SECRET",
-    "YT_REFRESH_TOKEN", "GROQ_API_KEY",
+    "YT_REFRESH_TOKEN", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "TIKTOK_VERIFY", "TIKTOK_POST", "TIKTOK_REFRESH_TOKEN",
+    "GROQ_API_KEY",
     "OPENROUTER_API_KEY", "YTDLP_COOKIES", "YTDLP_PROXY", "ZOOM_CLIENT_ID", "ZOOM_CLIENT_SECRET", "ZOOM_BOT_JID",
     "ZOOM_SECRET_TOKEN", "TTS_PROVIDER", "VIENEU_VOICE_FEMALE", "VIENEU_VOICE_MALE", "VOICE_QA",
     "CAPCUT_VOICE_FEMALE", "CAPCUT_VOICE_MALE", "TTS_RATE", "TTS_PITCH", "SPEECH_STYLE", "VOICE_HUMANIZE", "TTS_OFFLINE",
@@ -720,7 +754,8 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "AUTO_POST_VERSION", "AUTO_SKIP_ADS", "AUTO_MIN_HEIGHT", "TIKTOK_KIT",
     "AUTO_PLATFORMS", "AUTO_SOURCES", "AUTO_TIKTOK_SOURCES", "ALLOWED_USERS", "ADMIN_CHAT_ID", "NOTIFY_JOBS",
     "ALLOWED_SOURCES", "ZOOM_APP_TYPE", "ZOOM_ALLOWED_USERS", "ZOOM_ADMIN",
-    "KIDS_AUTO", "KIDS_TIMES", "KIDS_YT_TIMES", "KIDS_YT_MADE_FOR_KIDS", "KIDS_LEARN", "KIDS_WEEKLY", "KIDS_WEEKLY_MAX", "KIDS_FB_PAGE_ID", "KIDS_FB_PAGE_TOKEN", "KIDS_YT_REFRESH_TOKEN", "KIDS_TIKTOK_KIT",
+    "KIDS_AUTO", "KIDS_TIMES", "KIDS_YT_TIMES", "KIDS_YT_MADE_FOR_KIDS", "KIDS_LEARN", "KIDS_WEEKLY", "KIDS_WEEKLY_MAX", "KIDS_FB_PAGE_ID", "KIDS_FB_PAGE_TOKEN", "KIDS_YT_REFRESH_TOKEN", "KIDS_TIKTOK_REFRESH_TOKEN",
+    "KIDS_TIKTOK_KIT",
     "KIDS_VOICE", "KIDS_MULTI_VOICE", "KIDS_EN_VOICE", "KIDS_IMAGE_MODEL", "KIDS_LORA", "KIDS_IMAGE_CHECK",
     "KIDS_LLM_PROVIDER", "KIDS_GEMINI_MODEL", "KIDS_GEMINI_REVISE_MODEL", "KIDS_GEMINI_THINKING",
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",

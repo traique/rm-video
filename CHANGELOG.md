@@ -13,6 +13,40 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.10.0 — 🎵 TikTok tự động qua API chính thức: bot gửi video vào hộp thư nháp TikTok đúng giờ, bạn chỉ bấm Đăng (01/12/2026)
+
+Yêu cầu 01/12: «hướng dẫn tạo tài khoản TikTok developer để đăng video tự động lên TikTok, cần gì thì bổ sung». Tài liệu
+TikTok for Developers (cập nhật 25-30/11/2026): đăng thẳng (Direct Post) với app chưa kiểm duyệt chỉ ra video «chỉ mình tôi»
+và tài khoản phải để riêng tư; hướng dẫn kiểm duyệt không nhận «công cụ đăng lên tài khoản do bạn / nhóm bạn quản lý».
+Gửi nháp vào hộp thư (Upload, quyền `video.upload`) không có giới hạn đó (tối đa 5 bản nháp chờ / 24 giờ) -> làm theo cách này.
+- **Gửi nháp** (`rmvideo/app/tiktok.py`, chạy nền mỗi phút): 10 phút trước giờ vàng (giờ hẹn Fanpage) bot tải video lên
+  TikTok theo từng khúc (`FILE_UPLOAD`: file ≤ 10 MB một khúc, lớn hơn khúc 10 MB, khúc cuối gộp phần dư), hỏi trạng thái
+  tới khi TikTok báo đã vào hộp thư, rồi gửi tin «📥 … đã vào hộp thư nháp» + **tin riêng chỉ có chữ đăng** qua Telegram /
+  Zoom. Truyện bé nhắc bật «Nội dung do AI tạo». Bot còn hỏi tiếp 2 ngày để biết bạn đã bấm Đăng chưa (trạng thái: «nháp
+  đã gửi …, đã đăng …»).
+- **Đăng thẳng** (`TIKTOK_POST=direct`, cho app đã qua kiểm duyệt): đúng giờ vàng, hỏi `creator_info` rồi đăng công khai
+  kèm chữ đăng, bật nhãn AI cho truyện bé, tắt bình luận / duet / stitch theo cài đặt tài khoản, báo link bài. TikTok chặn
+  (app chưa kiểm duyệt, tài khoản riêng tư, chưa cấp `video.publish`) thì video đó tự gửi nháp, bot báo một lần và 7 ngày
+  sau mới thử đăng thẳng lại.
+- **Kết nối**: nút «🎵 Kết nối TikTok kênh bếp / kênh bé» trên web (nhập lại mật khẩu web như YouTube), OAuth Login Kit về
+  `PUBLIC_URL/tiktok/callback`; nút «Thử TikTok», «Ngắt TikTok» (thu hồi token phía TikTok). TikTok đổi refresh token mỗi
+  lần làm mới: bot lưu đè ngay (có khoá, hai lượt làm mới không giẫm nhau); gần hết hạn (~1 năm) trạng thái nhắc kết nối lại.
+- **Bền**: `publish_id` lưu trước khi gửi byte — bot dừng giữa chừng thì lượt sau hỏi TikTok, đã nhận đủ thì không tải lại
+  (không thành hai bản nháp). Lỗi tách khỏi Facebook / YouTube: mạng lỗi thử lại 5, 10, 20… phút (tối đa 5 lần); quá 5 nháp
+  chờ / quá nhiều bài trong ngày: 6 giờ sau, nhắc dọn hộp thư; token bị thu hồi / thiếu quyền: dừng kênh đó, báo bấm Kết nối
+  lại, video mới của kênh tạm đi **gói đăng TikTok qua Telegram** (1.2.0) như cũ. TikTok từ chối video (định dạng, khung
+  hình…): báo đăng tay kèm link tải + chữ đăng.
+- **Gói đăng TikTok nhường chỗ**: kênh đã kết nối thì không gửi gói video qua Telegram nữa (trạng thái hiện dòng TikTok API);
+  chưa kết nối / đang dừng thì như cũ.
+- **Cần cho TikTok**: ô cài đặt `TIKTOK_VERIFY` — dán nội dung file xác minh `tiktok….txt`, bot tự trả ở
+  `PUBLIC_URL/tiktok….txt` (TikTok bắt xác minh URL properties); trang `PUBLIC_URL/privacy` + `/terms` thêm mục dữ liệu
+  TikTok (quyền `user.info.basic`, `video.upload`, `video.publish`, cách gỡ quyền, điều khoản TikTok); ảnh đại diện app
+  1024×1024 `docs/tiktok_app_icon.png` (không dùng logo TikTok).
+- **Hướng dẫn từng bước**: `docs/HUONG_DAN_TIKTOK.md` — tài khoản developer, tạo app, Login Kit + Content Posting API,
+  xác minh URL, Sandbox + Target users, điền khoá, kết nối, dùng hằng ngày, bảng lỗi thường gặp.
+- Cài đặt mới (🔑 Tài khoản & API): `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_VERIFY`, `TIKTOK_POST` (`draft`
+  mặc định | `direct` | `off`), `TIKTOK_REFRESH_TOKEN`, `KIDS_TIKTOK_REFRESH_TOKEN` (tự điền). Test: `tests/test_v1100.py`.
+
 ## 1.9.0 — 📈 Bot tự theo dõi kênh YouTube truyện bé: đọc số sau 3 / 7 ngày, báo cáo, rút kinh nghiệm kiểu truyện + giờ đăng (30/11/2026)
 
 Yêu cầu 30/11: «để bot tự theo dõi và cải tiến kênh YouTube». RSS công khai của kênh 30/11: lượt xem chia hai cực — Short

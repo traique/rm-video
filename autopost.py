@@ -666,7 +666,8 @@ def other_platforms(ch: str, job, video: str, title: str, desc: str, when: float
         kids_weekly.add(job, video, when)
     yt = youtube.after_facebook(ch, job, video, title, desc, when)
     tk = tiktok_kit.after_facebook(ch, job, video, desc, when)
-    got = [x for x, ok in (("YouTube", yt), ("gói TikTok", tk)) if ok]
+    from rmvideo.app import tiktok
+    got = [x for x, ok in (("YouTube", yt), ("TikTok" if tiktok.handles(ch) else "gói TikTok", tk)) if ok]
     if not got:
         return ""
     at = datetime.fromtimestamp(when, VN).strftime("%H:%M %d/%m") if when else "ngay"

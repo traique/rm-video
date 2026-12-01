@@ -255,6 +255,23 @@ thu hồi thì dừng kênh đó và báo admin (bấm kết nối lại là ch�
 Lưu ý kênh bếp: YouTube xét «nội dung dùng lại» khắt khe khi duyệt bật kiếm tiền; bot đã đổi lời, giọng, nhạc, cách dựng
 nhưng không thay được quyền tác giả của video nguồn.
 
+## 🎵 TikTok tự động qua API (1.10.0)
+
+Bot gửi video **thẳng vào hộp thư nháp TikTok** của kênh qua Content Posting API chính thức: 10 phút trước giờ vàng video
+vào hộp thư, Telegram / Zoom nhận tin báo + tin riêng chỉ có chữ đăng; bạn chạm thông báo trong TikTok → dán chữ → (truyện
+bé) bật «Nội dung do AI tạo» → Đăng (~15 giây, không phải tải video về máy). Chạy được với app **Sandbox** (không phải nộp
+kiểm duyệt). **Hướng dẫn từng bước: [docs/HUONG_DAN_TIKTOK.md](docs/HUONG_DAN_TIKTOK.md)** (tạo tài khoản developer, app,
+Sandbox + Target users, xác minh URL, điền khoá, kết nối).
+
+- Cài đặt → 🔑 Tài khoản & API: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_VERIFY` (nội dung file xác minh
+  `tiktok….txt`, bot tự trả ở `PUBLIC_URL/tiktok….txt`), `TIKTOK_POST`: `draft` (mặc định) | `direct` (đăng thẳng công khai
+  đúng giờ vàng — chỉ được khi app đã qua kiểm duyệt; TikTok chặn thì bot tự gửi nháp thay, 7 ngày sau mới thử lại) | `off`.
+- Nút «🎵 Kết nối TikTok kênh bếp / kênh bé» (mục 🤖 Tự động đăng / 🧸 Truyện bé): Redirect URI `PUBLIC_URL/tiktok/callback`,
+  token lưu ở `TIKTOK_REFRESH_TOKEN` / `KIDS_TIKTOK_REFRESH_TOKEN` (TikTok đổi token mỗi lần làm mới, bot tự lưu).
+- Giới hạn TikTok: tối đa 5 bản nháp chờ / 24 giờ mỗi tài khoản; đăng thẳng khi app chưa kiểm duyệt chỉ ra «chỉ mình tôi»
+  trên tài khoản riêng tư (nên bot không dùng). Kết nối chưa có / đang dừng: kênh đó dùng gói đăng TikTok qua Telegram bên dưới.
+- `rmvideo/app/tiktok.py` (trạng thái `tiktok.json`), web `rmvideo/interfaces/web/routes_tiktok.py`.
+
 ## 🎵 Gói đăng TikTok (1.2.0, bán tự động)
 
 TikTok không cho bot đăng thẳng lên tài khoản của chính mình: API chỉ đăng video «chỉ mình tôi» khi ứng dụng chưa được

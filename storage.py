@@ -80,8 +80,8 @@ def _awaiting_post(strict: bool = False) -> set:
     ngày sau, trong khi OUT_MAX_MB chỉ giữ ~10 video): không xoá. strict (nút Xóa trên web): đọc lỗi thì ném, không coi
     như «không có gì chờ»."""
     try:
-        from rmvideo.app import tiktok_kit, youtube
-        return {os.path.abspath(p) for p in youtube.pending_paths() | tiktok_kit.pending_paths()}
+        from rmvideo.app import tiktok, tiktok_kit, youtube
+        return {os.path.abspath(p) for p in youtube.pending_paths() | tiktok_kit.pending_paths() | tiktok.pending_paths()}
     except Exception as e:                       # đọc trạng thái lỗi: dọn như cũ, không làm hỏng job
         if strict:
             raise

@@ -18,6 +18,7 @@ os.environ.setdefault("KIDS_WEEKLY_STATE", os.path.join(_TMP, "kids_weekly.json"
 os.environ.setdefault("KIDS_LIBRARY_DIR", os.path.join(_TMP, "kids_library"))
 os.environ.setdefault("YT_STATE", os.path.join(_TMP, "youtube.json"))         # ▶️ YouTube: hàng chờ tải lên (1.2.0)
 os.environ.setdefault("TIKTOK_STATE", os.path.join(_TMP, "tiktok_kit.json"))  # 🎵 gói đăng TikTok (1.2.0)
+os.environ.setdefault("TIKTOK_API_STATE", os.path.join(_TMP, "tiktok.json"))  # 🎵 TikTok API (1.10.0)
 os.environ.setdefault("HOOK_STATE", os.path.join(_TMP, "hooks.json"))          # kiểu câu hook đã dùng (1.4.0)
 os.environ.setdefault("BGM_LYRIA_DIR", os.path.join(_TMP, "bgm_lyria"))     # kho nhạc Lyria kênh bếp (1.1.2): không dùng assets/
 os.environ.setdefault("VOICE_BANK", os.path.join(_TMP, "voice_bank.json"))   # kho lời đã duyệt (sổ giọng)
