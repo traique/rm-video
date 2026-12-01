@@ -239,6 +239,13 @@ qua YouTube Analytics), báo mỗi video một dòng + tóm tắt sáng thứ Ha
 xem nhiều khi chọn ý truyện; `KIDS_LEARN=2` thêm tự chọn giờ đăng YouTube. Kênh kết nối trước 1.9.0: bấm «▶️ Kết nối YouTube
 kênh bé» lại một lần để cấp quyền Analytics (`rmvideo/app/yt_insights.py`).
 
+**🎬 Theo bài «3 nhà tù của Shorts» (1.12.0)**: (1) `KIDS_ENDING=loop` (mặc định) — video hết ngay sau câu cuối, không đọc «Hôm
+nay mình học… Theo dõi…», không bảng từ cuối, video tự lặp; từ học + lời kêu theo dõi nằm trong mô tả bài đăng (`recap` = như
+1.11). (2) Mỗi cảnh 2-4 cú máy ~1,5 giây (rộng → cận mặt → trung cảnh → cận bạn kia) cắt ở chỗ ngắt câu, nảy zoom ở từ tiếng
+Anh và câu cảm thán: ≥ 6 thay đổi / 10 giây (1.11: ~4); log Kaggle ghi «nhịp … thay đổi / 10 giây». (3) Mỗi ý truyện chạm một
+«cửa» ai cũng gặp ở nhà (giờ đi ngủ, sinh nhật, ngày đầu đi học…) để người lần đầu thấy kênh vẫn hiểu câu hỏi; cửa của 3 truyện
+gần nhất bị trừ điểm (xoay vòng), số liệu YouTube học thêm theo cửa.
+
 Cài đặt một lần:
 1. console.cloud.google.com: tạo dự án → **APIs & Services → Library** → bật **YouTube Data API v3** và (1.9.0)
    **YouTube Analytics API**.

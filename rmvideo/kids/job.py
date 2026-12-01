@@ -124,7 +124,9 @@ async def _run(spec: dict, tmp: str, log: Log | None = None) -> dict:
     notes: list[str] = []
     synth = kaggle_job.make_synth(spec, None)
     chan = spec.get("channel") or {}
-    recap = story_mod.recap_text(brief, cta=str(chan.get("cta") or ""))   # câu ôn từ (mã viết) đọc trong màn kết + CTA
+    # 1.12.0: KIDS_ENDING=loop — không đọc câu ôn từ + lời kêu theo dõi (Short kết ngay, tự lặp; từ học + CTA nằm trong mô tả)
+    ending = str(spec.get("ending") or "recap")
+    recap = story_mod.recap_text(brief, cta=str(chan.get("cta") or "")) if ending != "loop" else ""
     hook = (st.get("hook") or "").strip()           # câu móc 3 giây đầu (đọc trước truyện)
     narrator = (spec.get("voice") or {}).get("name") or ""
     multi = bool((spec.get("voice") or {}).get("multi", True))
@@ -203,7 +205,7 @@ async def _run(spec: dict, tmp: str, log: Log | None = None) -> dict:
                               hook=(hook_clip, hook, st.get("hook_text") or "") if hook_clip.get("path") else None,
                               hook_scene=story_mod.hook_scene(st),
                               hook_image=images_mod.for_render([hook_img])[0] if hook_img else None,
-                              heads=heads, species=species)
+                              heads=heads, species=species, ending=ending)
     t["render"] = round(time.time() - t0, 1)
     sj = os.path.join(tmp, "story.json")
     with open(sj, "w", encoding="utf-8") as f:

@@ -255,7 +255,7 @@ async def collect(now: float, s: aiohttp.ClientSession, stories: Sequence[dict] 
         rec.update({"job": it.get("job"), "title": it.get("title") or s0.get("title") or "", "publish": pub,
                     "slot": _slot(pub), "dur": sv["dur"] or rec.get("dur") or 0.0, "mfk": sv["mfk"],
                     "kind": s0.get("kind") or "", "main": s0.get("main") or "", "answer": s0.get("answer") or "",
-                    "lesson": s0.get("lesson") or ""})
+                    "lesson": s0.get("lesson") or "", "door": s0.get("door") or ""})
         rec["d3" if first else "d7"] = snap
         st["videos"][vid] = rec
         if first:
@@ -352,6 +352,7 @@ def learn(st: dict | None = None) -> dict | None:
         return {"title": rows[i].get("title", ""), "kind": rows[i].get("kind", ""), "views": int(d.get("views") or 0),
                 "avp": d.get("avp"), "slot": rows[i].get("slot", ""), "score": sc[i]}
     return {"n": len(rows), "kinds": _groups(rows, sc, "kind"), "mains": _groups(rows, sc, "main"),
+            "doors": _groups(rows, sc, "door"),
             "slots": _groups(rows, sc, "slot"), "best": [brief(i) for i in order[:3]],
             "worst": [brief(i) for i in order[-2:]] if len(order) > 3 else []}
 
@@ -363,6 +364,17 @@ def kind_bonus(kind: str, learned: dict | None) -> float:
     g = (learned.get("kinds") or {}).get(kind)
     if not g:
         return EXPLORE
+    return round(max(-BONUS_MAX, min(BONUS_MAX, BONUS_SCALE * float(g["score"]))), 2)
+
+
+def door_bonus(door: str, learned: dict | None) -> float:
+    """1.12.0: như kind_bonus nhưng theo «cửa vào» của ý truyện (pitch.DOORS); cửa chưa có số liệu: 0 (không cộng thăm dò hai
+    lần — kind_bonus đã cộng)."""
+    if not learned or not door:
+        return 0.0
+    g = (learned.get("doors") or {}).get(door)
+    if not g:
+        return 0.0
     return round(max(-BONUS_MAX, min(BONUS_MAX, BONUS_SCALE * float(g["score"]))), 2)
 
 
@@ -378,6 +390,11 @@ def pitch_hints(learned: dict | None) -> list[str]:
         out.append(f"Kiểu truyện bé xem nhiều nhất trên kênh: «{hi[0]}» (TB {hi[1]['mean_views']} lượt"
                    + (f", xem {hi[1]['mean_avp']}%" if hi[1]["mean_avp"] else "") + f"); ít nhất: «{lo[0]}» "
                    f"(TB {lo[1]['mean_views']} lượt).")
+    doors = sorted(((k, g) for k, g in (learned.get("doors") or {}).items() if g["n"] >= 2), key=lambda kg: kg[1]["score"],
+                   reverse=True)
+    if len(doors) >= 2:
+        out.append(f"Cửa vào kéo người xem nhiều nhất: «{doors[0][0]}» (TB {doors[0][1]['mean_views']} lượt); ít nhất: "
+                   f"«{doors[-1][0]}» (TB {doors[-1][1]['mean_views']} lượt).")
     if learned.get("best"):
         out.append("Truyện được xem nhiều nhất gần đây: " + "; ".join(f"«{b['title']}» ({b['views']} lượt)"
                                                                      for b in learned["best"][:3]) + ".")

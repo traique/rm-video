@@ -52,11 +52,11 @@ async def write_on_botkeep(job: Job, brief: dict, data: dict) -> tuple[dict | No
                                  log=_log, insights=learned)
         if got:
             # 1.8.0: câu hỏi / đáp án / chỗ bé thấy trước cũng tới người viết (trước đây chỉ 4 trường đầu)
-            brief["pitch"] = {k: got[k] for k in ("kind", "title", "premise", "mood", "question", "answer", "peek")
+            brief["pitch"] = {k: got[k] for k in ("kind", "title", "premise", "mood", "question", "answer", "peek", "door")
                               if got.get(k)}
             if got.get("things"):           # 1.5.3: 3 đồ vật ý đã chọn tới người viết (1.4.2 định vậy nhưng flow bỏ rơi)
                 brief["pitch"]["things"] = list(got["things"])
-            job.note(f"ℹ️ Ý truyện ({got['kind']}, chọn trong {got['n']} ý"
+            job.note(f"ℹ️ Ý truyện ({got['kind']}{', cửa: ' + got['door'] if got.get('door') else ''}, chọn trong {got['n']} ý"
                      + (f", số liệu kênh {got['bonus']:+.1f} điểm" if got.get("bonus") else "") + f"): «{got['title']}». ")
     job.step = "Truyện bé: Gemini viết truyện — " + story_mod.describe(brief, data)
     be = writer.GeminiBackend(config.KIDS_GEMINI_MODEL, log=_log,

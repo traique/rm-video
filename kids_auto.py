@@ -159,6 +159,8 @@ def remember_done(job, brief: dict, story: dict):
     p = brief.get("pitch") or {}
     if p.get("premise"):                    # ý truyện đã dùng: lượt nghĩ ý sau tránh lặp (story.recent_lines)
         hit["premise"], hit["kind"] = str(p["premise"])[:300], str(p.get("kind") or "")
+        if p.get("door"):                   # 1.12.0: cửa vào — ý sau đổi cửa khác, số liệu YouTube học theo cửa
+            hit["door"] = str(p["door"])[:60]
     elif story_mod.premise_of(story):       # 1.5.3: viết không qua bước nghĩ ý (Gemini quá tải / Qwen) -> tóm từ lời kể
         hit["premise"], hit["kind"] = story_mod.premise_of(story), ""
     save_state(st)

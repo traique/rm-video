@@ -5,24 +5,36 @@
   },
   "characters": {
     "white_rabbit": {
-      "name_vi": "Thỏ Trắng", "name_en": "White Rabbit", "lora_token": "thotrang", "voice": "Kim Thanh", "quirk_vi": "hay nhảy tưng tưng khi vui, tai cụp xuống khi buồn, câu cửa miệng «Ôi chao!»",
+      "name_vi": "Thỏ Trắng", "name_en": "White Rabbit", "lora_token": "thotrang", "voice": "Kim Thanh", "quirk_vi": "hai tay ôm má khi ngạc nhiên; đếm «một, hai, ba» rồi mới dám làm việc sợ; tai cụp xuống khi buồn, nhảy tưng tưng khi vui",
       "prompt_en": "White Rabbit, a cute white bunny with white fur from head to toe, in a plain red t-shirt, big round brown eyes, long upright ears, pink nose",
-      "personality_vi": "tốt bụng, hay lo cho bạn"
+      "personality_vi": "tốt bụng, hay lo xa — chuyện nhỏ cũng tưởng tượng thành chuyện lớn, nhưng lo cho bạn thì chạy tới trước ai hết",
+      "want_vi": "muốn mọi bạn đều ổn, muốn được bạn khen là dũng cảm", "fear_vi": "sợ tiếng động lạ, sợ bóng tối, sợ làm bạn buồn",
+      "speech_vi": "hay hỏi «Lỡ … thì sao?», tự nói với mình để trấn an («Không sao, không sao»), gọi tên bạn thật nhiều",
+      "bond_vi": "hay bị Mèo Cam chọc; tin Gấu Nâu nhất"
     },
     "brown_bear": {
-      "name_vi": "Gấu Nâu", "name_en": "Brown Bear", "lora_token": "gaunau", "voice": "Thái Sơn", "quirk_vi": "nói chậm rãi, hay «Ừm…» rồi mới nói, thích ôm bạn, cười hề hề",
+      "name_vi": "Gấu Nâu", "name_en": "Brown Bear", "lora_token": "gaunau", "voice": "Thái Sơn", "quirk_vi": "xoa bụng khi suy nghĩ; ngập ngừng «Ừm…» rồi mới nói; thích ôm bạn thật chặt; cười hề hề khi ngại",
       "prompt_en": "Brown Bear, a chubby friendly brown bear cub in a plain blue t-shirt, small round ears, gentle dark eyes",
-      "personality_vi": "điềm tĩnh, hiền lành"
+      "personality_vi": "điềm tĩnh, chậm mà chắc, hay nhường bạn; sợ làm bạn buồn nên có chuyện gì hay giấu, giữ trong bụng",
+      "want_vi": "muốn ai cũng được phần, muốn được ngồi yên ăn gì đó ngon", "fear_vi": "sợ bị hối, sợ ai đó giận mình",
+      "speech_vi": "câu ngắn, chậm, hay bỏ lửng; ít lời nhưng lời nào cũng chắc («Để mình.», «Từ từ thôi.»)",
+      "bond_vi": "chỗ dựa của Sóc Nhỏ; hay bị Mèo Cam lôi vào trò nghịch"
     },
     "orange_cat": {
-      "name_vi": "Mèo Cam", "name_en": "Orange Cat", "lora_token": "meocam", "voice": "Thùy Dung", "quirk_vi": "tinh nghịch, hay thêm «meo» cuối câu, cười khúc khích, đuôi ngoe nguẩy",
+      "name_vi": "Mèo Cam", "name_en": "Orange Cat", "lora_token": "meocam", "voice": "Thùy Dung", "quirk_vi": "đuôi ngoe nguẩy khi đang giấu chuyện; cười khúc khích che miệng; nằm lăn ra sàn khi chán; liếm tay vuốt tai khi bối rối",
       "prompt_en": "Orange Cat, a playful orange tabby kitten wearing a plain green t-shirt, big green eyes, long tail",
-      "personality_vi": "tinh nghịch, hay cười"
+      "personality_vi": "tinh nghịch, thích chọc bạn và bày trò, chuyện gì cũng muốn làm trước; mau giận mau quên, biết sai là xin lỗi liền",
+      "want_vi": "muốn được chú ý, muốn trò gì cũng vui, muốn bạn cười", "fear_vi": "sợ bị bỏ ra ngoài cuộc chơi, sợ nước",
+      "speech_vi": "nói nhanh, hay khoe («Dễ ẹc!»), hay đùa, đặt tên ngộ nghĩnh cho đồ vật",
+      "bond_vi": "hay chọc Thỏ Trắng rồi lại là người đầu tiên chạy đi gọi Gấu Nâu khi bạn gặp chuyện"
     },
     "little_squirrel": {
-      "name_vi": "Sóc Nhỏ", "name_en": "Little Squirrel", "lora_token": "socnho", "voice": "Mỹ Duyên", "quirk_vi": "nói nhanh, tò mò, hay hỏi «Hả? Sao vậy?», đuôi vẫy tít khi mừng",
+      "name_vi": "Sóc Nhỏ", "name_en": "Little Squirrel", "lora_token": "socnho", "voice": "Mỹ Duyên", "quirk_vi": "hỏi dồn ba câu liền không chờ trả lời; đuôi vẫy tít khi mừng; leo tót lên cao để nhìn cho rõ; nhét đồ vào má",
       "prompt_en": "Little Squirrel, a small light-brown squirrel in a plain yellow t-shirt, fluffy tail, bright black eyes",
-      "personality_vi": "tò mò, nhanh nhẹn"
+      "personality_vi": "tò mò, nhanh nhẹn, nói trước nghĩ sau, hay quên việc đang làm vì thấy chuyện khác lạ hơn; nhỏ nhất nhóm nên hay muốn chứng tỏ",
+      "want_vi": "muốn biết mọi thứ, muốn được coi là bạn lớn", "fear_vi": "sợ bị bỏ lại, sợ phải ngồi yên lâu",
+      "speech_vi": "toàn câu hỏi («Sao vậy? Ở đâu? Rồi sao nữa?»), hay nói lắp bắp khi mừng quá",
+      "bond_vi": "bám theo Gấu Nâu; thích rủ Thỏ Trắng khám phá dù bạn sợ"
     }
   },
   "lessons": [

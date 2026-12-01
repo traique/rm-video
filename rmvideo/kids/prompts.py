@@ -129,13 +129,15 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
     lesson = story_mod.by_id(data["lessons"], brief["lesson"])
     setting = story_mod.by_id(data["settings"], brief["setting"])
     conflict = story_mod.by_id(data["conflicts"], brief["conflict"])
-    cast = "; ".join(f"{c['name_vi']} ({c['personality_vi']}; nét riêng: {c.get('quirk_vi', '')})" for c in chars.values())
+    cast = story_mod.cast_text(chars)
     must = ", ".join(f"«{w['vi']}»" for w in story_mod.must_mention(brief, data))   # KHÔNG đưa tiếng Anh cho model
     plot = story_mod.by_id(data.get("plots") or [], brief.get("plot") or "")
     pitch = brief.get("pitch") or {}
     keys = ", ".join(chars)
     names_en = ", ".join(c["name_en"] for c in chars.values())
-    text = (f"Viết một truyện kể cho bé 3-6 tuổi, xảy ra ở {data['world']['name']}, nơi bốn bạn nhỏ sống cùng nhau: {cast}.\n"
+    text = (f"Viết một truyện kể cho bé 3-6 tuổi, xảy ra ở {data['world']['name']}, nơi bốn bạn nhỏ sống cùng nhau.\n"
+            f"HỒ SƠ bốn bạn (truyện phải đúng người: rắc rối nảy ra từ tính cách, mỗi bạn hành động và nói theo kiểu của mình; "
+            f"thói quen là việc LÀM, không phải tiếng kêu; KHÔNG bịa câu cửa miệng):\n{cast}\n"
             f"Nhân vật chính hôm nay: {main['name_vi']}. Bối cảnh: {setting['vi']}.\n")
     if pitch.get("premise"):
         text += (f"Ý TRUYỆN đã chọn (giữ đúng ý này; diễn biến từng cảnh do bạn quyết): «{pitch.get('title', '')}» — "
@@ -149,6 +151,9 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
                      + ".\n")
         if pitch.get("peek"):
             text += f"Chỗ bé thấy trước nhân vật: {pitch['peek']}\n"
+        if pitch.get("door"):          # 1.12.0: cửa vào cho người lần đầu thấy kênh
+            text += (f"Chuyện quen thuộc với mọi bé / ba mẹ mà truyện chạm vào: {pitch['door']} — câu móc và cảnh 1 cho thấy "
+                     "ngay chuyện này để người chưa biết các bạn vẫn hiểu; người thân chỉ được nhắc tới, không xuất hiện.\n")
     else:
         idea = story_mod.plot_premise(brief, data)
         text += (f"Chuyện xảy ra: {main['name_vi']} {conflict['vi']}."
@@ -158,7 +163,9 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
             text += ("Các truyện gần đây (KHÔNG lặp ý, rắc rối, đồ vật chính hay cách giải quyết của chúng):\n"
                      + "\n".join(f"- {x}" for x in recent) + "\n")
     text += (f"Giá trị nhẹ nhàng truyện gửi gắm: {lesson['vi']} — thể hiện qua việc nhân vật LÀM; nếu nói ra thì chỉ MỘT câu "
-             f"ngắn tự nhiên như bạn bè nói với nhau (có một chữ trong: {', '.join(lesson.get('keywords', []))}), không giảng.\n")
+             f"ngắn tự nhiên như bạn bè nói với nhau (có một chữ trong: {', '.join(lesson.get('keywords', []))}), không giảng. "
+             "Giá trị phải nằm NGAY TRONG cách giải quyết câu hỏi của truyện, KHÔNG bẻ lái sang chuyện khác ở cảnh 7-8 (truyện "
+             "về «sách biết nói» thì không đột nhiên thành truyện «cùng chia sẻ»).\n")
     if must:
         text += (f"Đồ vật / con vật / việc có thể xuất hiện ở đây: {must}. Lồng ÍT NHẤT 3 thứ trong số đó vào truyện một cách tự "
                  "nhiên (là đồ bạn ấy cầm, thấy, dùng trong chuyện), KHÔNG ép thêm câu chỉ để nhắc tới; thứ nào không hợp thì bỏ.\n")
@@ -201,6 +208,8 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
              "một bạn khác; mỗi bạn được nhắc trong lời phải có trong `characters` của cảnh.\n"
              f"- Tiểu từ «nha», «hen» ở cuối câu: cả truyện tối đa {story_mod.TAIL_MAX} lần (nhiều quá nghe ngang); câu móc "
              "không kết bằng «nha». Câu kết bình thường bằng dấu chấm / chấm than.\n"
+             "- KHÔNG dùng thán từ «ôi chao» (ở đâu cũng vậy: lời kể, lời thoại, câu móc). Cần cảm thán thì để nhân vật làm / "
+             "nói câu cụ thể.\n"
              f"- `hook`: câu nói ĐẦU video (3 giây đầu quyết định bé xem tiếp hay lướt), tốt nhất là CÂU HỎI mà cả truyện trả lời "
              "ở cảnh lộ đáp án: MỘT câu hỏi hoặc câu cảm "
              f"{story_mod.HOOK_WORDS[0]}-{story_mod.HOOK_WORDS[1]} chữ (tối đa 50 ký tự: câu này cũng là tiêu đề YouTube), "
@@ -212,7 +221,8 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
              "MẸO KỂ CHO CUỐN (dùng cái nào hợp truyện, không cần đủ):\n"
              "- Thất bại / rắc rối có chi tiết HÀI + tiếng động (bánh dính lên mũi, nón bay lên đầu Gấu Nâu).\n"
              "- Cảm xúc qua HÀNH ĐỘNG, không gọi tên: «tai thỏ cụp xuống», «đuôi rũ xuống đất» thay cho «Thỏ buồn».\n"
-             "- Dùng NÉT RIÊNG của bạn chính (câu cửa miệng, cử chỉ quen) một hai lần; nhiều lời thoại.\n"
+             "- Bạn chính LÀM theo thói quen trong hồ sơ một hai lần (ôm má, đếm một hai ba, xoa bụng, leo lên cao…); mỗi bạn "
+             "có mặt nói ít nhất một câu đúng CÁCH NÓI của mình; không nhân vật nào lặp một tiếng kêu.\n"
              "- Có thể hỏi bé một câu như lật trang sách («Bé đoán xem ai giấu?») rồi cảnh sau mở bằng lời đáp.\n"
              "- Câu cuối có thể gọi lại hình ảnh / câu của cảnh 1 cho trọn.\n"
              "- Tiêu đề phải nói đúng đồ vật / chuyện CÓ trong truyện.\n"
@@ -272,12 +282,18 @@ REVISE_CHECK = (
     "10. Đọc to lên có trôi chảy không? Câu cụt lủn thì nối lại bằng từ nối; lời thoại đã trong «…» và có tên người nói ngay "
     "trước ngoặc chưa?\n"
     "11. CUỐN chưa? Nhiều cảnh có kết bằng câu móc? Rắc rối có chi tiết hài + tiếng động? Cảm xúc tả qua hành động (tai cụp, "
-    "đuôi rũ) thay vì gọi tên? Bạn chính có dùng nét riêng / câu cửa miệng? Cảnh 8 có kết vui / ấm, có chi tiết hài?\n"
+    "đuôi rũ) thay vì gọi tên? Cảnh 8 có kết vui / ấm, có chi tiết hài?\n"
+    "11b. ĐÚNG NGƯỜI chưa? Đổi tên nhân vật cho nhau thì truyện có còn y chang không — có thì chưa ra cá tính. Bạn chính có "
+    "LÀM theo thói quen trong hồ sơ (việc làm, không phải tiếng kêu)? Mỗi bạn có mặt có nói đúng cách nói của mình (Gấu Nâu "
+    "ngắn chậm, Sóc Nhỏ hỏi dồn, Mèo Cam khoe / đùa, Thỏ Trắng «lỡ … thì sao»)? Có tiếng kêu / câu cửa miệng nào lặp lại "
+    "không — có thì thay bằng hành động.\n"
     "12. HỒI HỘP chưa? Câu hỏi của câu móc có bị trả lời (hay lộ qua hình / lời) TRƯỚC cảnh lộ đáp án không — có thì giấu lại? "
+    "Manh mối «bé thấy trước» có gọi tên đáp án không (cái đuôi của AI thì không nói, chỉ «cái đuôi màu vàng»)? "
     "Mỗi cảnh trước đó có thêm một ĐIỀU MỚI (manh mối, đoán sai, chuyện tệ hơn, đếm ngược) không, hay chỉ kể lại? Có ít nhất 2 "
     "cảnh kết bằng câu móc? Có một lúc bé thấy manh mối trước nhân vật?\n"
     "13. Đáp án có BẤT NGỜ mà hợp lý (bé nghe xong «à, ra vậy!») không? Đáp án là bốn bạn / đồ vật / thiên nhiên, không thêm "
-    "con vật hay người mới? Câu cuối có chốt hài gọi lại câu móc?\n"
+    "con vật hay người mới? Câu cuối có chốt hài gọi lại câu móc? Cảnh 7-8 có TIẾP câu chuyện của câu móc không, hay bẻ lái "
+    "sang bài học / chuyện khác — có thì kết ngay trong chuyện đang kể.\n"
     "Không chỉ sửa lỗi: hãy NÂNG bản nháp lên mức một cuốn sách tranh hay — thêm chi tiết ngộ nghĩnh, bớt câu nhạt, giữ cốt truyện.")
 
 

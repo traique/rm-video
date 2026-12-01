@@ -693,13 +693,21 @@ SCHEMA: tuple[Setting, ...] = (
            "chỉ còn cho bài Facebook — tiêu đề YouTube Shorts là câu móc của truyện (bảng tin Shorts chỉ hiện vài chữ đầu). "
            "0 = không nối.", validate=_max_len("KIDS_TITLE_TAG", 60), live=True),
     S("KIDS_CTA", "Theo dõi {name} để mai nghe truyện mới nha!", "kids", "Lời kêu gọi cuối video",
-      help="Người kể đọc thay câu «Hẹn gặp lại bé ở chuyện sau» sau phần ôn từ, in dưới bảng «Hôm nay bé học» và vào mô tả bài "
-           "đăng. {name} = tên kênh. Ngắn thôi: video chỉ 45-60 giây (1.7.0). 0 = tắt (đọc câu hẹn gặp như cũ).",
+      help="Vào mô tả bài đăng; khi «Cách kết video» = Ôn từ thì người kể còn đọc thay câu «Hẹn gặp lại bé ở chuyện sau» sau phần "
+           "ôn từ, in dưới bảng «Hôm nay bé học». {name} = tên kênh. Ngắn thôi: video chỉ 45-60 giây (1.7.0). 0 = tắt (đọc câu hẹn gặp như cũ).",
       validate=_max_len("KIDS_CTA", 90)),
     S("KIDS_FX", "full", "kids", "Hiệu ứng động cho truyện bé",
       options=(("full", "Đầy đủ (mặc định): Ken Burns mạnh + nảy/rung khi có tiếng động, hạt bokeh, whoosh + ting"),
                ("motion", "Chỉ chuyển động + phụ đề bật lên (không hạt, không tiếng động)"),
                ("off", "Tắt: Ken Burns nhẹ như bản 1.1.0")), choices=("full", "motion", "off")),
+    S("KIDS_ENDING", "loop", "kids", "Cách kết video truyện bé",
+      help="1.12.0 (bài «3 nhà tù của Shorts»: Short không cần «cảm ơn đã xem / đăng ký», báo trước «sắp hết» là người xem "
+           "vuốt đi và video không tự lặp): «Kết lặp» — video hết ngay sau câu cuối (0,6 giây), không đọc «Hôm nay mình học… "
+           "Theo dõi…», không bảng từ cuối; từ học + lời kêu theo dõi vẫn nằm trong mô tả bài đăng. «Ôn từ» — như bản 1.11: "
+           "màn kết đọc lại từ tiếng Anh + lời kêu theo dõi (KIDS_CTA), bảng «Hôm nay bé học». Áp từ truyện sau.",
+      options=(("loop", "Kết lặp: hết ngay sau câu cuối, video tự lặp (mặc định)"),
+               ("recap", "Ôn từ: màn kết đọc lại từ học + lời kêu theo dõi (như 1.11)")),
+      choices=("loop", "recap")),
     S("KIDS_SUBS", "1", "kids", "Phụ đề truyện bé",
       help="Tắt: video không in lời kể lên hình (thẻ từ tiếng Anh, tiêu đề, bảng từ cuối video vẫn giữ). Áp từ truyện sau.",
       options=_ONOFF_OPTS, choices=ON_OFF),
@@ -760,7 +768,7 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "KIDS_LLM_PROVIDER", "KIDS_GEMINI_MODEL", "KIDS_GEMINI_REVISE_MODEL", "KIDS_GEMINI_THINKING",
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",
     "KIDS_TAGLINE",
-    "KIDS_HASHTAGS", "KIDS_KEYWORDS", "KIDS_TITLE_TAG", "KIDS_CTA", "KIDS_FX", "KIDS_SUBS", "KIDS_BGM_LINKS", "KIDS_BGM",
+    "KIDS_HASHTAGS", "KIDS_KEYWORDS", "KIDS_TITLE_TAG", "KIDS_CTA", "KIDS_ENDING", "KIDS_FX", "KIDS_SUBS", "KIDS_BGM_LINKS", "KIDS_BGM",
     "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "GEMINI_ASR_MODEL", "OPENROUTER_MODEL", "GROQ_WHISPER_MODEL", "ASR_ORDER",
     "ASR_VOCAB",
 )

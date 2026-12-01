@@ -235,7 +235,8 @@ def test_blocking_beats_and_recap():
     for sc in st4["scenes"][:3]:
         sc["text"] += " Có trái banh và cái nón."
     two = {**brief, "words": [{"en": "ball", "vi": "trái banh"}, {"en": "hat", "vi": "cái nón"}]}
-    assert [i for _, i in story.add_beats(st4, two, DATA)] == [3, 4]          # 1.7.0: cảnh 1-3 không dạy -> cảnh êm sau
+    # 1.7.0: cảnh 1-3 không dạy -> cảnh êm sau; 1.12.0: cảnh 5 (ngay trước lộ đáp án ở cảnh 6) cũng không -> cảnh 7
+    assert [i for _, i in story.add_beats(st4, two, DATA)] == [3, 6]
     txt = story.script_text(st)
     for k, w in enumerate(brief["words"]):
         assert story.beat_text(w, k, DATA) in txt and "nha" not in story.beat_text(w, k, DATA)
@@ -273,7 +274,9 @@ def test_blocking_beats_and_recap():
     st5["scenes"][1]["text"] += " Có trái táo, bánh mì và cái giỏ."
     st5["scenes"][7]["text"] += " Có trái táo, bánh mì và cái giỏ."
     three = {**brief, "words": [{"en": "apple", "vi": "trái táo"}, {"en": "bread", "vi": "bánh mì"}, {"en": "basket", "vi": "cái giỏ"}]}
-    assert [i for _, i in story.add_beats(st5, three, DATA)] == [3, 4, 6]       # 1.7.0: cảnh 2 + kết -> cảnh êm sau
+    # 1.7.0: cảnh 2 + kết -> cảnh êm sau; 1.12.0: cảnh 5 (trước lộ đáp án) cũng tránh -> chỉ còn cảnh 4, 7 êm, từ thứ ba
+    # về cảnh 4 (mỗi cảnh tối đa 2 câu) thay vì chen vào cảnh căng
+    assert [i for _, i in story.add_beats(st5, three, DATA)] == [3, 6, 3]
     st3 = story.normalize(_good_story(brief), DATA)
     greet = {**brief, "words": [{"en": "good morning", "vi": "chào buổi sáng"}, {"en": "bye bye", "vi": "tạm biệt"}]}
     assert not any("nhắc tới" in p for p in story.validate(st3, greet, DATA))
@@ -799,7 +802,8 @@ def test_prompts_and_schema():
     assert 3 <= len(story.must_mention(brief, DATA)) <= 14 and "ÍT NHẤT 3" in u and brief["word_pool"]
     assert not any(story.count_word(u, w["en"]) for w in brief["words"])    # KHÔNG đưa tiếng Anh cho model
     assert "`hook`" in u and "3 giây đầu" in u and "Truyện MẪU" in u and "không chép" in u and "nhân quả" in u
-    assert "BỘ XƯƠNG" in u and "Cảnh 1:" in u and "MẸO KỂ CHO CUỐN" in u and "nét riêng" in u and "Ôi chao" in u
+    assert "BỘ XƯƠNG" in u and "Cảnh 1:" in u and "MẸO KỂ CHO CUỐN" in u and "nét riêng" in u and "ôm má" in u
+    assert "Ôi chao" not in u.replace("«ôi chao»", "")                       # 1.12.0: bỏ thán từ «ôi chao» (phản hồi 01/12)
     assert "Ý gợi ý" in u and "điệp khúc kiểu «" in u and "không bắt buộc" in u          # không còn 8 nhịp bắt buộc
     assert all("các bạn" not in b and "cả nhóm" not in b for pl in DATA["plots"] for b in pl["beats"])
     assert all(pl.get("twist") and pl.get("premise") for pl in DATA["plots"])
