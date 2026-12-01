@@ -397,6 +397,18 @@ def sfx_graph(idx: dict[str, int], events: dict[str, list[float]]) -> str:
     return ";".join(parts) + f";{''.join(labels)}amix=inputs={len(labels)}:normalize=0:dropout_transition=0[sfx]"
 
 
+# 1.11.1: đầu vào lặp (-loop 1 ảnh PNG, -stream_loop -1 nhạc) phải dừng ĐÚNG lúc đầu ra dừng (-t trước -i bằng đúng -t của
+# đầu ra). Còn khung hình ở đầu vào khi đầu ra đã đủ `total` làm FFmpeg ≥ 7 (bộ lập lịch đa luồng; Botkeep / CI dùng FFmpeg
+# 8) thỉnh thoảng kẹt chéo ở bước kết thúc: 122 luồng đứng chờ, gần 0% CPU, không bao giờ xong. Đo 01/12 với FFmpeg 9, 12
+# lệnh dựng song song: lặp vô hạn 5/12 lần treo; -t = total + 1 giây 9/24; -t = total đúng 0/72, hình giống hệt từng điểm
+# ảnh. FFmpeg 6.1: 0/12 mọi cách.
+
+
+def looped(fps: int, total: float, path: str) -> list[str]:
+    """Đầu vào ảnh lặp dừng đúng lúc video dừng: -loop 1 -framerate fps -t total -i path."""
+    return ["-loop", "1", "-framerate", str(fps), "-t", f"{total:.3f}", "-i", path]
+
+
 def audio_graph(voice_idx: int, music_idx: int | None, gain_db: float, total: float, sfx: bool = False) -> str:
     """[vx] đã có; thêm phần tiếng -> [a]: giọng (+ tiếng động [sfx]) (+ nhạc nền tự hạ khi đang đọc) -> loudnorm."""
     vo = f"[{voice_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo"
@@ -547,25 +559,24 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
     if fx == "full":                                   # hạt bokeh bay (ảnh PNG loop làm input)
         sp = await asyncio.to_thread(sprites, work)
         for p in sp:
-            inputs += ["-loop", "1", "-framerate", str(fps), "-i", p]
+            inputs += looped(fps, total, p)
         fc += ";" + particle_graph(next_idx, len(sp), W, H, rnd)
         next_idx += len(sp)
         top = "[vp]"
     from rmvideo.kids import cards
     cd = await asyncio.to_thread(cards.make_cards, title or "", brief.get("words", []), channel, W, H, work)
     if hook:                                           # 1.7.0: có câu móc thì không thẻ tiêu đề (người xem rời đi lúc thẻ hiện)
-        inputs += ["-loop", "1", "-framerate", str(fps), "-i", cd["end"]]
+        inputs += looped(fps, total, cd["end"])
         title_idx, end_idx = -1, next_idx
         next_idx += 1
     else:
-        inputs += ["-loop", "1", "-framerate", str(fps), "-i", cd["title"], "-loop", "1", "-framerate", str(fps), "-i",
-                   cd["end"]]
+        inputs += looped(fps, total, cd["title"]) + looped(fps, total, cd["end"])
         title_idx, end_idx = next_idx, next_idx + 1
         next_idx += 2
     pills: list[tuple[int, float]] = []
     for j, (at, en, vi) in enumerate(glosses):
         pp = await asyncio.to_thread(cards.gloss_pill, en, vi, W, H, os.path.join(work, f"pill_{j}.png"))
-        inputs += ["-loop", "1", "-framerate", str(fps), "-i", pp]
+        inputs += looped(fps, total, pp)
         pills.append((next_idx, at))
         next_idx += 1
     fc += ";" + card_graph(top, "[vc]", title_idx, end_idx, pl, W, H, pills)
@@ -592,12 +603,13 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
     gain = 0.0
     if music and os.path.exists(music):
         music_idx = next_idx
-        inputs += ["-stream_loop", "-1", "-i", music]
+        music_in = ["-stream_loop", "-1", "-t", f"{total:.3f}", "-i", music]
+        inputs += music_in
         vo_db = await renderer._mean_db(["-i", voice])
         mu_db = await renderer._mean_db(["-t", f"{total:.2f}", "-i", music], "highpass=f=150,lowpass=f=9000,")
         if mu_db is None or mu_db < -70:
             music_idx = None
-            inputs = inputs[:-4]
+            inputs = inputs[:-len(music_in)]
         else:
             gain = max(-45.0, min(6.0, ((vo_db if vo_db is not None and vo_db > -70 else -20.0) - BGM_BELOW) - mu_db))
     fc += audio_graph(voice_idx, music_idx, gain, total, sfx=bool(events))

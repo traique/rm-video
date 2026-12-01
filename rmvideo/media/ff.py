@@ -79,13 +79,27 @@ def cap_input_threads(args: Sequence[str], n: int | None = None) -> list:
     return out
 
 
+# 1.11.1: ffmpeg / ffprobe không dùng chút CPU nào suốt FF_STALL giây là treo (CI 01/12: một lệnh dựng truyện bé đứng
+# yên tới khi bị huỷ; ở job thật trần là 4 giờ) -> dừng và chạy lại MỘT lần (lệnh ffmpeg của bot đều ghi đè «-y»). Dựng
+# chậm vẫn dùng CPU liên tục nên không bị dừng nhầm. 0 = tắt.
+FF_STALL = float(os.environ.get("FF_STALL", "120") or 0)
+
+
 async def _run_ffmpeg_full(*args: str, tool: str = "ffmpeg", stderr_keep: int | None = None) -> tuple:
     """Chạy ffmpeg/ffprobe (huỷ job là giết được ngay, cả nhóm). Trả (stdout, stderr). stderr_keep=None: giữ trọn
-    stderr cho caller phân tích log (vd ebur128). ffmpeg: mọi đầu vào giải mã theo số lõi container (cap_input_threads)."""
+    stderr cho caller phân tích log (vd ebur128). ffmpeg: mọi đầu vào giải mã theo số lõi container (cap_input_threads).
+    Treo (đứng yên FF_STALL giây): ghi log lệnh, chạy lại một lần; lần hai vẫn treo thì ném proc.StallError."""
     if tool == "ffmpeg":
         args = tuple(cap_input_threads(args))
-    r = await proc.run([tool, *args], stdout=True, stderr_keep=stderr_keep)
-    return r.stdout.decode(errors="ignore"), r.stderr
+    for attempt in (1, 2):
+        try:
+            r = await proc.run([tool, *args], stdout=True, stderr_keep=stderr_keep, stall=FF_STALL or None)
+            return r.stdout.decode(errors="ignore"), r.stderr
+        except proc.StallError as e:
+            logging.warning("%s%s: %s", e, ", chạy lại một lần" if attempt == 1 else "", " ".join(args)[:400])
+            if attempt == 2:
+                raise
+    raise AssertionError("không tới được")
 
 
 async def _run_ffmpeg(*args: str, tool: str = "ffmpeg"):

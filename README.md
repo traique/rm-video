@@ -33,6 +33,9 @@ Nhận link video → tải (yt-dlp) → Groq Whisper bóc lời thoại → Gem
    - `YTDLP_COOKIES`, `YTDLP_PROXY` — vượt chặn YouTube (xem dưới)
    - `ALLOWED_DOMAINS` — thêm tên miền được phép gửi link (mặc định: TikTok, Douyin, YouTube, Facebook, Instagram, SoundCloud)
    - `FFMPEG_THREADS` (0 = theo số lõi container), `CACHE_MAX_MB` (mặc định 500), `HEALTH_CHECK_HOURS` (mặc định 6, 0 = tắt)
+   - `FF_STALL` (1.11.1, mặc định 120): lệnh ffmpeg dùng dưới 1% CPU suốt chừng này giây là treo — bot dừng và chạy lại
+     một lần (trước đây chờ tới 4 giờ). 0 = tắt. Truyện bé trên Kaggle: mỗi lệnh tối đa 20 phút. Đầu vào lặp của lệnh dựng
+     luôn có `-t` đúng bằng `-t` của đầu ra (đầu vào còn khung khi đầu ra đã đủ độ dài làm FFmpeg ≥ 7 kẹt chéo).
    - `PORT` — Botkeep thường tự cấp; mặc định 8080
 4. ffmpeg: dùng bản có sẵn trên máy; không có thì static-ffmpeg tự tải ~70MB (1 lần). Model dò tiếng người Silero VAD (~2MB,
    `models/`, kiểm SHA-256) tự tải lần đầu khi video bếp phải tắt tiếng gốc theo cổng (không tách giọng được): câu máy nghe

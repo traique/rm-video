@@ -38,7 +38,19 @@ async def qa_video(path: str) -> list[str]:
     return problems
 
 
+# 1.11.1: mỗi lệnh (ffmpeg…) của một truyện chạy tối đa CMD_CAP giây thay vì trần chung 4 giờ — video bé ≤ 90 giây, dựng
+# bình thường vài phút; lệnh treo không còn giữ máy Kaggle (giờ GPU) hàng giờ. Treo hẳn (không dùng CPU) thì ff tự dừng
+# sau FF_STALL giây và chạy lại một lần.
+CMD_CAP = 20 * 60
+
+
 async def run(spec: dict, tmp: str, log: Log | None = None) -> dict:
+    from rmvideo.media import proc
+    with proc.cap(CMD_CAP):
+        return await _run(spec, tmp, log)
+
+
+async def _run(spec: dict, tmp: str, log: Log | None = None) -> dict:
     log = log or (lambda s: logging.info("Truyện bé: %s", s))
     data = spec.get("data") or story_mod.load()
     brief = spec["brief"]
