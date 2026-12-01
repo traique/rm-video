@@ -249,3 +249,24 @@ def test_learning_by_door_and_memory(monkeypatch, tmp_path):
     kids_auto.remember_done(Job, brief, {"title": "T", "scenes": [{"text": "a"}]})
     rec0 = json.load(open(tmp_path / "k.json", encoding="utf-8"))["stories"][-1]
     assert rec0["door"] == "giờ đi ngủ" and pitch.recent_doors([rec0]) == ["giờ đi ngủ"]
+
+
+# ---------------- phản hồi 01/12: bỏ «ôi chao» ----------------
+
+def test_drop_oi_chao_everywhere():
+    cases = {"Ôi chao! Ai nói vậy?": "Ai nói vậy?",
+             "Thỏ Trắng reo: «Ôi chao, sách biết nói!»": "Thỏ Trắng reo: «Sách biết nói!»",
+             "Bé thấy không, ôi chao, nó lạ quá.": "Bé thấy không, nó lạ quá.",
+             "Ôi chao ơi, đẹp quá!": "Đẹp quá!",
+             "Thỏ Trắng kêu: «Ôi chao!» Rồi chạy đi.": "Thỏ Trắng kêu: «Ồ!» Rồi chạy đi.",
+             "Ôi chao… sách không biết nói.": "Sách không biết nói.",
+             "Không có gì cả.": "Không có gì cả.", "Gà ôi chaoxx": "Gà ôi chaoxx"}
+    for src, want in cases.items():
+        assert story.drop_fillers(src) == want, src
+    raw = {"title": "Ôi chao, sách biết nói", "hook": "Ôi chao! Sách biết nói?", "hook_text": "SÁCH BIẾT NÓI",
+           "answer_vi": "Sóc Nhỏ", "reveal_scene": 6, "description": "Ôi chao, bé xem nha.",
+           "scenes": [{"text": f"Cảnh {i}. Ôi chao, Thỏ Trắng mở sách.", "characters": ["white_rabbit"]} for i in range(8)]}
+    st = story.normalize(raw, DATA)
+    blob = " ".join([st["title"], st["hook"], st["description"], *[s["text"] for s in st["scenes"]]]).lower()
+    assert "ôi chao" not in blob and st["hook"] == "Sách biết nói?" and st["scenes"][0]["text"] == "Cảnh 0. Thỏ Trắng mở sách."
+    assert "Ôi chao" not in DATA["characters"]["white_rabbit"]["quirk_vi"]       # câu cửa miệng cũ của Thỏ Trắng

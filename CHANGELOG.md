@@ -35,6 +35,10 @@ xem / đăng ký». Kênh bé đang ở mức ~1k; khung đầu mặt to đã c�
   (tác giả bài viết: cửa «mẹ» dùng lặp thành bức tường). Bộ nhớ truyện ghi cửa; số liệu YouTube (`yt_insights`) học thêm theo
   cửa (`door_bonus` ±1,5, dòng «Cửa vào kéo người xem nhiều nhất» trong lời nhắc nghĩ ý). Người viết truyện nhận dòng «chuyện
   quen thuộc mà truyện chạm vào».
+- **Bỏ «ôi chao»** (phản hồi 01/12 sau video 31: 3 lần trong một truyện 62 giây): gốc là câu cửa miệng «Ôi chao!» của Thỏ Trắng
+  trong `data.json` -> đổi nét riêng thành «hai tay ôm má khi ngạc nhiên»; lời nhắc viết dặn không dùng; và `story.drop_fillers`
+  (trong `south_kids`, áp cho lời kể, câu móc, tiêu đề, mô tả, đáp án) xoá hẳn «ôi chao» / «ôi chao ơi» kèm dấu câu, viết hoa lại
+  đầu câu; ngoặc kép chỉ còn rỗng («kêu: «Ôi chao!»») thành «kêu: «Ồ!»».
 - Cài đặt mới: `KIDS_ENDING` (`loop` mặc định | `recap`). Test: `tests/test_v1120.py`; `tests/test_v170.py` cập nhật theo cách
   cắt mới. Kiểm thêm với FFmpeg 9 (bản đa luồng như Botkeep): 4/4 lượt cả bộ test truyện bé không treo.
 

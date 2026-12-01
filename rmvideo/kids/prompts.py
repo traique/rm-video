@@ -204,6 +204,8 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
              "một bạn khác; mỗi bạn được nhắc trong lời phải có trong `characters` của cảnh.\n"
              f"- Tiểu từ «nha», «hen» ở cuối câu: cả truyện tối đa {story_mod.TAIL_MAX} lần (nhiều quá nghe ngang); câu móc "
              "không kết bằng «nha». Câu kết bình thường bằng dấu chấm / chấm than.\n"
+             "- KHÔNG dùng thán từ «ôi chao» (ở đâu cũng vậy: lời kể, lời thoại, câu móc). Cần cảm thán thì để nhân vật làm / "
+             "nói câu cụ thể.\n"
              f"- `hook`: câu nói ĐẦU video (3 giây đầu quyết định bé xem tiếp hay lướt), tốt nhất là CÂU HỎI mà cả truyện trả lời "
              "ở cảnh lộ đáp án: MỘT câu hỏi hoặc câu cảm "
              f"{story_mod.HOOK_WORDS[0]}-{story_mod.HOOK_WORDS[1]} chữ (tối đa 50 ký tự: câu này cũng là tiêu đề YouTube), "

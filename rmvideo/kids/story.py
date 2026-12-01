@@ -344,17 +344,39 @@ _KID_COMPILED = [(re.compile(p, re.IGNORECASE), r) for p, r in _KID_RULES]
 
 
 def south_kids(text: str) -> str:
-    """Lời model viết -> giọng miền Nam: luật chung của kênh bếp (chén, muỗng, trái, heo...) + vài từ trẻ em."""
+    """Lời model viết -> giọng miền Nam: luật chung của kênh bếp (chén, muỗng, trái, heo...) + vài từ trẻ em; bỏ thán từ
+    DROP_WORDS (1.12.0: «ôi chao»)."""
     out = dialect.south(text or "")
     for rx, rep in _KID_COMPILED:
         def one(m: re.Match, rep: str = rep) -> str:
             return _keep_case(m.group(0), m.expand(rep))
         out = rx.sub(one, out)
-    return out
+    return drop_fillers(out)
 
 
 def _keep_case(src: str, new: str) -> str:
     return new[:1].upper() + new[1:] if src[:1].isupper() else new
+
+
+# 1.12.0 (phản hồi 01/12 sau video 31: «bỏ từ ôi chao» — 3 lần trong một truyện 62 giây): thán từ bỏ hẳn khỏi lời kể, câu móc,
+# tiêu đề, mô tả. Xoá cả dấu câu đi kèm, viết hoa lại chữ đầu câu; câu chỉ còn rỗng («Ôi chao!») thì bỏ luôn câu đó.
+DROP_WORDS = ("ôi chao",)
+_DROP_RX = re.compile(r"(?<![\w])(?:" + "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in DROP_WORDS)
+                      + r")(?:\s+ơi)?(?![\w])\s*[!,.…]*\s*", re.IGNORECASE)
+
+
+def drop_fillers(text: str) -> str:
+    """Bỏ các thán từ DROP_WORDS: «Ôi chao! Ai nói vậy?» -> «Ai nói vậy?»; «reo: «Ôi chao, sách biết nói!»» -> «reo: «Sách biết
+    nói!»»; giữa câu «…, ôi chao, …» -> «…, …». Ngoặc kép chỉ còn rỗng («kêu: «Ôi chao!»») thì thành «kêu: «Ồ!»»."""
+    if not text or not _DROP_RX.search(text):
+        return text
+    out = _DROP_RX.sub(" ", text)
+    out = re.sub(r"«\s*»", "«Ồ!»", out)                               # «Ôi chao!» đứng một mình trong ngoặc: còn tiếng kêu
+    out = re.sub(r"\s+([,.!?…»])", r"\1", out)
+    out = re.sub(r"([«(])\s+", r"\1", out)
+    out = re.sub(r",\s*,", ",", out)
+    out = re.sub(r"(^|[.!?…]\s+|«|:\s+)([a-zà-ỹđ])", lambda m: m.group(1) + m.group(2).upper(), out.strip())
+    return re.sub(r"\s{2,}", " ", out).strip(" ,")
 
 
 # ---------------- kiểm kịch bản bằng mã ----------------

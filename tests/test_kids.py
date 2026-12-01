@@ -799,7 +799,8 @@ def test_prompts_and_schema():
     assert 3 <= len(story.must_mention(brief, DATA)) <= 14 and "ÍT NHẤT 3" in u and brief["word_pool"]
     assert not any(story.count_word(u, w["en"]) for w in brief["words"])    # KHÔNG đưa tiếng Anh cho model
     assert "`hook`" in u and "3 giây đầu" in u and "Truyện MẪU" in u and "không chép" in u and "nhân quả" in u
-    assert "BỘ XƯƠNG" in u and "Cảnh 1:" in u and "MẸO KỂ CHO CUỐN" in u and "nét riêng" in u and "Ôi chao" in u
+    assert "BỘ XƯƠNG" in u and "Cảnh 1:" in u and "MẸO KỂ CHO CUỐN" in u and "nét riêng" in u and "ôm má" in u
+    assert "Ôi chao" not in u.replace("«ôi chao»", "")                       # 1.12.0: bỏ thán từ «ôi chao» (phản hồi 01/12)
     assert "Ý gợi ý" in u and "điệp khúc kiểu «" in u and "không bắt buộc" in u          # không còn 8 nhịp bắt buộc
     assert all("các bạn" not in b and "cả nhóm" not in b for pl in DATA["plots"] for b in pl["beats"])
     assert all(pl.get("twist") and pl.get("premise") for pl in DATA["plots"])
