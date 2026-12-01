@@ -225,6 +225,11 @@ dialog.reauth h3{margin:0 0 6px;font-size:1.05rem}
       <button type="button" id="yt_cook_test" class="btn btn-2">Thử YouTube</button>
       <button type="button" id="yt_cook_off" class="btn btn-2">Ngắt YouTube</button>
     </div>
+    <div class="actions">
+      <button type="button" id="tt_cook_connect" class="btn btn-2">🎵 Kết nối TikTok kênh bếp</button>
+      <button type="button" id="tt_cook_test" class="btn btn-2">Thử TikTok</button>
+      <button type="button" id="tt_cook_off" class="btn btn-2">Ngắt TikTok</button>
+    </div>
   </details>
 </section>
 <section class="card">
@@ -242,6 +247,11 @@ dialog.reauth h3{margin:0 0 6px;font-size:1.05rem}
       <button type="button" id="yt_kids_connect" class="btn btn-2">▶️ Kết nối YouTube kênh bé</button>
       <button type="button" id="yt_kids_test" class="btn btn-2">Thử YouTube</button>
       <button type="button" id="yt_kids_off" class="btn btn-2">Ngắt YouTube</button>
+    </div>
+    <div class="actions">
+      <button type="button" id="tt_kids_connect" class="btn btn-2">🎵 Kết nối TikTok kênh bé</button>
+      <button type="button" id="tt_kids_test" class="btn btn-2">Thử TikTok</button>
+      <button type="button" id="tt_kids_off" class="btn btn-2">Ngắt TikTok</button>
     </div>
   </details>
 </section>
@@ -515,9 +525,11 @@ $('kids_setup').onclick=()=>{if(confirm('Gửi notebook chuẩn bị model lên 
 $('kids_setup_status').onclick=()=>kidsCall('setup_status');
 $('kids_resume').onclick=()=>kidsCall('resume');
 // ▶️ YouTube (1.2.0): kết nối mở trang Google chọn kênh, Google chuyển về /youtube/callback
-async function ytCall(ch,act){
+// 🎵 TikTok (1.10.0): cùng kiểu, trang TikTok chuyển về /tiktok/callback
+async function ytCall(ch,act,plat){
+  plat=plat||'youtube';
   const out=$(ch=='kids'?'kids_status':'auto_status');
-  const post=b=>fetch('/api/youtube/'+ch+'/'+act,{method:'POST',headers:hdr(),body:JSON.stringify(b||{})});
+  const post=b=>fetch('/api/'+plat+'/'+ch+'/'+act,{method:'POST',headers:hdr(),body:JSON.stringify(b||{})});
   const read=async r=>{const t=await r.text();try{return JSON.parse(t)}catch(e){return {text:'❌ '+t}}};
   try{
     let r=await post(),d=await read(r);
@@ -527,7 +539,7 @@ async function ytCall(ch,act){
       r=await post({_password:pw});d=await read(r);
     }
     if(!r.ok){out.textContent='❌ '+(d.error||d.text||r.status);return;}
-    if(d.url){out.textContent='Đang mở trang Google… chọn đúng kênh YouTube rồi bấm Cho phép';location.href=d.url;return;}
+    if(d.url){out.textContent=plat=='tiktok'?'Đang mở trang TikTok… đăng nhập đúng tài khoản TikTok của kênh rồi bấm Cho phép':'Đang mở trang Google… chọn đúng kênh YouTube rồi bấm Cho phép';location.href=d.url;return;}
     out.textContent=d.text+'\n\n'+(d.status||[]).join('\n');
   }catch(e){out.textContent='❌ '+e}
 }
@@ -535,6 +547,9 @@ for(const ch of ['cook','kids']){
   $('yt_'+ch+'_connect').onclick=()=>ytCall(ch,'connect');
   $('yt_'+ch+'_test').onclick=()=>ytCall(ch,'test');
   $('yt_'+ch+'_off').onclick=()=>{if(confirm('Ngắt YouTube? Video chưa tải lên sẽ chờ tới khi kết nối lại.'))ytCall(ch,'disconnect')};
+  $('tt_'+ch+'_connect').onclick=()=>ytCall(ch,'connect','tiktok');
+  $('tt_'+ch+'_test').onclick=()=>ytCall(ch,'test','tiktok');
+  $('tt_'+ch+'_off').onclick=()=>{if(confirm('Ngắt TikTok? Video mới quay về gói đăng qua Telegram; video đang chờ giữ tới khi kết nối lại.'))ytCall(ch,'disconnect','tiktok')};
 }
 function loadVoices(){fetch('/api/voices').then(r=>r.json()).then(vs=>{
   const cur=$('voice').value;

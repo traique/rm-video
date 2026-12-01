@@ -101,6 +101,8 @@ async def main():
     spawn(yt_insights.run_forever())               # 📈 số liệu kênh YouTube bé: báo cáo + rút kinh nghiệm (KIDS_LEARN)
     from rmvideo.app import tiktok_kit
     spawn(tiktok_kit.run_forever())                # 🎵 gói đăng TikTok (video + chữ) gửi admin trước giờ vàng
+    from rmvideo.app import tiktok
+    spawn(tiktok.run_forever())                    # 🎵 TikTok API: gửi nháp / đăng thẳng lên tài khoản đã kết nối
     import potoken_setup
     if not potoken_setup.js_runtime():
         logging.info("YouTube: chưa cài bộ giải JavaScript (deno). Cần tải YouTube thì gõ  setup_youtube  (~100MB).")
