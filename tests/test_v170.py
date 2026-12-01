@@ -76,14 +76,19 @@ def test_punch_plan_cuts_at_sentence_near_middle_and_targets_main_face():
              (mid + 0.7, mid + 1.0, "Gấu", 0), (mid + 1.1, mid + 1.4, "chạy.", 0)]
     heads = [[("a rabbit head", [0.6, 0.2, 0.9, 0.5]), ("a bear head", [0.1, 0.3, 0.25, 0.45])]] + [[]] * 7
     pp = render.punch_plan(pl, words, heads, ["bear"] + [""] * 7)
-    assert 1 in pp and 2 not in pp                                            # clip 1 = cảnh 1 (sau móc); cảnh 2 ngắn: không cắt
-    assert pp[1]["at"] == pytest.approx(mid + 0.6, abs=0.04)                  # chỗ hết câu gần giữa cảnh nhất
+    # 1.12.0: cảnh ~5 giây cắt 3 cú máy (rộng -> cận mặt -> trung cảnh), cảnh 3 giây cũng 2 cú (trước 1.12 không cắt)
+    assert 1 in pp and len(pp[1]["cuts"]) >= 2 and 2 in pp and len(pp[2]["cuts"]) == 1
+    assert [x["kind"] for x in pp[1]["shots"]][:3] == ["wide", "close", "medium"]
+    gaps = [(a[1] + b[0]) / 2 for a, b in zip(words, words[1:])]
+    assert all(min(abs(c - g) for g in gaps) < 0.04 for c in pp[1]["cuts"])      # cắt ở chỗ ngừng giữa hai từ, không giữa từ
+    cs = [s0["start"], *pp[1]["cuts"], s0["end"]]
+    assert all(b - a >= render.PUNCH_SHOT_MIN - 1e-6 for a, b in zip(cs, cs[1:]))   # mỗi cú ≥ PUNCH_SHOT_MIN
     assert (pp[1]["cx"], pp[1]["cy"]) == (0.175, 0.375) and pp[1]["z"] == render.PUNCH_ZOOM[1]   # mặt gấu nhỏ: phóng tối đa
     assert pp[3]["cx"] == render.PUNCH_DEFAULT[0] and pp[3]["z"] == render.PUNCH_DEFAULT[2]     # không có khung đầu
     big = render.head_target([("a cat head", [0.2, 0.1, 0.8, 0.5])])
     assert big[2] == render.PUNCH_ZOOM[0]                                     # mặt đã to: phóng ít nhất
     g = render.video_graph(pl, [(1080, 1920)] * 9, 540, 960, 15, {"fade"}, [], "full", punches=pp, hook_close=True)
-    assert "concat=n=2" in g and "settb=1/15" in g and f"+{render.HOOK_ZOOM_CLOSE}" in g
+    assert f"concat=n={len(pp[1]['cuts']) + 1}" in g and "settb=1/15" in g and f"+{render.HOOK_ZOOM_CLOSE}" in g
 
 
 def test_norm_heads_maps_raw_boxes_to_output_frame():

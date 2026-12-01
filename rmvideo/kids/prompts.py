@@ -149,6 +149,9 @@ def user_prompt(brief: dict, data: dict, feedback: list[str] | None = None, prev
                      + ".\n")
         if pitch.get("peek"):
             text += f"Chỗ bé thấy trước nhân vật: {pitch['peek']}\n"
+        if pitch.get("door"):          # 1.12.0: cửa vào cho người lần đầu thấy kênh
+            text += (f"Chuyện quen thuộc với mọi bé / ba mẹ mà truyện chạm vào: {pitch['door']} — câu móc và cảnh 1 cho thấy "
+                     "ngay chuyện này để người chưa biết các bạn vẫn hiểu; người thân chỉ được nhắc tới, không xuất hiện.\n")
     else:
         idea = story_mod.plot_premise(brief, data)
         text += (f"Chuyện xảy ra: {main['name_vi']} {conflict['vi']}."

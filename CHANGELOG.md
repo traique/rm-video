@@ -13,6 +13,31 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.12.0 — 🎬 Truyện bé theo bài «3 nhà tù của Shorts»: kết lặp không màn kết, nhịp hình dày gấp rưỡi, ý truyện mở «cửa» cho người mới (01/12/2026)
+
+Bài viết 30/11 (@CelticMatheus, kênh Short làm bằng AI thoát mức 1k / 10k / 30k lượt xem): kẹt 1k = đổi hẳn video (khung đầu
+mặt to, trên màn hình đổi gì đó 13 lần / 10 giây thay vì 4); kẹt 10k = mở cửa cho người ngoài ngách (chuyện ai cũng gặp); kẹt
+30k = tìm giây người xem bỏ đi rồi bỏ thứ ở đó (lời kêu đăng ký giữa video làm tụt 72% -> 30%), Short không cần «cảm ơn đã
+xem / đăng ký». Kênh bé đang ở mức ~1k; khung đầu mặt to đã có từ 1.7.0, bot 1.9.0 đã tự báo giây bỏ đi.
+- **Kết lặp** (`KIDS_ENDING`, mặc định `loop`): video hết ngay sau câu cuối (`render.LOOP_TAIL` 0,6 giây) — không đọc «Hôm nay
+  mình học… Theo dõi … để mai nghe truyện mới nha!», không bảng «Hôm nay bé học», không làm sáng nền, nhạc tắt nhanh; Short tự
+  lặp lại từ khung móc thay vì báo «hết rồi». Từ học (🔤) + lời kêu theo dõi (👉) vẫn trong mô tả bài đăng. Job Kaggle không
+  đọc câu ôn từ nữa (đỡ thời gian đọc giọng). `recap` = như 1.11.
+- **Nhịp hình** (`render.punch_plan` / `video_graph`): mỗi cảnh ≥ 2,4 giây cắt thành 2-4 cú máy ~1,5 giây (`SHOT_TARGET`, mỗi
+  cú ≥ 1,1 giây) ở chỗ hết câu / dấu phẩy / chỗ ngừng giữa hai từ gần mốc chia đều: rộng (Ken Burns) -> cận mặt nhân vật chính
+  -> trung cảnh -> cận bạn kia (ảnh có hai nhân vật; không có thì cận chặt hơn). Nảy zoom nhẹ ở từ tiếng Anh của bài và câu
+  cảm thán «!» (`keyword_hits`, không rung máy — rung chỉ ở tiếng động Bịch! Rầm!). Video thử: ≥ 6 thay đổi / 10 giây (1.11:
+  ~4); kết quả dựng có `pace`, `shots`, log Kaggle ghi nhịp.
+- **Cửa cho người mới** (`pitch.DOORS`): mỗi ý truyện chọn một chuyện mọi bé / ba mẹ đều gặp ở nhà (giờ đi ngủ, đánh răng,
+  giờ ăn, ngày đầu đi học, làm mất đồ chơi, sinh nhật, chờ tới lượt, sợ bóng tối, trời mưa, dọn đồ chơi, đi lạc, làm quà tặng
+  mẹ / bà, có em bé mới, bị ốm); câu hỏi móc phải chạm cửa đó; người thân chỉ được nhắc, không xuất hiện trong tranh. Lượt
+  chấm thêm tiêu chí «người lần đầu thấy kênh nghe câu hỏi là hiểu». **Xoay vòng**: cửa của 3 truyện gần nhất bị trừ 1 điểm
+  (tác giả bài viết: cửa «mẹ» dùng lặp thành bức tường). Bộ nhớ truyện ghi cửa; số liệu YouTube (`yt_insights`) học thêm theo
+  cửa (`door_bonus` ±1,5, dòng «Cửa vào kéo người xem nhiều nhất» trong lời nhắc nghĩ ý). Người viết truyện nhận dòng «chuyện
+  quen thuộc mà truyện chạm vào».
+- Cài đặt mới: `KIDS_ENDING` (`loop` mặc định | `recap`). Test: `tests/test_v1120.py`; `tests/test_v170.py` cập nhật theo cách
+  cắt mới. Kiểm thêm với FFmpeg 9 (bản đa luồng như Botkeep): 4/4 lượt cả bộ test truyện bé không treo.
+
 ## 1.11.1 — 🛡️ Sửa lỗi ffmpeg treo khi dựng video (FFmpeg 8): đầu vào lặp có độ dài hữu hạn; lệnh treo tự dừng và chạy lại (01/12/2026)
 
 CI 01/12 (sau khi gộp 1.11.0) treo hai lần ở test dựng truyện bé: một lệnh ffmpeg không bao giờ kết thúc, vòng sự kiện

@@ -16,6 +16,7 @@ import logging
 import os
 import random
 from collections.abc import Sequence
+from typing import Any
 
 import align
 import slideshow
@@ -29,7 +30,12 @@ PAD = 0.55             # giây lặng sau mỗi đoạn giọng trước khi san
 GAP = 0.2              # giọng bắt đầu sau khi vào cảnh chừng này
 INTRO = 1.4            # cảnh 1 khi KHÔNG có câu móc: giọng bắt đầu muộn hơn (thẻ tiêu đề đang hiện)
 TITLE_UNTIL = 3.2      # (không có câu móc) thẻ tiêu đề hiện tới giây này
-OUTRO = 3.0            # màn kết: các từ hôm nay + tagline
+OUTRO = 3.0            # màn kết: các từ hôm nay + tagline (KIDS_ENDING=recap)
+# 1.12.0 (bài «3 nhà tù của Shorts» 30/11: Short không cần «cảm ơn đã xem / đăng ký», báo trước «sắp hết» là người xem vuốt đi
+# và video không tự lặp): KIDS_ENDING=loop (mặc định) — kết ngay sau câu cuối, không đọc ôn từ + lời kêu theo dõi, không bảng
+# «Hôm nay bé học», không làm sáng nền; nhạc tắt nhanh. Từ học + lời kêu theo dõi đã có trong mô tả bài đăng.
+LOOP_TAIL = 0.6        # giây sau câu cuối (đủ để câu cuối không bị cắt cụt) rồi hết — video lặp lại từ khung móc
+ENDINGS = ("loop", "recap")
 SCENE_MIN = 3.0        # (trước 5,0: cảnh 2 giây lời bị kéo thành 5 giây hình đứng)
 XFADE = 0.5
 GLOSS = 2.6            # thẻ «sorry = xin lỗi» hiện chừng này giây
@@ -43,6 +49,8 @@ SOUND_WORDS = ("bịch", "rầm", "ầm", "bùm", "đùng", "choang", "phịch",
                "vù", "xoẹt", "bộp", "cạch")
 HIT_GAP = 0.45          # hai cú nảy cách nhau ít nhất chừng này giây
 HIT_MAX = 14
+KEY_GAP = 0.9           # 1.12.0: nảy zoom ở từ khoá (từ tiếng Anh, câu cảm thán) — thưa hơn tiếng động, không rung máy
+KEY_MAX = 16
 BREATH = (0.010, 4.0)   # biên độ zoom «thở», chu kỳ giây
 PARTICLES = 7           # hạt bokeh bay
 SFX_WHOOSH_DB, SFX_DING_DB = -21.0, -17.0
@@ -65,8 +73,14 @@ TEMPO_HARD = 1.22      # đường cùng (đo thật 19/11: 1,15 vẫn 91,6 s ->
 # Cú cận mặt giữa cảnh (1.7.0): 8 ảnh cho cả video nên mỗi ảnh đứng 6-10 giây — Shorts giữ người xem bằng hình đổi mỗi 2-4
 # giây. Cảnh đủ dài được cắt làm hai cú máy: ảnh rộng (Ken Burns như cũ) rồi cắt thẳng vào mặt nhân vật (khung đầu OWLv2 đã
 # dò lúc kiểm ảnh), ở chỗ ngắt câu gần giữa cảnh. Không cần vẽ thêm ảnh.
-PUNCH_SHOT_MIN = 1.5   # mỗi cú máy ít nhất chừng này giây
-PUNCH_SCENE_MIN = 3.4  # cảnh ngắn hơn: giữ một cú máy
+# 1.12.0 (bài «3 nhà tù của Shorts»: video thoát mức 1k đổi thứ trên màn hình 13 lần / 10 giây, video kẹt chỉ 4 — kênh bé
+# 1.11 khoảng 3-5): mỗi cảnh cắt thành 2-4 cú máy (rộng -> cận mặt -> trung cảnh -> cận bạn kia), mỗi cú ~SHOT_TARGET giây,
+# cắt ở chỗ ngắt câu / dấu phẩy / chỗ ngừng giữa hai từ gần mốc chia đều nhất.
+PUNCH_SHOT_MIN = 1.1   # mỗi cú máy ít nhất chừng này giây (1.7.0: 1,5)
+PUNCH_SCENE_MIN = 2.4  # cảnh ngắn hơn: giữ một cú máy (1.7.0: 3,4)
+SHOT_TARGET = 1.5      # độ dài mong muốn mỗi cú máy
+MAX_SHOTS = 4
+SHOT_KINDS = ("wide", "close", "medium", "close2")
 PUNCH_HEAD = 0.42      # đầu nhân vật chiếm chừng này bề ngang khung sau khi phóng
 PUNCH_ZOOM = (1.35, 2.0)   # độ phóng của cú cận (ảnh gốc 768 điểm ngang: quá 2 lần thì nhoè)
 PUNCH_EYE = 0.42       # tâm đầu nằm ở chừng này chiều cao khung (chừa trán, thấy vai)
@@ -74,18 +88,19 @@ PUNCH_DEFAULT = (0.5, 0.45, 1.35)   # không có khung đầu (tắt kiểm ản
 
 
 def plan(durs: Sequence[float], rnd: random.Random | None = None, recap_dur: float = 0.0,
-         max_len: float = MAX_LEN, hook_dur: float = 0.0) -> dict:
+         max_len: float = MAX_LEN, hook_dur: float = 0.0, tail: float | None = None) -> dict:
     """durs: độ dài TIẾNG NÓI từng cảnh -> {"scenes": [{start, end, voice_at, motion}], "transitions": [{start, dur,
     type}], "length", "outro_at", "recap_at", "factor", "pad", "gap"}. Chuyển cảnh j nằm giữa ranh giới cảnh j và
     j+1 (lấn mỗi bên XFADE/2). recap_dur: câu ôn từ đọc trong màn kết -> màn kết dài ra cho vừa.
     Dài quá max_len thì co đệm (PAD/GAP xuống PAD_MIN/GAP_MIN), vẫn quá thì giọng đọc nhanh hơn (factor ≤ TEMPO_MAX;
-    compose_voice dùng atempo=factor, độ dài giọng trong kế hoạch là d/factor)."""
+    compose_voice dùng atempo=factor, độ dài giọng trong kế hoạch là d/factor). tail (1.12.0, KIDS_ENDING=loop): màn kết chỉ
+    dài chừng này giây (không có câu ôn từ), thay cho OUTRO."""
     seed = (rnd or random.Random(0)).random()   # cùng hạt -> cùng chuyển động dù xếp lại mấy lần
     voice = [float(d) for d in durs]
     hd = float(hook_dur or 0.0)
-    pl = _lay(voice, seed, float(recap_dur), PAD, GAP, 1.0, hd)
+    pl = _lay(voice, seed, float(recap_dur), PAD, GAP, 1.0, hd, tail)
     if pl["length"] > max_len:
-        pl = _lay(voice, seed, float(recap_dur), PAD_MIN, GAP_MIN, 1.0, hd)
+        pl = _lay(voice, seed, float(recap_dur), PAD_MIN, GAP_MIN, 1.0, hd, tail)
     f = 1.0
     for _ in range(4):                      # cảnh ngắn bị chặn dưới SCENE_MIN nên tính lặp vài vòng cho đúng
         if pl["length"] <= max_len or f >= TEMPO_MAX:
@@ -93,20 +108,22 @@ def plan(durs: Sequence[float], rnd: random.Random | None = None, recap_dur: flo
         spoken = (sum(voice) + float(recap_dur) + hd) / f
         fixed = pl["length"] - spoken
         f = min(TEMPO_MAX, f * spoken / max(1.0, max_len - fixed) + 0.002)
-        pl = _lay(voice, seed, float(recap_dur), PAD_MIN, GAP_MIN, f, hd)
+        pl = _lay(voice, seed, float(recap_dur), PAD_MIN, GAP_MIN, f, hd, tail)
     if pl["length"] > max_len:              # vẫn dài: nhanh tới TEMPO_HARD (một lần, đủ thì thôi)
         spoken = (sum(voice) + float(recap_dur) + hd) / f
         fixed = pl["length"] - spoken
         f = min(TEMPO_HARD, f * spoken / max(1.0, max_len - fixed) + 0.002)
-        pl = _lay(voice, seed, float(recap_dur), PAD_MIN, GAP_MIN, f, hd)
+        pl = _lay(voice, seed, float(recap_dur), PAD_MIN, GAP_MIN, f, hd, tail)
     return pl
 
 
 def _lay(voice: list[float], seed: float, recap_dur: float, pad: float, gap: float, f: float,
-         hook_dur: float = 0.0) -> dict:
+         hook_dur: float = 0.0, tail: float | None = None) -> dict:
     """clips = [móc?] + 8 cảnh; scenes = 8 cảnh truyện; hook = clip móc (ảnh cảnh 3, zoom nhanh) hoặc None."""
     rnd = random.Random(seed)
     outro = max(OUTRO, RECAP_GAP + recap_dur / f + 1.0) if recap_dur else OUTRO
+    if tail is not None:
+        outro = float(tail)
     clips: list[dict] = []
     t = 0.0
     prev = ""
@@ -134,7 +151,8 @@ def _lay(voice: list[float], seed: float, recap_dur: float, pad: float, gap: flo
     scenes = clips[1:] if hook else clips
     return {"scenes": scenes, "clips": clips, "hook": hook, "title_at": hook_end,
             "transitions": trans, "length": round(t + outro, 3), "outro_at": round(t, 3),
-            "recap_at": round(t + RECAP_GAP, 3), "factor": round(f, 4), "pad": pad, "gap": gap}
+            "recap_at": round(t + RECAP_GAP, 3), "factor": round(f, 4), "pad": pad, "gap": gap,
+            "ending": "loop" if tail is not None else "recap"}
 
 
 def _clip_bounds(pl: dict) -> list[tuple[float, float]]:
@@ -180,8 +198,9 @@ def overlays(pl: dict, title: str, words: Sequence[dict], glosses: Sequence[tupl
             out += _dt(p, hfs, str(y0 + i * int(hfs * 1.2)), f"between(t,{a},{b})", "0xFFE082", "", al)
     # thẻ nghĩa «sorry = xin lỗi» là ảnh PNG (cards.gloss_pill) overlay trong render()
     # màn kết: KHÔNG phủ tối (19/11: nhìn như màn hình đen) — chỉ sáng nhẹ nền, bảng «Hôm nay bé học» là ảnh PNG overlay
-    o = pl["outro_at"]
-    out += f",drawbox=x=0:y=0:w=iw:h=ih:color=white@0.14:t=fill:enable='gte(t,{o:.2f})'"
+    if pl.get("ending") != "loop":                      # 1.12.0: kết lặp — không có màn kết để làm sáng
+        o = pl["outro_at"]
+        out += f",drawbox=x=0:y=0:w=iw:h=ih:color=white@0.14:t=fill:enable='gte(t,{o:.2f})'"
     return out
 
 
@@ -193,6 +212,24 @@ def hits_from_words(words: Sequence[tuple], gap: float = HIT_GAP, limit: int = H
         t = re.sub(r"[^\w]", "", str(tok).lower())            # chữ phụ đề còn nguyên dấu: chỉ bỏ dấu câu, hạ chữ thường
         if t in SOUND_WORDS and (not out or start - out[-1] >= gap):
             out.append(round(float(start), 3))
+    return out[:limit]
+
+
+def keyword_hits(words: Sequence[tuple], keys: Sequence[str] = (), taken: Sequence[float] = (), gap: float = KEY_GAP,
+                 limit: int = KEY_MAX) -> list[float]:
+    """1.12.0: mốc giây từ khoá -> nảy zoom nhẹ (không rung): từ tiếng Anh của bài (keys, chữ thường) và từ kết câu cảm thán
+    «!». Bỏ mốc gần (< gap) mốc đã có (taken: tiếng động) hay mốc trước đó."""
+    import re
+    keyset = {str(k).lower() for k in keys}
+    out: list[float] = []
+    for start, _end, tok, *_ in words:
+        raw = str(tok).rstrip("»\"”’'")
+        t = re.sub(r"[^\w]", "", raw.lower())
+        if not (t in keyset or raw.endswith("!")):
+            continue
+        at = round(float(start), 3)
+        if all(abs(at - x) >= gap for x in (*taken, *out)):
+            out.append(at)
     return out[:limit]
 
 
@@ -208,35 +245,86 @@ def head_target(heads: Sequence | None, species: str = "") -> tuple[float, float
     return round((x0 + x1) / 2, 4), round((y0 + y1) / 2, 4), round(z, 3)
 
 
+def head_targets(heads: Sequence | None, species: str = "") -> list[tuple[float, float, float]]:
+    """Mọi đầu nhân vật trong ảnh dạng (cx, cy, z) — nhân vật chính (theo loài) trước, rồi đầu to tới nhỏ; rỗng khi không có."""
+    boxes = [(str(q), [float(v) for v in b]) for q, b in (heads or []) if b and len(b) == 4 and b[2] > b[0] and b[3] > b[1]]
+    boxes.sort(key=lambda qb: (0 if species and qb[0] == f"a {species} head" else 1,
+                               -(qb[1][2] - qb[1][0]) * (qb[1][3] - qb[1][1])))
+    out: list[tuple[float, float, float]] = []
+    for _q, (x0, y0, x1, y1) in boxes:
+        z = min(PUNCH_ZOOM[1], max(PUNCH_ZOOM[0], PUNCH_HEAD / max(0.05, x1 - x0)))
+        t = (round((x0 + x1) / 2, 4), round((y0 + y1) / 2, 4), round(z, 3))
+        if all(abs(t[0] - o[0]) > 0.08 or abs(t[1] - o[1]) > 0.08 for o in out):   # cùng một đầu dò hai lần: bỏ
+            out.append(t)
+    return out
+
+
+def _cut_points(s0: float, s1: float, gaps: Sequence[tuple[int, float]], n: int, grid: float = 1.0 / FPS) -> list[float]:
+    """n-1 mốc cắt trong (s0, s1): mỗi mốc là chỗ ngừng (hạng 0 hết câu, 1 dấu phẩy, 2 giữa hai từ) gần mốc chia đều nhất,
+    cách nhau và cách hai đầu ≥ PUNCH_SHOT_MIN; không có chỗ ngừng hợp lệ thì lấy đúng mốc chia đều. Mốc khớp lưới khung
+    hình (grid) mà vẫn nằm trong khoảng cho phép (làm tròn không đẩy cú máy xuống dưới PUNCH_SHOT_MIN)."""
+    L = s1 - s0
+    cuts: list[float] = []
+    for k in range(1, n):
+        ideal = s0 + L * k / n
+        lo = (cuts[-1] if cuts else s0) + PUNCH_SHOT_MIN
+        hi = s1 - PUNCH_SHOT_MIN * (n - k)
+        if lo > hi:
+            break
+        win = 0.45 * L / n
+        ok = [(r, t) for r, t in gaps if lo <= t <= hi and abs(t - ideal) <= win]
+        t = min(ok, key=lambda rt: (rt[0], abs(rt[1] - ideal)))[1] if ok else min(max(ideal, lo), hi)
+        snap = s0 + round((t - s0) / grid) * grid
+        if snap > hi:
+            snap -= grid
+        if snap < lo:
+            snap += grid
+        cuts.append(round(snap, 4) if lo - 1e-9 <= snap <= hi + 1e-9 else round(t, 4))
+    return cuts
+
+
 def punch_plan(pl: dict, words: Sequence[tuple], heads: Sequence | None = None, species: Sequence[str] = ()) -> dict:
-    """{chỉ số clip: {"at": giây cắt, "cx", "cy", "z"}} — cảnh dài ≥ PUNCH_SCENE_MIN được cắt sang cú cận mặt ở chỗ ngắt
-    câu (hết câu «.!?…», không có thì dấu phẩy, không có nữa thì giữa cảnh) gần giữa cảnh nhất, mỗi cú ≥ PUNCH_SHOT_MIN.
-    Cảnh cuối tính tới lúc vào màn kết. heads[i]: khung đầu của ảnh cảnh i; species[i]: loài nhân vật chính cảnh đó."""
+    """{chỉ số clip: {"at": mốc cắt đầu, "cuts": [mốc cắt], "shots": [{"kind", "cx", "cy", "z"}], "cx", "cy", "z"}} — cảnh dài
+    ≥ PUNCH_SCENE_MIN được cắt làm 2-MAX_SHOTS cú máy (~SHOT_TARGET giây mỗi cú) ở chỗ ngắt câu: rộng (Ken Burns của cảnh) ->
+    cận mặt nhân vật chính -> trung cảnh -> cận bạn kia (không có thì cận chặt hơn). Cảnh cuối tính tới lúc vào màn kết.
+    heads[i]: khung đầu của ảnh cảnh i; species[i]: loài nhân vật chính cảnh đó."""
     out: dict[int, dict] = {}
     off = 1 if pl.get("hook") else 0
     fps_grid = 1.0 / FPS
     for i, sc in enumerate(pl["scenes"]):
         s0 = float(sc["start"])
         s1 = min(float(sc["end"]), float(pl["outro_at"]))
-        if s1 - s0 < PUNCH_SCENE_MIN:
+        L = s1 - s0
+        if L < PUNCH_SCENE_MIN:
             continue
-        mid, lo, hi = (s0 + s1) / 2, s0 + PUNCH_SHOT_MIN, s1 - PUNCH_SHOT_MIN
+        n = max(2, min(MAX_SHOTS, int(L / SHOT_TARGET + 0.5)))
+        while n > 2 and L / n < PUNCH_SHOT_MIN:
+            n -= 1
         mine = [w for w in words if len(w) > 3 and w[3] == i]
-        cands: list[tuple[int, float]] = []
+        gaps: list[tuple[int, float]] = []
         for w, nxt in zip(mine, mine[1:]):
             tok = str(w[2]).rstrip("»\"”’'")
-            rank = 0 if tok.endswith((".", "!", "?", "…")) else (1 if tok.endswith((",", ";", ":")) else -1)
-            t = (float(w[1]) + float(nxt[0])) / 2
-            if rank >= 0 and lo <= t <= hi:
-                cands.append((rank, t))
-        if cands:
-            best = min(r for r, _t in cands)
-            at = min((t for r, t in cands if r == best), key=lambda t: abs(t - mid))
-        else:
-            at = mid
-        at = round(s0 + round((at - s0) / fps_grid) * fps_grid, 4)          # khớp khung hình
-        cx, cy, z = head_target(heads[i] if heads and i < len(heads) else None, species[i] if i < len(species) else "")
-        out[i + off] = {"at": at, "cx": cx, "cy": cy, "z": z}
+            rank = 0 if tok.endswith((".", "!", "?", "…")) else (1 if tok.endswith((",", ";", ":")) else 2)
+            gaps.append((rank, (float(w[1]) + float(nxt[0])) / 2))
+        cuts = _cut_points(s0, s1, gaps, n, fps_grid)
+        if not cuts:
+            continue
+        spc = species[i] if i < len(species) else ""
+        hs = head_targets(heads[i] if heads and i < len(heads) else None, spc)
+        cx, cy, z = hs[0] if hs else PUNCH_DEFAULT
+        shots: list[dict[str, Any]] = [{"kind": "wide"}]
+        for k in range(1, len(cuts) + 1):
+            kind = SHOT_KINDS[k % len(SHOT_KINDS)]
+            if kind == "close":
+                shots.append({"kind": "close", "cx": cx, "cy": cy, "z": z})
+            elif kind == "medium":                  # trung cảnh: thấy nhân vật + quanh đó, khác hẳn cú rộng lẫn cú cận
+                shots.append({"kind": "medium", "cx": cx, "cy": cy, "z": round(max(1.12, min(1.4, z * 0.72)), 3)})
+            elif len(hs) > 1:                       # cận bạn kia (phản ứng) khi ảnh có hai nhân vật
+                ox, oy, oz = hs[1]
+                shots.append({"kind": "close2", "cx": ox, "cy": oy, "z": oz})
+            else:
+                shots.append({"kind": "close2", "cx": cx, "cy": cy, "z": round(min(PUNCH_ZOOM[1], z * 1.15), 3)})
+        out[i + off] = {"at": cuts[0], "cuts": cuts, "shots": shots, "cx": cx, "cy": cy, "z": z}
     return out
 
 
@@ -249,10 +337,10 @@ def _close_xy(cx: float, cy: float) -> tuple[str, str]:
 
 def video_graph(pl: dict, sizes: Sequence[tuple[int, int]], W: int, H: int, fps: int, avail: set,
                 hits: Sequence[float] = (), fx: str = "full", punches: dict | None = None,
-                hook_close: bool = False) -> str:
+                hook_close: bool = False, shakes: Sequence[float] | None = None) -> str:
     """[0..n-1:v] ảnh -> zoompan từng cảnh (Ken Burns + thở + nảy/rung theo tiếng động) -> xfade chuỗi -> [vx].
     punches (punch_plan): clip nào cắt làm hai cú máy (rộng -> cận mặt, cắt thẳng). hook_close: clip móc là ảnh cận mặt vẽ
-    riêng (chỉ đẩy nhẹ HOOK_ZOOM_CLOSE thay vì HOOK_ZOOM)."""
+    riêng (chỉ đẩy nhẹ HOOK_ZOOM_CLOSE thay vì HOOK_ZOOM). shakes (1.12.0): mốc rung máy (tiếng động); None = như hits."""
     parts = []
     bounds = _clip_bounds(pl)
     motion_on = fx != "off"
@@ -265,25 +353,41 @@ def video_graph(pl: dict, sizes: Sequence[tuple[int, int]], W: int, H: int, fps:
     for j, (a, b) in enumerate(bounds):
         w, h = sizes[j]
         pulses = list(hits) if motion_on else []
+        jolts = (list(hits) if shakes is None else list(shakes)) if motion_on else []
         strength = HOOK_STRENGTH if clips[j].get("hook") else (1.25 if motion_on else 1.0)
         pu = punches.get(j)
-        if pu and not clips[j].get("hook") and a + PUNCH_SHOT_MIN / 2 < pu["at"] < b - PUNCH_SHOT_MIN / 2:
-            t = float(pu["at"])
-            n1, n2 = max(2, int(round((t - a) * fps)) + 1), max(2, int(round((b - t) * fps)) + 1)
-            z1, x1, y1 = slideshow.zoompan_expr(clips[j]["motion"], "calm", n1, a, pulses, pulses, t, strength)
-            z2, _x, _y = slideshow.zoompan_expr("zoom_in", "calm", n2, t, pulses, [], b, 0.5)
-            x2, y2 = _close_xy(pu["cx"], pu["cy"])
-            parts.append(f"{slideshow._prep(j, w, h, W, H)},split=2[pa{j}][pb{j}]")
-            parts.append(f"[pa{j}]zoompan=z='{breath(z1, a)}':x='{x1}':y='{y1}':d={n1}:s={W}x{H}:fps={fps},"
-                         f"trim=duration={t - a:.4f},setpts=PTS-STARTPTS,format=yuv420p,setsar=1[ca{j}]")
-            zc = breath(f"{float(pu['z']):.3f}*({z2})", t)
-            parts.append(f"[pb{j}]zoompan=z='{zc}':x='{x2}':y='{y2}':d={n2}:"
-                         f"s={W}x{H}:fps={fps},trim=duration={b - t:.4f},setpts=PTS-STARTPTS,format=yuv420p,setsar=1[cb{j}]")
+        cuts: list[float] = []
+        if pu and not clips[j].get("hook"):
+            for t in [float(x) for x in (pu.get("cuts") or [pu["at"]])]:
+                if a + PUNCH_SHOT_MIN / 2 < t < b - PUNCH_SHOT_MIN / 2 and (not cuts or t - cuts[-1] >= PUNCH_SHOT_MIN / 2):
+                    cuts.append(t)
+        if pu and cuts:
+            edges = [a, *cuts, b]
+            n = len(edges) - 1
+            shots = list(pu.get("shots") or [])
+            shots += [{"kind": "close" if k % 2 else "wide", "cx": pu["cx"], "cy": pu["cy"], "z": pu["z"]}
+                      for k in range(len(shots), n)]
+            parts.append(f"{slideshow._prep(j, w, h, W, H)},split={n}" + "".join(f"[p{j}_{k}]" for k in range(n)))
+            alt = [m for m in MOTIONS if m != clips[j]["motion"]]
+            for k in range(n):
+                t0, t1 = edges[k], edges[k + 1]
+                nk = max(2, int(round((t1 - t0) * fps)) + 1)
+                sh = shots[k]
+                if sh.get("kind", "wide") == "wide":
+                    motion = clips[j]["motion"] if k == 0 else alt[(j + k) % len(alt)]
+                    zk, xk, yk = slideshow.zoompan_expr(motion, "calm", nk, t0, pulses, jolts, t1, strength)
+                else:                               # cận / trung cảnh: đẩy nhẹ vào mặt nhân vật
+                    z2, _x, _y = slideshow.zoompan_expr("zoom_in", "calm", nk, t0, pulses, [], t1, 0.5)
+                    zk = f"{float(sh['z']):.3f}*({z2})"
+                    xk, yk = _close_xy(float(sh["cx"]), float(sh["cy"]))
+                parts.append(f"[p{j}_{k}]zoompan=z='{breath(zk, t0)}':x='{xk}':y='{yk}':d={nk}:s={W}x{H}:fps={fps},"
+                             f"trim=duration={t1 - t0:.4f},setpts=PTS-STARTPTS,format=yuv420p,setsar=1[s{j}_{k}]")
             # concat trả timebase 1/1000000, xfade cần cùng timebase với các clip zoompan (1/fps)
-            parts.append(f"[ca{j}][cb{j}]concat=n=2:v=1:a=0,settb=1/{fps},setpts=N/{fps}/TB,setsar=1[c{j}]")
+            parts.append("".join(f"[s{j}_{k}]" for k in range(n))
+                         + f"concat=n={n}:v=1:a=0,settb=1/{fps},setpts=N/{fps}/TB,setsar=1[c{j}]")
             continue
         nf = max(2, int(round((b - a) * fps)) + 1)
-        z, x, y = slideshow.zoompan_expr(clips[j]["motion"], "calm", nf, a, pulses, pulses, b, strength)
+        z, x, y = slideshow.zoompan_expr(clips[j]["motion"], "calm", nf, a, pulses, jolts, b, strength)
         if clips[j].get("hook"):
             z = f"({z})+{HOOK_ZOOM_CLOSE if hook_close else HOOK_ZOOM}"
         parts.append(f"{slideshow._prep(j, w, h, W, H)},zoompan=z='{breath(z, a)}':x='{x}':y='{y}':d={nf}:s={W}x{H}:fps={fps},"
@@ -300,8 +404,8 @@ def video_graph(pl: dict, sizes: Sequence[tuple[int, int]], W: int, H: int, fps:
 def card_graph(src: str, dst: str, title_idx: int, end_idx: int, pl: dict, W: int, H: int,
                pills: Sequence[tuple[int, float]] = ()) -> str:
     """[src] + thẻ tiêu đề (hiện t0..t1, mờ vào/ra; title_idx < 0 = không có thẻ — 1.7.0: video có câu móc) + thẻ nghĩa
-    từng từ (input, mốc giây; hiện GLOSS giây ở 11% chiều cao) + bảng kết (từ outro_at, mờ vào) -> [dst]. Ảnh thẻ là input
-    loop."""
+    từng từ (input, mốc giây; hiện GLOSS giây ở 11% chiều cao) + bảng kết (từ outro_at, mờ vào; end_idx < 0 = không có — 1.12.0
+    KIDS_ENDING=loop) -> [dst]. Ảnh thẻ là input loop."""
     o = float(pl["outro_at"])
     parts: list[str] = []
     cur = src
@@ -317,6 +421,9 @@ def card_graph(src: str, dst: str, title_idx: int, end_idx: int, pl: dict, W: in
         parts.append(f"[{idx}:v]format=rgba,fade=t=in:st={a}:d=0.25:alpha=1,fade=t=out:st={b - 0.25:.2f}:d=0.25:alpha=1[cg{j}]")
         parts.append(f"{cur}[cg{j}]overlay=x=(W-w)/2:y={int(H * 0.11)}-h/2:enable='between(t,{a},{b})':format=auto[cgv{j}]")
         cur = f"[cgv{j}]"
+    if end_idx < 0:
+        parts.append(f"{cur}null{dst}")
+        return ";".join(parts)
     parts.append(f"[{end_idx}:v]format=rgba,fade=t=in:st={o:.2f}:d=0.45:alpha=1[ce]")
     parts.append(f"{cur}[ce]overlay=x=(W-w)/2:y=(H-h)/2-{int(H * 0.04)}:enable='gte(t,{o:.2f})':format=auto{dst}")
     return ";".join(parts)
@@ -409,8 +516,10 @@ def looped(fps: int, total: float, path: str) -> list[str]:
     return ["-loop", "1", "-framerate", str(fps), "-t", f"{total:.3f}", "-i", path]
 
 
-def audio_graph(voice_idx: int, music_idx: int | None, gain_db: float, total: float, sfx: bool = False) -> str:
-    """[vx] đã có; thêm phần tiếng -> [a]: giọng (+ tiếng động [sfx]) (+ nhạc nền tự hạ khi đang đọc) -> loudnorm."""
+def audio_graph(voice_idx: int, music_idx: int | None, gain_db: float, total: float, sfx: bool = False,
+                fade_out: float = 2.5) -> str:
+    """[vx] đã có; thêm phần tiếng -> [a]: giọng (+ tiếng động [sfx]) (+ nhạc nền tự hạ khi đang đọc) -> loudnorm.
+    fade_out: nhạc nền nhỏ dần chừng này giây cuối (1.12.0 kết lặp: ngắn, nghe không như «hết phim»)."""
     vo = f"[{voice_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo"
     if sfx:
         vo = f"{vo}[vo0];[vo0][sfx]amix=inputs=2:duration=first:normalize=0"
@@ -419,7 +528,7 @@ def audio_graph(voice_idx: int, music_idx: int | None, gain_db: float, total: fl
     return (f"{vo},asplit=2[vo][key];"
             f"[{music_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:{total:.2f},asetpts=PTS-STARTPTS,"
             f"highpass=f=150,lowpass=f=9000,volume={gain_db:.1f}dB,afade=t=in:st=0:d=1.5,"
-            f"afade=t=out:st={max(0.0, total - 2.5):.2f}:d=2.5[bed0];"
+            f"afade=t=out:st={max(0.0, total - fade_out):.2f}:d={fade_out:.2f}[bed0];"
             f"[bed0][key]{filtergraph.VOICE_BED_DUCK}[bed];"
             f"[vo][bed]amix=inputs=2:duration=first:normalize=0,{filtergraph.LOUDNORM},{filtergraph.AOUT},"
             f"apad=whole_dur={total:.2f},atrim=duration={total:.2f}[a]")
@@ -479,7 +588,7 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
                  fps: int = FPS, rnd: random.Random | None = None, recap: tuple[dict, str] | None = None,
                  fx: str = "full", hook: tuple[dict, str, str] | None = None, hook_scene: int | None = None,
                  subs: bool = True, hook_image: str | None = None, heads: Sequence | None = None,
-                 species: Sequence[str] = ()) -> dict:
+                 species: Sequence[str] = (), ending: str = "recap") -> dict:
     """clips: [{"path": wav}] theo thứ tự cảnh (độ dài tiếng nói tự đo). recap: (clip, lời) câu ôn từ đọc trong màn
     kết. fx: full (chuyển động + hạt + tiếng động) | motion (chỉ chuyển động, phụ đề bật) | off (như 1.1.0).
     hook: (clip, câu móc đọc, chữ to) -> 3 giây đầu là ảnh cảnh hook_scene (mặc định cảnh 3) zoom chặt + câu móc + chữ to,
@@ -489,8 +598,13 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
     1.7.0: hook_image = ảnh cận mặt nhân vật chính vẽ riêng cho móc (không có thì ảnh cảnh hook_scene như cũ); có móc thì
     KHÔNG còn thẻ tiêu đề và không in phụ đề câu móc (chữ to đã đủ, khung đầu sạch làm ảnh bìa; .srt vẫn có câu móc).
     heads[i] / species[i]: khung đầu nhân vật của ảnh cảnh i + loài nhân vật chính cảnh đó -> cú cận mặt giữa cảnh
-    (punch_plan; fx=off thì không cắt)."""
+    (punch_plan; fx=off thì không cắt).
+    ending (1.12.0, KIDS_ENDING): «recap» = màn kết đọc ôn từ + bảng «Hôm nay bé học» như cũ; «loop» = kết ngay sau câu cuối
+    (LOOP_TAIL giây), bỏ qua `recap`, không bảng kết — Short tự lặp lại thay vì báo «hết rồi»."""
     channel = channel or {}
+    ending = ending if ending in ENDINGS else "recap"
+    if ending == "loop":
+        recap = None
     rnd = rnd or random.Random(0)
     fx = fx if fx in ("full", "motion", "off") else "full"
     work = os.path.join(tmp, "kids_render")
@@ -504,7 +618,7 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
         hook_dur = await voiceplan.speech_duration(hook[0]["path"])
     else:
         hook = None
-    pl = plan(durs, rnd, recap_dur, hook_dur=hook_dur)
+    pl = plan(durs, rnd, recap_dur, hook_dur=hook_dur, tail=LOOP_TAIL if ending == "loop" else None)
     f = pl["factor"]
     for c, d in zip(clips, durs):
         c["dur"] = d / f                     # độ dài sau khi đọc nhanh hơn (nếu phải co)
@@ -536,6 +650,8 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
     sizes = [await asyncio.to_thread(slideshow.image_size, p) for p in images]
     avail = await asyncio.to_thread(slideshow.xfade_transitions)
     hits = hits_from_words(words) if fx != "off" else []
+    keys = keyword_hits(words, [t for w in brief.get("words", []) for t in str(w.get("en", "")).lower().split()],
+                        hits) if fx != "off" else []
     imgs_all = list(images)
     close = bool(hook and hook_image and os.path.isfile(hook_image))
     if hook:                                            # clip móc: ảnh cận mặt vẽ riêng, không có thì ảnh cảnh có chuyện xảy ra
@@ -548,7 +664,10 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
             hits = sorted(set([0.05] + hits))           # nảy + whoosh ngay giây đầu
     punches = punch_plan(pl, words, heads, species) if fx != "off" else {}
     pl["punches"] = {str(k): v for k, v in punches.items()}
-    fc = video_graph(pl, sizes, W, H, fps, avail, hits, fx, punches=punches, hook_close=close)
+    fc = video_graph(pl, sizes, W, H, fps, avail, sorted(set(hits + keys)), fx, punches=punches, hook_close=close,
+                     shakes=hits)
+    pace = round((sum(len(v.get("cuts") or [v["at"]]) for v in punches.values()) + len(pl["transitions"]) + len(hits)
+                  + len(keys) + len(glosses)) / max(1.0, total) * 10, 1)    # số lần hình đổi / nảy / thẻ mới mỗi 10 giây
     inputs: list[str] = []
     for p in imgs_all:
         inputs += ["-i", p]
@@ -565,14 +684,15 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
         top = "[vp]"
     from rmvideo.kids import cards
     cd = await asyncio.to_thread(cards.make_cards, title or "", brief.get("words", []), channel, W, H, work)
-    if hook:                                           # 1.7.0: có câu móc thì không thẻ tiêu đề (người xem rời đi lúc thẻ hiện)
-        inputs += looped(fps, total, cd["end"])
-        title_idx, end_idx = -1, next_idx
+    title_idx = end_idx = -1
+    if not hook:                                       # 1.7.0: có câu móc thì không thẻ tiêu đề (người xem rời đi lúc thẻ hiện)
+        inputs += looped(fps, total, cd["title"])
+        title_idx = next_idx
         next_idx += 1
-    else:
-        inputs += looped(fps, total, cd["title"]) + looped(fps, total, cd["end"])
-        title_idx, end_idx = next_idx, next_idx + 1
-        next_idx += 2
+    if ending != "loop":                               # 1.12.0: kết lặp — không bảng «Hôm nay bé học»
+        inputs += looped(fps, total, cd["end"])
+        end_idx = next_idx
+        next_idx += 1
     pills: list[tuple[int, float]] = []
     for j, (at, en, vi) in enumerate(glosses):
         pp = await asyncio.to_thread(cards.gloss_pill, en, vi, W, H, os.path.join(work, f"pill_{j}.png"))
@@ -612,15 +732,19 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
             inputs = inputs[:-len(music_in)]
         else:
             gain = max(-45.0, min(6.0, ((vo_db if vo_db is not None and vo_db > -70 else -20.0) - BGM_BELOW) - mu_db))
-    fc += audio_graph(voice_idx, music_idx, gain, total, sfx=bool(events))
+    fc += audio_graph(voice_idx, music_idx, gain, total, sfx=bool(events), fade_out=LOOP_TAIL if ending == "loop" else 2.5)
     fc = await renderer.two_pass_loudness(fc, inputs, total)
-    logging.info("Truyện bé: dựng %d cảnh, %.1fs, nhạc nền %s, hiệu ứng %s (%d cú nảy, %d tiếng động, %d cú cận mặt%s)",
-                 len(imgs_all), total, f"{gain:+.0f} dB" if music_idx is not None else "không", fx, len(hits),
-                 sum(len(v) for v in events.values()), len(punches), ", móc cận mặt" if close else "")
+    logging.info("Truyện bé: dựng %d cảnh, %.1fs, nhạc nền %s, hiệu ứng %s (%d cú nảy, %d nảy từ khoá, %d tiếng động, %d "
+                 "cảnh cắt nhiều cú máy%s), nhịp %.1f thay đổi / 10 giây, kết %s",
+                 len(imgs_all), total, f"{gain:+.0f} dB" if music_idx is not None else "không", fx, len(hits), len(keys),
+                 sum(len(v) for v in events.values()), len(punches), ", móc cận mặt" if close else "", pace,
+                 "lặp" if ending == "loop" else "ôn từ")
     await ff._run_ffmpeg("-y", *ff.thread_args(), *inputs, "-filter_complex", fc, "-map", "[v]", "-map", "[a]",
                          *renderer.encode_args(H, fps, quality="kids"), "-t", f"{total:.3f}", out)
     return {"length": total, "plan": pl, "srt": srt, "ass": ass, "music_gain_db": gain if music_idx is not None else None,
-            "hits": hits, "sfx": {k: len(v) for k, v in events.items()}, "fx": fx, "subs": subs, "punches": len(punches)}
+            "hits": hits, "sfx": {k: len(v) for k, v in events.items()}, "fx": fx, "subs": subs, "punches": len(punches),
+            "ending": ending, "keys": keys, "pace": pace,
+            "shots": sum(len(v.get("cuts") or [v["at"]]) + 1 for v in punches.values())}
 
 
 async def cover(video: str, out_dir: str, at: float = 1.6, image: str | None = None, text: str = "") -> tuple[str, str]:
