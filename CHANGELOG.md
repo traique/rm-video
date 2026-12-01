@@ -13,6 +13,20 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.12.1 — 🌐 TikTok: máy chủ bot mất mạng / DNS tạm lỗi không làm mất video (01/12/2026)
+
+Trạng thái 01/12 23:0x: «TikTok lỗi gần nhất (video #0): Cannot connect to host open.tiktokapis.com:443 ssl:default
+[Temporary failure in name resolution]» — máy chủ Botkeep tạm không tra được địa chỉ TikTok (DNS của máy chủ, không phải lỗi
+TikTok hay token; lần gửi 4 giờ trước vẫn vào hộp thư). Lỗi mạng bị tính như lỗi TikTok: lùi 5 / 10 / 20 / 40 / 60 phút rồi
+BỎ video sau 5 lần (~2 giờ 15 phút mất mạng là mất bài).
+- `tiktok.net_error`: lỗi mạng phía máy chủ bot (không tra được tên miền, không nối được, đứt giữa chừng, quá giờ) -> câu
+  tiếng Việt dễ hiểu («máy chủ bot không tra được địa chỉ open.tiktokapis.com (DNS của máy chủ tạm lỗi, không phải lỗi
+  TikTok)»). Lỗi mạng thử lại sau 1, 2, 4, 8 rồi mỗi 15 phút (`NET_MAX_WAIT`), KHÔNG tính vào `MAX_TRIES` (video chờ tới khi
+  mạng lại, tối đa `PENDING_MAX_AGE` 3 ngày như cũ); lần lỗi mạng liên tiếp thứ 4 (~15 phút) báo admin một lần. Gửi được thì
+  xoá đếm. Lỗi TikTok trả lời (HTTP 5xx khi nhận khúc…) vẫn như cũ.
+- Dòng «TikTok lỗi gần nhất» ghi tên video («video thử (video #31)») thay vì «video #0» của video gửi thử.
+- Test: `tests/test_v1121.py`.
+
 ## 1.12.0 — 🎬 Truyện bé theo bài «3 nhà tù của Shorts»: kết lặp không màn kết, nhịp hình dày gấp rưỡi, ý truyện mở «cửa» cho người mới (01/12/2026)
 
 Bài viết 30/11 (@CelticMatheus, kênh Short làm bằng AI thoát mức 1k / 10k / 30k lượt xem): kẹt 1k = đổi hẳn video (khung đầu
