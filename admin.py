@@ -33,7 +33,8 @@ CONSOLE_HELP = ("Lệnh console: help | status | health (kiểm tra dịch vụ 
                 "kids_fb_test | kids_resume | kids_tick (chạy một lượt tự động ngay) | kids_weekly (trạng thái video tổng hợp "
                 "tuần) | kids_weekly_now (ghép ngay các truyện đã đăng thành video tổng hợp, đăng YouTube luôn) | cook_bgm (tạo đủ kho nhạc Lyria cho bếp, chạy "
                 "nền) | bgm_kaggle (tạo kho nhạc bé + bếp bằng Lyria trên Kaggle CPU, chạy nền — mạng Botkeep quá chậm cho Lyria; "
-                "kids_bgm / cook_bgm tự chuyển sang đây khi Kaggle đã tạo được nhạc)")
+                "kids_bgm / cook_bgm tự chuyển sang đây khi Kaggle đã tạo được nhạc) | commands (mọi lệnh chat Telegram / Zoom, "
+                "gõ được cả ở đây: youtube, youtube_test, tiktok, tiktok_test, tiktok_send, auto_link, auto_source, version…)")
 
 
 COMMANDS = ("help", "status", "health", "update_ytdlp", "setup_offline", "remove_offline", "setup_youtube",
@@ -229,8 +230,13 @@ async def console():
                     logging.info("❌ Token Fanpage truyện bé lỗi: %s", e)
             elif low.startswith("cancel "):
                 logging.info(cancel_job(int(low.split()[1])))
-            else:
-                logging.info("%s", unknown(cmd))
+            else:                          # 1.11.0: lệnh chat Telegram / Zoom (youtube, tiktok, tiktok_send…) gõ được ở đây
+                from rmvideo.app import commands
+
+                async def say(text: str) -> None:
+                    logging.info("%s", text)
+                out = await commands.run(cmd, commands.Ctx(source="console", admin=True, reply=say))
+                logging.info("%s", out if out is not None else unknown(cmd))
         except Exception as e:
             logging.warning("Lệnh console lỗi: %s", e)
 

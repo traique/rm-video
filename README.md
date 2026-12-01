@@ -255,6 +255,16 @@ thu hồi thì dừng kênh đó và báo admin (bấm kết nối lại là ch�
 Lưu ý kênh bếp: YouTube xét «nội dung dùng lại» khắt khe khi duyệt bật kiếm tiền; bot đã đổi lời, giọng, nhạc, cách dựng
 nhưng không thay được quyền tác giả của video nguồn.
 
+## 💬 Điều khiển bot qua Telegram / Zoom (1.11.0)
+
+Một bộ lệnh chung (`rmvideo/app/commands.py`): Telegram gõ `/help` (hoặc bấm menu ☰), Zoom gõ `help` (không cần «/»),
+console Botkeep gõ được cả lệnh chat. Có lệnh cho mọi việc trên web: tự động đăng (`auto`, `auto_now`, `auto_link <link>`,
+`auto_source <link>`…), truyện bé (`kids`, `kids_now`, `kids_tick`, `kids_weekly_now`…), YouTube (`youtube`,
+`youtube_test`), TikTok (`tiktok`, `tiktok_test`, `tiktok_send be`), Kaggle (`kaggle_test`, `kaggle_check`), bảo trì
+(`update_ytdlp`, `clean`, `setup_potoken`…), chung (`bot`, `jobs`, `cancel`, `version`, `health`). Lệnh quản trị chỉ
+`ADMIN_CHAT_ID` (Telegram) / `ZOOM_ADMIN` (Zoom) dùng được — trống thì người đầu tiên trong danh sách được phép. Kết nối /
+ngắt YouTube, TikTok và sửa cài đặt chỉ làm trên web.
+
 ## 🎵 TikTok tự động qua API (1.10.0)
 
 Bot gửi video **thẳng vào hộp thư nháp TikTok** của kênh qua Content Posting API chính thức: 10 phút trước giờ vàng video
