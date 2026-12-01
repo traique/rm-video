@@ -13,6 +13,41 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.11.0 — 💬 Điều khiển toàn bộ bot qua Telegram và Zoom: một bộ lệnh chung (tự động đăng, truyện bé, YouTube, TikTok, Kaggle, bảo trì) (01/12/2026)
+
+- **Bộ lệnh chung** (`rmvideo/app/commands.py`, 40 lệnh): Telegram gõ `/tên_lệnh` (có menu ☰ cạnh ô chat), Zoom gõ
+  `tên_lệnh` không cần «/», console Botkeep gõ được cả lệnh chat. Không dấu, gạch ngang hay chữ hoa đều nhận
+  («Kids-Now», «tiktok_gửi bé»). Gõ **help** để xem theo nhóm:
+  - Chung: `help`, `bot` (hàng đợi, job đang chạy, ổ đĩa, phiên bản), `jobs` (job của bạn), `cancel [số job]`, `version`,
+    `health`.
+  - 🤖 Tự động đăng kênh bếp: `auto`, `auto_now`, `auto_resume`, `fb_test`, `auto_source <link> [xoa]`,
+    `auto_link <link> [xoa]`.
+  - 🧸 Truyện bé: `kids`, `kids_now`, `kids_tick`, `kids_resume`, `kids_fb_test`, `kids_setup`, `kids_setup_status`,
+    `kids_weekly`, `kids_weekly_now`. 🎵 Nhạc nền: `kids_bgm`, `cook_bgm`, `bgm_kaggle`.
+  - ▶️ YouTube: `youtube [be|bep]`, `youtube_test`. 🎵 TikTok: `tiktok`, `tiktok_test`, `tiktok_send [be|bep]` (gửi ngay
+    video mới nhất vào hộp thư nháp). ☁️ Kaggle: `kaggle_test`, `kaggle_check`.
+  - 🔧 Bảo trì: `update_ytdlp`, `yt_test [link]`, `clean`, `setup_offline` / `remove_offline`, `setup_youtube` /
+    `remove_youtube`, `setup_potoken` / `remove_potoken`.
+- **Quyền**: `help`, `bot`, `jobs`, `version`, `cancel` (job của mình) ai được dùng bot cũng gọi được; còn lại là lệnh quản
+  trị — Telegram: `ADMIN_CHAT_ID` (trống thì người đầu tiên trong `ALLOWED_USERS`), Zoom: `ZOOM_ADMIN` (trống thì người đầu
+  tiên trong `ZOOM_ALLOWED_USERS`). Người khác gõ lệnh quản trị được báo 🔒. Kết nối / ngắt YouTube, TikTok và sửa cài đặt
+  vẫn chỉ làm trên web (cần nhập lại mật khẩu).
+- **Việc lâu chạy nền** (cài gói, cập nhật yt-dlp, kho nhạc): trả lời ngay «⏳ Đã bắt đầu…», xong bot nhắn lại kết quả vào
+  đúng cuộc trò chuyện. Chữ dài (trạng thái) tự cắt thành nhiều tin.
+- Telegram: `/cancel` cũ gộp vào bộ lệnh (`/cancel 12`: quản trị huỷ job #12); lệnh có link (`/auto_link https://…`) không
+  bị hiểu thành link cần làm lại. Zoom: «trạng thái», «huỷ», «id», gửi link như cũ; «help» = cách gửi link + mọi lệnh.
+- Test: `tests/test_v1110.py` (bot Telegram aiogram thật với mạng giả, sự kiện Zoom có chữ ký, từng lệnh gọi đúng thao tác).
+
+## 1.10.1 — 📤 Nút «Gửi thử video lên TikTok»: thử Sandbox và quay video demo ngay, không chờ giờ vàng (01/12/2026)
+
+- **Nút «📤 Gửi thử video lên TikTok»** (mục 🤖 Tự động đăng / 🧸 Truyện bé): gửi NGAY video mới nhất của kênh còn trên máy
+  (hàng chờ TikTok, gói đăng TikTok, hàng chờ YouTube, kho video tổng hợp tuần) vào hộp thư nháp TikTok; bot chạy lượt gửi
+  luôn, 1–2 phút sau Telegram / Zoom báo «đã vào hộp thư» kèm chữ đăng. Luôn gửi nháp kể cả khi `TIKTOK_POST=direct` (không
+  đăng công khai một video trùng), không gửi chồng khi lượt thử trước chưa xong, báo rõ khi chưa kết nối / kết nối đang
+  dừng / chưa có video. Dùng để kiểm tra app Sandbox gửi nháp được thật và để quay video demo nộp kiểm duyệt.
+- `docs/HUONG_DAN_TIKTOK.md`: mục 9b — kịch bản quay video demo thật (TikTok bắt quay toàn bộ luồng trên Sandbox, tên miền
+  trùng Website URL, thấy rõ Login Kit + `user.info.basic`, Content Posting API + `video.upload`).
+
 ## 1.10.0 — 🎵 TikTok tự động qua API chính thức: bot gửi video vào hộp thư nháp TikTok đúng giờ, bạn chỉ bấm Đăng (01/12/2026)
 
 Yêu cầu 01/12: «hướng dẫn tạo tài khoản TikTok developer để đăng video tự động lên TikTok, cần gì thì bổ sung». Tài liệu

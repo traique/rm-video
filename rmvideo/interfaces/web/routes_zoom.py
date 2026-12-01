@@ -10,7 +10,8 @@ Lệnh (nhắn riêng cho bot, hoặc «/tên-bot …» trong kênh):
   trạng thái         5 job gần nhất của bạn (kèm link tải job đã xong)
   huỷ                huỷ job của bạn đang chờ / đang chạy
   id                 JID và user id của bạn (điền vào ZOOM_ALLOWED_USERS)
-  help               hướng dẫn
+  help               hướng dẫn + mọi lệnh điều khiển (1.11.0, rmvideo/app/commands.py: kids_now, auto_now, youtube,
+                     tiktok_send…; lệnh quản trị chỉ ZOOM_ADMIN — trống thì người đầu tiên trong ZOOM_ALLOWED_USERS)
 
 POST /api/notify/test (cần đăng nhập web): gửi thử một tin qua Telegram và Zoom, trả kết quả / lý do từng kênh.
 """
@@ -27,7 +28,7 @@ from aiohttp import web
 
 import url_guard
 from queue_manager import JobQueue, QueueFull
-from rmvideo.app import job_factory, notifier
+from rmvideo.app import commands, job_factory, notifier
 from rmvideo.domain.job import Mode
 from rmvideo.interfaces.web.auth import _check
 from rmvideo.services import zoom
@@ -39,8 +40,7 @@ SEEN_TTL = 600.0                 # Zoom gửi lại cùng sự kiện khi trả 
 _seen: dict[str, float] = {}
 _URL_RE = re.compile(r"https?://[^\s<>\"'|]+")
 _TRAIL = ".,;:!?)]}>»”’'\""
-STATUS_VI = {"queued": "đang chờ", "processing": "đang làm", "review": "chờ duyệt kịch bản trên web",
-             "approved": "đã duyệt", "done": "xong", "error": "lỗi", "cancelled": "đã huỷ"}
+STATUS_VI = commands.STATUS_VI
 
 HELP = ("🎬 Gửi link video (TikTok / YouTube / Facebook...) để bot làm lại; xong bot nhắn link tải vào đây "
         "(Zoom không nhận file video qua bot).\n"
@@ -96,21 +96,7 @@ def _mine(queue: JobQueue, user_jid: str) -> list:
 
 
 def status_text(queue: JobQueue, user_jid: str) -> str:
-    jobs = _mine(queue, user_jid)[:5]
-    if not jobs:
-        return "Bạn chưa có job nào. Gửi link video để bắt đầu."
-    lines = []
-    for j in jobs:
-        line = f"#{j.id}: {STATUS_VI.get(j.status, j.status)}"
-        if j.status == "processing" and j.step:
-            line += f" ({j.step})"
-        elif j.status == "error" and j.error:
-            line += f" — {j.error[:120]}"
-        links = [notifier.part_link(j, p) for p in (j.parts or []) if not p.get("path", "").endswith(".jpg")]
-        if j.status == "done" and links and links[0]:
-            line += "\n   " + "\n   ".join(x for x in links if x)
-        lines.append(line)
-    return "\n".join(lines)
+    return commands.jobs_text(_mine(queue, user_jid))
 
 
 def add_routes(app: web.Application, queue: JobQueue, hooks: dict) -> None:
@@ -172,11 +158,21 @@ def add_routes(app: web.Application, queue: JobQueue, hooks: dict) -> None:
             reply = f"JID Zoom của bạn: {user_jid}\nUser ID: {user_id}"
         elif first in ("trang", "status", "tt", "job", "jobs"):
             reply = status_text(queue, user_jid)
-        elif first in ("huy", "cancel", "stop"):
+        elif first in ("huy", "cancel", "stop") and not re.search(r"\d", text):
             reply = cancel_mine(user_jid)
         else:
-            reply = HELP
-        await zoom.notify(target, reply)
+            async def say(t: str) -> None:
+                for part in commands.chunks(t):
+                    await zoom.notify(target, part)
+            ctx = commands.Ctx(source="zoom", admin=zoom.is_admin(user_jid), reply=say,
+                               mine=lambda: status_text(queue, user_jid), cancel_mine=lambda: cancel_mine(user_jid))
+            if first in ("help", "lenh", "huong", "tro", "?"):
+                reply = HELP + "\n\n" + (await commands.run("help", ctx) or "")
+            else:
+                out = await commands.run(text, ctx)
+                reply = out if out is not None else HELP + "\nGõ «help» để xem mọi lệnh điều khiển bot."
+        for part in commands.chunks(reply):
+            await zoom.notify(target, part)
 
     async def events(request: web.Request) -> web.Response:
         if not zoom.inbound_ready():

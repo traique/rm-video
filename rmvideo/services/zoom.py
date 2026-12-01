@@ -116,10 +116,21 @@ def targets() -> dict:
         return {}
 
 
+def admin_jid() -> str:
+    """JID người quản trị: ZOOM_ADMIN, trống thì người đầu tiên trong ZOOM_ALLOWED_USERS (như nơi nhận thông báo)."""
+    return (config.ZOOM_ADMIN or "").strip().lower() or next(iter(sorted(allowed_ids())), "")
+
+
+def is_admin(user_jid: str) -> bool:
+    """Được dùng lệnh quản trị qua Zoom (1.11.0, rmvideo/app/commands.py)."""
+    want = admin_jid()
+    return bool(want and (user_jid or "").strip().lower() == want)
+
+
 def admin_target() -> dict | None:
     """Nơi nhận thông báo chung (job làm trên web / tự đăng, phiên bản mới): ZOOM_ADMIN, không đặt thì người đầu tiên
     trong ZOOM_ALLOWED_USERS — phải nhắn bot ít nhất một lần để bot biết account_id."""
-    want = (config.ZOOM_ADMIN or "").strip().lower() or next(iter(sorted(allowed_ids())), "")
+    want = admin_jid()
     if not want:
         return None
     d = targets()

@@ -128,6 +128,31 @@ cho tài khoản của mình, nên **không khuyên làm**. Nếu sau này đư�
 **«Đăng thẳng»**, bật `video.publish` trong app, rồi bấm «🎵 Kết nối TikTok» lại. Khi TikTok vẫn chặn, bot tự gửi nháp thay
 và báo một lần.
 
+## 9b. Quay video demo để nộp kiểm duyệt (nếu vẫn muốn nộp)
+
+TikTok bắt video demo là **bản quay màn hình thật** toàn bộ luồng trên Sandbox, tên miền trong video phải trùng Website URL
+(`PUBLIC_URL`), và phải thấy rõ từng sản phẩm / quyền đã chọn (Login Kit + `user.info.basic`, Content Posting API +
+`video.upload`). Không dựng giả: video giả bị phát hiện thì tài khoản developer có thể bị khoá.
+
+Chuẩn bị:
+- App Sandbox đã xong (mục 5–6), bot đã có ít nhất một video của kênh (nút **«📤 Gửi thử video lên TikTok»** lấy video mới
+  nhất trên máy).
+- Đang kết nối rồi thì bấm **«Ngắt TikTok»** trước, để quay được cả bước kết nối.
+- Bật ghi màn hình điện thoại (Android: kéo thanh thông báo → **Ghi màn hình**; iPhone: Trung tâm điều khiển → nút ghi).
+
+Kịch bản (~2–3 phút):
+1. Trình duyệt mở `PUBLIC_URL` (thanh địa chỉ thấy rõ tên miền) → đăng nhập bảng điều khiển.
+2. Mở **🧸 Truyện bé** → **«🎵 Kết nối TikTok kênh bé»** → nhập mật khẩu → trang TikTok hiện tên app và các quyền xin →
+   **Authorize / Cho phép** → về trang bot «✅ Đã kết nối…». *(Login Kit)*
+3. Về bảng điều khiển → **«Thử TikTok»** → hiện tên tài khoản TikTok. *(`user.info.basic`)*
+4. **«📤 Gửi thử video lên TikTok»** → OK → «📤 Đang gửi…». *(Content Posting API, `video.upload`)*
+5. Chờ ~1 phút (đoạn chờ cắt được) → Telegram báo «đã vào hộp thư» → mở TikTok → **Hộp thư** → thông báo video mới → chạm
+   để mở trình chỉnh sửa → dán chữ đăng → chọn ai được xem (quay thử thì để **Chỉ mình tôi**) → **Đăng**.
+6. Quay lại bảng điều khiển: dòng «🎵 TikTok (API…)» hiện nháp đã gửi.
+
+File: mp4 hoặc mov, ≤ 50 MB (tối đa 5 file). Quay xong có thể nhờ cắt đoạn chờ, chèn chú thích tiếng Anh cho từng bước
+và nén cho vừa 50 MB rồi mới tải lên ô **Upload** ở mục App review.
+
 ## 10. Gặp lỗi
 
 | Hiện tượng | Cách sửa |
@@ -139,3 +164,4 @@ và báo một lần.
 | Verify URL không qua | Mở `PUBLIC_URL/tiktok….txt` xem có đúng nội dung không; chưa đúng thì dán lại vào ô «Mã xác minh URL» |
 | `spam_risk_too_many_pending_share` | Quá 5 nháp chờ: mở TikTok đăng hoặc xoá bớt nháp |
 | Không thấy thông báo trong TikTok | Kéo xuống làm mới Hộp thư; bot chỉ báo «đã vào hộp thư» khi TikTok xác nhận xong |
+| Muốn thử ngay, không chờ giờ vàng | Bấm **«📤 Gửi thử video lên TikTok»**: video mới nhất của kênh vào hộp thư nháp trong 1–2 phút |

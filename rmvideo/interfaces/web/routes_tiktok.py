@@ -10,6 +10,7 @@ from rmvideo.app import tiktok
 from rmvideo.interfaces.web.auth import _check, _client_key, _password_ok, login_locked, record_fail
 from rmvideo.interfaces.web.http import REAUTH_FIELD, _json_dict
 
+_BG: set = set()                 # giữ tham chiếu lượt gửi thử chạy nền (không bị dọn giữa chừng)
 _PAGE = """<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Kết nối TikTok</title>
 <style>body{{font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;background:#fff;color:#111}}
@@ -24,10 +25,10 @@ def add_routes(app: web.Application, queue: JobQueue, hooks: dict) -> None:
 
     async def tt_action(request: web.Request) -> web.Response:
         """connect: link trang TikTok (nhập lại mật khẩu web như token Fanpage: đổi nơi video được đăng tới) | test |
-        disconnect."""
+        disconnect | send_test: gửi ngay video mới nhất của kênh vào hộp thư nháp (1.10.1, thử Sandbox / quay demo)."""
         _check(request)
         ch, act = request.match_info["ch"], request.match_info["act"]
-        if ch not in tiktok.CHANNELS or act not in ("connect", "test", "disconnect"):
+        if ch not in tiktok.CHANNELS or act not in ("connect", "test", "disconnect", "send_test"):
             raise web.HTTPNotFound()
         body = await _json_dict(request) if request.can_read_body else {}
         vi = tiktok.CHANNELS[ch]["vi"]
@@ -49,6 +50,11 @@ def add_routes(app: web.Application, queue: JobQueue, hooks: dict) -> None:
                 return web.json_response({"url": tiktok.start(ch)})
             if act == "test":
                 text = f"✅ TikTok {vi}: tài khoản «{await tiktok.check(ch)}»"
+            elif act == "send_test":
+                text = tiktok.send_test(ch)
+                task = asyncio.get_running_loop().create_task(tiktok.tick())     # gửi ngay, không chờ vòng 1 phút
+                _BG.add(task)
+                task.add_done_callback(_BG.discard)
             else:
                 await tiktok.disconnect(ch)
                 text = f"✅ Đã ngắt TikTok {vi}"

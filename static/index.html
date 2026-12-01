@@ -229,6 +229,7 @@ dialog.reauth h3{margin:0 0 6px;font-size:1.05rem}
       <button type="button" id="tt_cook_connect" class="btn btn-2">🎵 Kết nối TikTok kênh bếp</button>
       <button type="button" id="tt_cook_test" class="btn btn-2">Thử TikTok</button>
       <button type="button" id="tt_cook_off" class="btn btn-2">Ngắt TikTok</button>
+      <button type="button" id="tt_cook_send" class="btn btn-2">📤 Gửi thử video lên TikTok</button>
     </div>
   </details>
 </section>
@@ -252,6 +253,7 @@ dialog.reauth h3{margin:0 0 6px;font-size:1.05rem}
       <button type="button" id="tt_kids_connect" class="btn btn-2">🎵 Kết nối TikTok kênh bé</button>
       <button type="button" id="tt_kids_test" class="btn btn-2">Thử TikTok</button>
       <button type="button" id="tt_kids_off" class="btn btn-2">Ngắt TikTok</button>
+      <button type="button" id="tt_kids_send" class="btn btn-2">📤 Gửi thử video lên TikTok</button>
     </div>
   </details>
 </section>
@@ -549,6 +551,7 @@ for(const ch of ['cook','kids']){
   $('yt_'+ch+'_off').onclick=()=>{if(confirm('Ngắt YouTube? Video chưa tải lên sẽ chờ tới khi kết nối lại.'))ytCall(ch,'disconnect')};
   $('tt_'+ch+'_connect').onclick=()=>ytCall(ch,'connect','tiktok');
   $('tt_'+ch+'_test').onclick=()=>ytCall(ch,'test','tiktok');
+  $('tt_'+ch+'_send').onclick=()=>{if(confirm('Gửi ngay video mới nhất của kênh vào hộp thư nháp TikTok? (để thử / quay video demo; bạn tự bấm Đăng hoặc xoá nháp trong TikTok)'))ytCall(ch,'send_test','tiktok')};
   $('tt_'+ch+'_off').onclick=()=>{if(confirm('Ngắt TikTok? Video mới quay về gói đăng qua Telegram; video đang chờ giữ tới khi kết nối lại.'))ytCall(ch,'disconnect','tiktok')};
 }
 function loadVoices(){fetch('/api/voices').then(r=>r.json()).then(vs=>{

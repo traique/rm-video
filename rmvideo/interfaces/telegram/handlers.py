@@ -3,11 +3,12 @@
 Luồng: gửi link / file / ảnh -> chọn chế độ -> (nhạc) -> chọn thời lượng -> job vào hàng đợi; trả lời kịch bản để
 duyệt. Trạng thái chờ chọn của từng chat nằm trong `pending` (bộ nhớ: bot khởi động lại thì gửi lại link)."""
 import asyncio
+import logging
 import re
 from typing import Any
 
 from aiogram import Dispatcher, F
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import CommandStart
 from aiogram.types import CallbackQuery, Message
 
 import config
@@ -15,7 +16,7 @@ import url_guard
 from jobs import cancel_job
 from queue_manager import QueueFull
 from review import REVIEW_HELP, approve_job, parse_review_reply
-from rmvideo.app import job_factory
+from rmvideo.app import commands, job_factory
 from rmvideo.interfaces.telegram.keyboards import DLQ_KB, DUR_KB, MIX_KB, MODE_KB, PHOTO_ASK_MUSIC, PHOTO_KB
 from state import queue
 
@@ -65,16 +66,48 @@ def register(dp: Dispatcher, bot: Any) -> None:
             f"Video thường ≤ {config.MAX_DURATION}s; video dài: remake nguyên ≤ {config.LONG_MAX // 60} phút "
             f"hoặc cắt thành nhiều phần (nguồn ≤ {config.SPLIT_MAX // 60} phút). File gửi qua Telegram ≤ 20MB.\n"
             "📸 Ảnh + nhạc: gửi 1-4 ảnh (một album hoặc từng ảnh), rồi gửi nhạc: bot dựng video có hiệu ứng và "
-            "chuyển cảnh theo nhịp nhạc."
+            "chuyển cảnh theo nhịp nhạc.\n"
+            "⚙️ Điều khiển bot (tự động đăng, truyện bé, YouTube, TikTok…): gõ /help để xem mọi lệnh."
         )
 
-    @dp.message(Command("cancel"))
-    async def cmd_cancel(m: Message):
-        mine = [j for j in queue.jobs.values() if j.chat_id == m.chat.id and j.status in ("queued", "processing")]
+    @dp.startup()
+    async def set_menu(bot: Any):
+        """Menu lệnh (nút ☰ cạnh ô chat) = bộ lệnh điều khiển (1.11.0). Lỗi thì thôi, lệnh gõ tay vẫn chạy."""
+        try:
+            from aiogram.types import BotCommand
+            await bot.set_my_commands([BotCommand(command=n, description=d) for n, d in commands.menu()])
+        except Exception as e:
+            logging.info("Telegram: chưa đặt được menu lệnh (%s)", str(e)[:120])
+
+    def _is_admin(m: Message) -> bool:
+        """Người quản trị: ADMIN_CHAT_ID (trống thì người đầu tiên trong ALLOWED_USERS — như nơi nhận cảnh báo)."""
+        ids = config.id_set(config.ADMIN_CHAT_ID) or {i for i in (config.admin_chat_id(),) if i is not None}
+        return bool((m.chat and m.chat.id in ids) or (m.from_user and m.from_user.id in ids))
+
+    def _cancel_mine(chat_id: int) -> str:
+        mine = [j for j in queue.jobs.values() if j.chat_id == chat_id and j.status in ("queued", "processing")]
         if not mine:
-            await m.answer("Không có job nào của bạn đang chạy.")
-            return
-        await m.answer("\n".join(cancel_job(j.id) for j in mine))
+            return "Không có job nào của bạn đang chạy."
+        return "\n".join(cancel_job(j.id) for j in mine)
+
+    # 1.11.0: mọi tin bắt đầu bằng «/» (trừ /start) là lệnh điều khiển (rmvideo/app/commands.py) — đăng ký TRƯỚC handler
+    # link nên «/auto_link https://…» không bị hiểu thành link cần làm lại
+    @dp.message(F.text.startswith("/"))
+    async def chat_command(m: Message):
+        cid = m.chat.id
+
+        async def say(text: str) -> None:
+            for part in commands.chunks(text):
+                await bot.send_message(cid, part)
+        ctx = commands.Ctx(source="tg", admin=_is_admin(m), reply=say, chat_id=cid,
+                           mine=lambda: commands.jobs_text([j for j in queue.jobs.values() if j.chat_id == cid]),
+                           cancel_mine=lambda: _cancel_mine(cid))
+        out = await commands.run(m.text or "", ctx)
+        if out is None:
+            head = (m.text or "").split()[0][:40]
+            out = f"Không hiểu lệnh «{head}». Gõ /help để xem mọi lệnh."
+        for part in commands.chunks(out):
+            await m.answer(part)
 
     # job chờ duyệt lấy từ hàng đợi (lưu SQLite) chứ không từ bộ nhớ riêng: bot khởi động lại vẫn duyệt được
     @dp.message(F.text & ~F.text.startswith("/"),
