@@ -13,20 +13,26 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
-## 1.11.1 — 🛡️ ffmpeg treo không còn giữ job hàng giờ: tự phát hiện, dừng và chạy lại; truyện bé tối đa 20 phút mỗi lệnh (01/12/2026)
+## 1.11.1 — 🛡️ Sửa lỗi ffmpeg treo khi dựng video (FFmpeg 8): đầu vào lặp có độ dài hữu hạn; lệnh treo tự dừng và chạy lại (01/12/2026)
 
-CI 01/12 (sau khi gộp 1.11.0): test dựng truyện bé `test_english_words_native_voice` treo — một lệnh ffmpeg không bao giờ
-kết thúc, vòng sự kiện chờ tới trần 4 giờ của `proc.run` (test bị huỷ sau 300 giây; chạy lại thì đạt, 12 lần chạy riêng + 2
-lượt chạy song song trên máy đều đạt). Ở job thật, một lệnh treo như vậy giữ máy (Botkeep / giờ GPU Kaggle) tới 4 giờ.
+CI 01/12 (sau khi gộp 1.11.0) treo hai lần ở test dựng truyện bé: một lệnh ffmpeg không bao giờ kết thúc, vòng sự kiện
+chờ tới trần 4 giờ của `proc.run`. CI và Botkeep dùng FFmpeg 8, máy phát triển dùng 6.1 nên trước đó không tái hiện được.
+Lấy FFmpeg 9 (cùng bộ lập lịch đa luồng của bản 7 trở lên) chạy lại đúng lệnh dựng đó: treo 5/12 lần — 122 luồng đứng chờ
+nhau, gần như 0% CPU; FFmpeg 6.1: 0/12. Ở job thật, lệnh treo như vậy giữ máy (Botkeep / giờ GPU Kaggle) tới 4 giờ.
+- **Gốc lỗi**: đầu vào lặp vô hạn (`-loop 1` ảnh hạt bay / thẻ / nhãn từ, `-stream_loop -1` nhạc) chỉ được cắt ở đầu ra.
+  Giờ mọi đầu vào lặp có `-t` = độ dài video + 1 giây trước `-i` (`rmvideo/kids/render.py: looped`, nhạc / nền giọng lặp
+  trong `rmvideo/media/renderer.py`): 0/36 lần treo, video giống hệt từng điểm ảnh (PSNR ∞), độ dài không đổi.
 - **Canh «đứng yên»** (`proc.run(stall=…)`, `ff.FF_STALL` = 120 giây, biến môi trường `FF_STALL`, 0 = tắt): mỗi 5 giây đọc
-  thời gian CPU của ffmpeg / ffprobe trong `/proc`; không tăng chút nào suốt 120 giây là treo (dựng chậm vẫn dùng CPU liên tục
-  nên không bị dừng nhầm) -> giết cả nhóm, ghi log nguyên lệnh treo, **chạy lại một lần**; lần hai vẫn treo thì báo lỗi
-  `StallError` như lỗi ffmpeg thường. Áp cho mọi lệnh đi qua `ff._run_ffmpeg` (dựng kênh bếp, truyện bé, giọng, nhạc…).
+  thời gian CPU của ffmpeg / ffprobe trong `/proc`; dùng dưới 1% một lõi suốt 120 giây là treo (lệnh kẹt vẫn nhích lẻ tẻ
+  vài tick; dựng chậm vẫn dùng CPU liên tục nên không bị dừng nhầm) -> giết cả nhóm, ghi log nguyên lệnh, **chạy lại một
+  lần**; lần hai vẫn treo thì báo lỗi `StallError`. Áp cho mọi lệnh đi qua `ff._run_ffmpeg`. Với FFmpeg 9 vẫn còn một kiểu
+  kẹt hiếm hơn (khoảng 1 trong vài lượt chạy cả bộ test song song): lớp này bắt được và chạy lại.
 - **Trần mỗi lệnh theo việc** (`proc.cap`, contextvar tự truyền vào task con): truyện bé (`rmvideo/kids/job.py`,
-  `CMD_CAP`) mỗi lệnh tối đa **20 phút** thay vì 4 giờ — video ≤ 90 giây, dựng bình thường vài phút. Kênh bếp giữ trần cũ
-  (dựng trên Botkeep từng mất 28 phút cho video 173 giây), canh đứng yên vẫn áp.
-- Test: `tests/test_v1111.py` (ffmpeg đọc FIFO không ai ghi -> dừng sau ~1 giây, chạy lại, ghi log lệnh; tiến trình bận CPU
-  lâu hơn ngưỡng không bị dừng; trần theo việc; truyện bé chạy dưới trần 20 phút).
+  `CMD_CAP`) mỗi lệnh tối đa **20 phút** thay vì 4 giờ. Kênh bếp giữ trần cũ (dựng trên Botkeep từng mất 28 phút cho
+  video 173 giây), canh đứng yên vẫn áp.
+- Test: `tests/test_v1111.py` — quét mã không còn đầu vào lặp thiếu `-t`; lệnh dựng truyện bé thật có `-t`, độ dài không
+  đổi; ffmpeg đọc FIFO không ai ghi bị dừng, chạy lại, log ghi lệnh; tiến trình chỉ nhích lẻ tẻ vẫn tính là đứng yên,
+  tiến trình bận CPU không bị dừng nhầm; trần theo việc; truyện bé chạy dưới trần 20 phút.
 
 ## 1.11.0 — 💬 Điều khiển toàn bộ bot qua Telegram và Zoom: một bộ lệnh chung (tự động đăng, truyện bé, YouTube, TikTok, Kaggle, bảo trì) (01/12/2026)
 
