@@ -235,7 +235,8 @@ def test_blocking_beats_and_recap():
     for sc in st4["scenes"][:3]:
         sc["text"] += " Có trái banh và cái nón."
     two = {**brief, "words": [{"en": "ball", "vi": "trái banh"}, {"en": "hat", "vi": "cái nón"}]}
-    assert [i for _, i in story.add_beats(st4, two, DATA)] == [3, 4]          # 1.7.0: cảnh 1-3 không dạy -> cảnh êm sau
+    # 1.7.0: cảnh 1-3 không dạy -> cảnh êm sau; 1.12.0: cảnh 5 (ngay trước lộ đáp án ở cảnh 6) cũng không -> cảnh 7
+    assert [i for _, i in story.add_beats(st4, two, DATA)] == [3, 6]
     txt = story.script_text(st)
     for k, w in enumerate(brief["words"]):
         assert story.beat_text(w, k, DATA) in txt and "nha" not in story.beat_text(w, k, DATA)
@@ -273,7 +274,9 @@ def test_blocking_beats_and_recap():
     st5["scenes"][1]["text"] += " Có trái táo, bánh mì và cái giỏ."
     st5["scenes"][7]["text"] += " Có trái táo, bánh mì và cái giỏ."
     three = {**brief, "words": [{"en": "apple", "vi": "trái táo"}, {"en": "bread", "vi": "bánh mì"}, {"en": "basket", "vi": "cái giỏ"}]}
-    assert [i for _, i in story.add_beats(st5, three, DATA)] == [3, 4, 6]       # 1.7.0: cảnh 2 + kết -> cảnh êm sau
+    # 1.7.0: cảnh 2 + kết -> cảnh êm sau; 1.12.0: cảnh 5 (trước lộ đáp án) cũng tránh -> chỉ còn cảnh 4, 7 êm, từ thứ ba
+    # về cảnh 4 (mỗi cảnh tối đa 2 câu) thay vì chen vào cảnh căng
+    assert [i for _, i in story.add_beats(st5, three, DATA)] == [3, 6, 3]
     st3 = story.normalize(_good_story(brief), DATA)
     greet = {**brief, "words": [{"en": "good morning", "vi": "chào buổi sáng"}, {"en": "bye bye", "vi": "tạm biệt"}]}
     assert not any("nhắc tới" in p for p in story.validate(st3, greet, DATA))

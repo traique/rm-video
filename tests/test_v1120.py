@@ -270,3 +270,54 @@ def test_drop_oi_chao_everywhere():
     blob = " ".join([st["title"], st["hook"], st["description"], *[s["text"] for s in st["scenes"]]]).lower()
     assert "ôi chao" not in blob and st["hook"] == "Sách biết nói?" and st["scenes"][0]["text"] == "Cảnh 0. Thỏ Trắng mở sách."
     assert "Ôi chao" not in DATA["characters"]["white_rabbit"]["quirk_vi"]       # câu cửa miệng cũ của Thỏ Trắng
+
+
+# ---------------- phản hồi 01/12 «xem lại kịch bản, tính cách nhân vật» ----------------
+
+def test_character_profiles_are_full_and_have_no_catchphrases():
+    for key, c in DATA["characters"].items():
+        for f in ("personality_vi", "quirk_vi", "want_vi", "fear_vi", "speech_vi", "bond_vi"):
+            assert len(c.get(f, "")) >= 12, (key, f)
+        low = (c["quirk_vi"] + c["personality_vi"]).lower()
+        for bad in ("ôi chao", "câu cửa miệng", "hả? sao vậy", "thêm «meo»"):
+            assert bad not in low, (key, bad)
+    txt = story.cast_text(DATA["characters"])
+    assert txt.count("\n") == 3 and "- Thỏ Trắng:" in txt and "thói quen:" in txt and "cách nói:" in txt and "với các bạn:" in txt
+    assert story.cast_text(DATA["characters"], ["orange_cat"]).startswith("- Mèo Cam:") and "Gấu Nâu:" not in \
+        story.cast_text(DATA["characters"], ["orange_cat"])
+
+
+def test_profiles_reach_pitch_writer_and_revise_prompts():
+    from rmvideo.kids import prompts
+    brief = story.pick(DATA, [], random.Random(4))
+    u = prompts.user_prompt(brief, DATA)
+    assert "HỒ SƠ bốn bạn" in u and "ôm má" in u and "cách nói:" in u and "KHÔNG bịa câu cửa miệng" in u
+    assert "không phải tiếng kêu" in u and "KHÔNG bẻ lái sang chuyện khác ở cảnh 7-8" in u and "câu cửa miệng, cử chỉ quen" not in u
+    rv = prompts.REVISE_CHECK
+    assert "11b. ĐÚNG NGƯỜI" in rv and "Đổi tên nhân vật cho nhau" in rv and "Bạn chính có dùng nét riêng / câu cửa miệng" not in rv
+    assert "gọi tên đáp án không" in rv and "Cảnh 7-8 có TIẾP câu chuyện" in rv
+    assert "Hồ sơ bốn bạn nhỏ" in pitch.PITCH_PROMPT and "(6) ý có ĐÚNG NGƯỜI" in pitch.JUDGE_PROMPT
+
+
+def test_guards_on_video_31_script():
+    """Truyện video 31 (bản 1.11.1): manh mối gọi tên đáp án ở cảnh 2, câu dạy «book» chen cảnh 5 ngay trước lộ đáp án."""
+    texts = ["Xào xạc! Tiếng động lạ phát ra từ cuốn sách. Thỏ Trắng hỏi: «Ai nói vậy?»",
+             "Thỏ Trắng nhón chân bước tới gần. Bé có thấy cái đuôi của Sóc Nhỏ ló ra không?",
+             "Lách cách! Thỏ Trắng chạm tay, nhảy tưng tưng: «Chắc ai trêu mình đây!»",
+             "Bỗng cuốn sách lại thì thầm khe khẽ. Thỏ Trắng run rẩy lấy hết can đảm…",
+             "Thỏ Trắng tai cụp xuống: «Sách không biết nói nha.»",
+             "Sóc Nhỏ ló đầu ra cười: Sóc Nhỏ trốn sau kệ sách để đọc truyện cho Thỏ Trắng!",
+             "Thỏ Trắng reo lên: «Cùng đọc!» Rồi hai bạn lật sách đọc.",
+             "Thỏ Trắng và Sóc Nhỏ cùng đọc truyện cười khúc khích."]
+    st = {"answer_vi": "Sóc Nhỏ", "reveal_scene": 6, "scenes": [{"text": t} for t in texts]}
+    probs = story.suspense_problems(st, texts)
+    assert any("bị lộ ở cảnh 2" in p for p in probs)
+    texts[1] = "Thỏ Trắng nhón chân bước tới gần. Bé có thấy cái đuôi màu vàng ló ra không?"
+    assert story.suspense_problems(dict(st, scenes=[{"text": t} for t in texts]), texts) == []
+    # tên bạn là đáp án vẫn được xuất hiện sớm như nhân vật thường; cụm đáp án dài thì cả cụm mới tính là lộ
+    assert not story.answer_spoiled("Sóc Nhỏ", "Thỏ Trắng gặp Sóc Nhỏ ngoài sân.")
+    assert story.answer_spoiled("Sóc Nhỏ mượn giỏ", "Gấu Nâu gặp Thỏ Trắng. Sóc Nhỏ mượn cái giỏ rồi!")
+    assert not story.answer_spoiled("Sóc Nhỏ mượn giỏ", "Gấu Nâu thấy dấu chân nhỏ. Dấu chân của ai vậy?")
+    brief = {"words": [{"en": "book", "vi": "cuốn sách"}, {"en": "share", "vi": "chia sẻ"}], "main": "white_rabbit"}
+    beats = story.add_beats({"answer_vi": "Sóc Nhỏ", "reveal_scene": 6, "scenes": [{"text": t} for t in texts]}, brief, DATA)
+    assert all(i not in (4, 5) for _w, i in beats)                        # không chen vào cảnh 5 (trước lộ) và cảnh 6 (lộ)

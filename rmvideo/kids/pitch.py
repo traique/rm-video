@@ -43,7 +43,8 @@ DOOR_REPEAT = 1.0
 MOODS = tuple(__import__("rmvideo.kids.bgm", fromlist=["MOODS"]).MOODS)     # màu nhạc = kho nhạc bé (một nguồn)
 
 PITCH_PROMPT = """Bạn là biên kịch truyện tranh hoạt hình ngắn cho bé 3-6 tuổi (video dọc ~50 giây, 8 cảnh, mỗi cảnh một bức tranh có 1-2 nhân vật trong bốn bạn). Bé lướt qua ngay nếu giây đầu không có chuyện, và chỉ xem tới cuối khi có một CÂU HỎI muốn biết đáp án. Nghĩ {n} Ý TRUYỆN thật khác nhau để chọn ra ý hay nhất.
-Thế giới: {world}. Bốn bạn nhỏ: {cast}.
+Thế giới: {world}. Hồ sơ bốn bạn nhỏ (ý truyện phải nảy ra từ TÍNH CÁCH của nhân vật chính — rắc rối do mặt trái của bạn ấy gây ra hoặc đánh trúng điều bạn ấy sợ / muốn):
+{cast}
 Nhân vật chính: {main}. Bối cảnh: {setting}.
 Giá trị nhẹ nhàng truyện gửi gắm (thể hiện qua việc nhân vật làm, không giảng): {lesson}.
 Đồ vật / con vật / việc trong danh sách này: {things}.
@@ -72,7 +73,8 @@ JUDGE_PROMPT = """Bạn là biên tập viên kênh truyện hoạt hình cho b�
 (2) câu hỏi được giữ tới gần cuối, giữa truyện mỗi cảnh thêm manh mối / đoán sai / chuyện tệ hơn; đáp án bất ngờ mà hợp lý, có chỗ bé thấy manh mối trước nhân vật (ý theo khuôn «thử ba lần, bạn giúp, rút bài học» tối đa 5 điểm);
 (3) bé 3-6 tuổi hiểu được, kể vừa 8 cảnh, mỗi cảnh 1-2 nhân vật, đáp án vẽ được (không con vật / người mới);
 (4) khác hẳn các truyện gần đây (cả kiểu đáp án): {recent}
-(5) người LẦN ĐẦU thấy kênh (không biết thế giới truyện, không biết bốn bạn) nghe câu hỏi là hiểu và tò mò ngay, vì nó chạm một chuyện ai cũng gặp ở nhà (cửa); cửa trùng các truyện vừa đăng ({recent_doors}) thì trừ điểm.
+(5) người LẦN ĐẦU thấy kênh (không biết thế giới truyện, không biết bốn bạn) nghe câu hỏi là hiểu và tò mò ngay, vì nó chạm một chuyện ai cũng gặp ở nhà (cửa); cửa trùng các truyện vừa đăng ({recent_doors}) thì trừ điểm;
+(6) ý có ĐÚNG NGƯỜI không: rắc rối nảy từ tính cách / điều sợ / điều muốn của nhân vật chính (đổi sang bạn khác thì ý không còn hợp) — ý nào bạn nào đóng cũng được thì trừ điểm.
 {items}
 Trả về DUY NHẤT JSON: {{"scores": [{{"i": số ý, "score": điểm}}], "best": số ý tốt nhất}}"""
 
@@ -214,7 +216,7 @@ async def choose(brief: dict, data: dict, stories: Sequence[dict], models: Seque
     main = chars.get(brief.get("main", ""), {}).get("name_vi", "")
     lesson = story_mod.by_id(data["lessons"], brief.get("lesson", "")).get("vi", "") or "(tự chọn)"
     setting = story_mod.by_id(data["settings"], brief.get("setting", "")).get("vi", "")
-    cast = "; ".join(f"{c['name_vi']} ({c['personality_vi']}; nét riêng: {c.get('quirk_vi', '')})" for c in chars.values())
+    cast = story_mod.cast_text(chars)
     things = ", ".join(w["vi"] for w in story_mod.must_mention(brief, data)) or "(tự chọn)"
     recent = recent_lines(stories)
     avoid = [str(x) for x in brief.get("avoid") or [] if str(x).strip()]

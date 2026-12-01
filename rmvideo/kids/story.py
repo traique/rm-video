@@ -427,6 +427,23 @@ def normalize(story: dict, data: dict) -> dict:
             "hashtags": tags[:4]}
 
 
+def cast_text(chars: dict, keys: Sequence[str] = ()) -> str:
+    """Hồ sơ nhân vật cho lời nhắc (1.12.0, phản hồi 01/12 «xem lại tính cách»: trước chỉ một dòng tính cách + câu cửa miệng nên
+    bạn nào cũng kể y chang, cá tính thành tiếng kêu lặp): tính cách có mặt trái gây chuyện, thói quen LÀM, muốn / sợ, cách nói,
+    quan hệ. keys: chỉ các bạn này (rỗng = cả bốn)."""
+    lines = []
+    for k, c in chars.items():
+        if keys and k not in keys:
+            continue
+        parts = [f"- {c['name_vi']}: {c.get('personality_vi', '')}"]
+        for label, field in (("thói quen", "quirk_vi"), ("muốn", "want_vi"), ("sợ", "fear_vi"), ("cách nói", "speech_vi"),
+                             ("với các bạn", "bond_vi")):
+            if c.get(field):
+                parts.append(f"{label}: {c[field]}")
+        lines.append("; ".join(parts) + ".")
+    return "\n".join(lines)
+
+
 def sentence_case(title: str, chars: dict) -> str:
     """Tiêu đề model hay Viết Hoa Mỗi Chữ (đo thật 19/11) -> chỉ hoa chữ đầu và tên nhân vật."""
     words = title.split()
@@ -571,12 +588,39 @@ def suspense_problems(story: dict, texts: Sequence[str]) -> list[str]:
                        f"hoặc 7 (bé xem tới cuối để biết đáp án) — các cảnh trước chỉ có manh mối / đoán sai / chuyện tệ hơn")
         elif ans and not any(prop_mentioned(ans, texts[j]) for j in (ri, ri - 1) if 0 <= j < len(texts)):
             out.append(f"đáp án «{ans}» phải được nói rõ ở cảnh {ri + 1} (cảnh lộ đáp án)")
+        # 1.12.0 (video 31: cảnh 2 «Bé có thấy cái đuôi ló ra không?» rồi hình vẽ luôn Sóc Nhỏ -> cảnh 6 hết bất ngờ): các cảnh
+        # TRƯỚC cảnh lộ đáp án không được nêu đích danh đáp án (tên bạn / đồ vật là đáp án)
+        if ans and ri is not None and ri + 1 >= REVEAL_MIN:
+            early = [j + 1 for j in range(0, max(0, ri - 1)) if answer_spoiled(ans, texts[j])]
+            if early:
+                out.append(f"đáp án «{ans}» bị lộ ở cảnh {', '.join(map(str, early))} — trước cảnh {ri + 1} chỉ được có manh mối "
+                           "MỜ (cái đuôi màu gì đó, tiếng gì đó, dấu chân nhỏ), không nêu đáp án / không hỏi bé «thấy … của "
+                           "AI» với tên bạn đó")
         if ans and NEW_BEING_RE.search(ans):
             out.append(f"đáp án «{ans}» không vẽ được: hình chỉ có bốn bạn — đáp án là một trong bốn bạn, một đồ vật hay "
                        "thời tiết / thiên nhiên (gió, mưa, quả rơi…), KHÔNG thêm con vật / người mới")
         elif not ans:
             out.append("thiếu `answer_vi`: đáp án ngắn (1-6 chữ) cho câu hỏi của câu móc")
     return out
+
+
+_ANSWER_STOP = frozenset(("là", "do", "bởi", "vì", "của", "cái", "con", "chiếc", "một", "bị", "được", "đã", "đang", "mà"))
+
+
+def answer_spoiled(answer: str, text: str) -> bool:
+    """1.12.0: cảnh trước lộ đáp án có lộ đáp án không. Đáp án nhiều chữ («Sóc Nhỏ mượn giỏ», «cơn gió thổi bay»): lộ khi
+    CẢ cụm (bỏ từ nối) nằm trong một câu. Đáp án chỉ là tên một bạn («Sóc Nhỏ»): bạn ấy có mặt sớm thì không sao (nhân vật
+    đi cùng cả truyện); chỉ lộ khi câu «bé thấy trước» gọi tên bạn ấy («Bé có thấy cái đuôi của Sóc Nhỏ không?»)."""
+    low = (text or "").lower()
+    toks = [t for t in re.findall(r"[\wÀ-ỹ]+", answer.lower()) if t not in _ANSWER_STOP]
+    if not toks:
+        return False
+    sents = [x for x in re.split(r"(?<=[.!?…])\s+", low) if x.strip()]
+    if len(toks) >= 3:
+        return any(all(re.search(r"(?<![\wÀ-ỹ])" + re.escape(t) + r"(?![\wÀ-ỹ])", sent) for t in toks) for sent in sents)
+    name = " ".join(toks)
+    return any(ends_with_child_question(sent) and re.search(r"(?<![\wÀ-ỹ])" + re.escape(name) + r"(?![\wÀ-ỹ])", sent)
+               for sent in sents)
 
 
 def title_mismatch(title: str, text: str, data: dict) -> list[str]:
@@ -821,7 +865,9 @@ def add_beats(story: dict, brief: dict, data: dict) -> list[tuple[str, int]]:
 
     asking = {i for i, sc in enumerate(scenes) if ends_with_child_question(sc.get("text", "")) or cliffhanger(sc.get("text", ""))}
     ri = reveal_index(story)
-    avoid = AVOID_BEAT_SCENES | ({ri} if ri is not None else set())         # 1.8.0: cảnh lộ đáp án giữ trọn cho bất ngờ
+    # 1.8.0: cảnh lộ đáp án giữ trọn cho bất ngờ; 1.12.0 (video 31: câu dạy «book» chen đúng lúc Thỏ Trắng «lấy hết can đảm»):
+    # cảnh ngay TRƯỚC lộ đáp án (căng nhất) cũng không chen câu dạy
+    avoid = AVOID_BEAT_SCENES | ({ri, ri - 1} if ri is not None else set())
 
     def spread(cands: list[int], strict: bool = True) -> int:
         """Cảnh êm (không biến cố / cao trào / kết, không kết bằng câu hỏi bé) chưa có câu dạy -> cảnh êm có 1 câu -> cảnh khác

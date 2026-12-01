@@ -39,6 +39,19 @@ xem / đăng ký». Kênh bé đang ở mức ~1k; khung đầu mặt to đã c�
   trong `data.json` -> đổi nét riêng thành «hai tay ôm má khi ngạc nhiên»; lời nhắc viết dặn không dùng; và `story.drop_fillers`
   (trong `south_kids`, áp cho lời kể, câu móc, tiêu đề, mô tả, đáp án) xoá hẳn «ôi chao» / «ôi chao ơi» kèm dấu câu, viết hoa lại
   đầu câu; ngoặc kép chỉ còn rỗng («kêu: «Ôi chao!»») thành «kêu: «Ồ!»».
+- **Hồ sơ nhân vật** (phản hồi 01/12 «xem lại kịch bản, tính cách»: video 31 — Thỏ Trắng chỉ «ôi chao», «run rẩy», «nhảy tưng
+  tưng», Sóc Nhỏ không nói câu nào, đổi bạn khác vào vẫn kể y chang; gốc là `data.json` mỗi bạn chỉ MỘT dòng tính cách + MỘT
+  câu cửa miệng, bộ kiểm còn hỏi «có dùng câu cửa miệng?»): mỗi bạn giờ có tính cách kèm mặt trái gây chuyện, thói quen LÀM
+  (ôm má, đếm một hai ba, xoa bụng, leo lên cao…), muốn / sợ, cách nói (Gấu Nâu ngắn chậm, Sóc Nhỏ hỏi dồn, Mèo Cam khoe /
+  đùa, Thỏ Trắng «lỡ … thì sao»), quan hệ giữa các bạn; bỏ hẳn câu cửa miệng («meo», «Hả? Sao vậy?»). `story.cast_text`
+  đưa hồ sơ vào lời nhắc nghĩ ý (rắc rối phải nảy từ tính cách nhân vật chính; chấm thêm «đổi bạn khác thì ý còn hợp không»),
+  viết truyện và tự soát (mục 11b: đổi tên nhân vật cho nhau mà truyện y chang là chưa ra cá tính).
+- **Chặn 3 lỗi dựng truyện của video 31**: (1) câu dạy từ không chen vào cảnh ngay TRƯỚC lộ đáp án (căng nhất — «book» chen
+  đúng lúc Thỏ Trắng «lấy hết can đảm»); (2) manh mối «bé thấy trước» không được gọi tên đáp án («cái đuôi của Sóc Nhỏ» ->
+  «cái đuôi màu vàng»; `story.answer_spoiled`: đáp án nhiều chữ lộ khi cả cụm nằm trong một câu, đáp án là tên bạn thì chỉ lộ
+  khi câu hỏi bé nêu tên bạn đó — bạn ấy vẫn được xuất hiện sớm như nhân vật thường); (3) lời nhắc + tự soát: giá trị gửi gắm
+  nằm ngay trong cách giải quyết câu hỏi, cảnh 7-8 tiếp câu chuyện, không bẻ lái sang bài học («sách biết nói» không thành
+  «cùng chia sẻ»).
 - Cài đặt mới: `KIDS_ENDING` (`loop` mặc định | `recap`). Test: `tests/test_v1120.py`; `tests/test_v170.py` cập nhật theo cách
   cắt mới. Kiểm thêm với FFmpeg 9 (bản đa luồng như Botkeep): 4/4 lượt cả bộ test truyện bé không treo.
 
