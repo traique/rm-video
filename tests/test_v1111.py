@@ -152,7 +152,8 @@ def test_kids_render_inputs_are_finite_and_length_unchanged(monkeypatch, tmp_pat
     assert main.count("-loop") >= 3 and main.count("-stream_loop") == 1          # hạt bokeh, thẻ, nhạc nền lặp
     assert _loops_ok(main) == []
     t_in = [float(main[i + 1]) for i, a in enumerate(main[:main.index("-filter_complex")]) if a == "-t"]
-    assert t_in and all(v == pytest.approx(res["length"] + render.LOOP_PAD, abs=1e-3) for v in t_in)
+    out_t = float(main[main.index("-t", main.index("-filter_complex")) + 1])
+    assert t_in and all(v == out_t == pytest.approx(res["length"], abs=1e-3) for v in t_in)   # dừng ĐÚNG lúc đầu ra dừng
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out],
                                capture_output=True, text=True).stdout)
     assert dur == pytest.approx(res["length"], abs=0.1)                          # đầu ra vẫn đúng độ dài truyện

@@ -397,16 +397,16 @@ def sfx_graph(idx: dict[str, int], events: dict[str, list[float]]) -> str:
     return ";".join(parts) + f";{''.join(labels)}amix=inputs={len(labels)}:normalize=0:dropout_transition=0[sfx]"
 
 
-# 1.11.1: đầu vào lặp (-loop 1 ảnh PNG, -stream_loop -1 nhạc) phải có độ dài hữu hạn (-t trước -i). Lặp vô hạn + chỉ cắt
-# ở đầu ra (-t total) làm FFmpeg ≥ 7 (bộ lập lịch đa luồng; Botkeep / CI dùng FFmpeg 8) thỉnh thoảng kẹt chéo: 122 luồng
-# đứng chờ, gần 0% CPU, không bao giờ xong (CI 01/12: 2 test dựng truyện bé treo; chạy lại đúng lệnh đó với FFmpeg 9:
-# 5/12 lần treo, có «-t» ở đầu vào: 0/36, hình giống hệt từng điểm ảnh; FFmpeg 6.1: 0/12 cả hai cách).
-LOOP_PAD = 1.0                     # giây dư sau `total` (đầu ra vẫn cắt đúng `total`)
+# 1.11.1: đầu vào lặp (-loop 1 ảnh PNG, -stream_loop -1 nhạc) phải dừng ĐÚNG lúc đầu ra dừng (-t trước -i bằng đúng -t của
+# đầu ra). Còn khung hình ở đầu vào khi đầu ra đã đủ `total` làm FFmpeg ≥ 7 (bộ lập lịch đa luồng; Botkeep / CI dùng FFmpeg
+# 8) thỉnh thoảng kẹt chéo ở bước kết thúc: 122 luồng đứng chờ, gần 0% CPU, không bao giờ xong. Đo 01/12 với FFmpeg 9, 12
+# lệnh dựng song song: lặp vô hạn 5/12 lần treo; -t = total + 1 giây 9/24; -t = total đúng 0/72, hình giống hệt từng điểm
+# ảnh. FFmpeg 6.1: 0/12 mọi cách.
 
 
 def looped(fps: int, total: float, path: str) -> list[str]:
-    """Đầu vào ảnh lặp CÓ HẠN: -loop 1 -framerate fps -t total+LOOP_PAD -i path."""
-    return ["-loop", "1", "-framerate", str(fps), "-t", f"{total + LOOP_PAD:.3f}", "-i", path]
+    """Đầu vào ảnh lặp dừng đúng lúc video dừng: -loop 1 -framerate fps -t total -i path."""
+    return ["-loop", "1", "-framerate", str(fps), "-t", f"{total:.3f}", "-i", path]
 
 
 def audio_graph(voice_idx: int, music_idx: int | None, gain_db: float, total: float, sfx: bool = False) -> str:
@@ -603,7 +603,7 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
     gain = 0.0
     if music and os.path.exists(music):
         music_idx = next_idx
-        music_in = ["-stream_loop", "-1", "-t", f"{total + LOOP_PAD:.3f}", "-i", music]
+        music_in = ["-stream_loop", "-1", "-t", f"{total:.3f}", "-i", music]
         inputs += music_in
         vo_db = await renderer._mean_db(["-i", voice])
         mu_db = await renderer._mean_db(["-t", f"{total:.2f}", "-i", music], "highpass=f=150,lowpass=f=9000,")
