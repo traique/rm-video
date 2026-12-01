@@ -63,6 +63,8 @@ CAPTION_MAX = 2200            # TikTok: chữ đăng ≤ 2200 ký tự UTF-16
 CHUNK = 10 << 20              # 10 MiB: khúc cuối < 20 MiB, RAM ít
 LEAD = 10 * 60                # gửi nháp trước giờ vàng 10 phút
 MAX_TRIES = 5
+NET_MAX_WAIT = 15 * 60        # lỗi mạng phía máy chủ bot (DNS, không nối được): thử lại sau 1, 2, 4, 8, 15, 15… phút
+NET_WARN = 4                  # lỗi mạng liên tiếp lần thứ 4 (~15 phút): báo một lần
 LATER = 6 * 3600              # hết hạn mức ngày (quá nhiều bài / nháp chờ): thử lại sau 6 giờ
 CONNECT_TTL = 15 * 60
 CHECK_EVERY = 60              # tải xong: hỏi trạng thái mỗi phút
@@ -93,6 +95,23 @@ class TTError(RuntimeError):
                  soon: bool = False):
         super().__init__(msg)
         self.code, self.status, self.fatal, self.later, self.soon = code, status, fatal, later, soon
+
+
+def net_error(e: BaseException) -> str:
+    """Lỗi mạng phía máy chủ bot (không tra được tên miền, không nối được, đứt giữa chừng, quá giờ) -> câu giải thích tiếng
+    Việt; lỗi khác (TikTok trả lời lỗi) -> "". Lỗi mạng không tính vào MAX_TRIES: video chờ tới khi mạng lại (tối đa
+    PENDING_MAX_AGE), không bị bỏ vì máy chủ mất mạng một lúc (1.12.1, lỗi «Temporary failure in name resolution» 01/12)."""
+    if isinstance(e, TTError) or not isinstance(e, (aiohttp.ClientConnectionError, asyncio.TimeoutError)):
+        return ""
+    msg = str(e) or type(e).__name__
+    host = str(getattr(e, "host", "") or "TikTok")
+    low = msg.lower()
+    if type(e).__name__ == "ClientConnectorDNSError" or "name resolution" in low or "name or service not known" in low \
+            or "nodename nor servname" in low or "no address associated" in low:
+        return f"máy chủ bot không tra được địa chỉ {host} (DNS của máy chủ tạm lỗi, không phải lỗi TikTok)"
+    if isinstance(e, asyncio.TimeoutError):
+        return "kết nối tới TikTok quá giờ (mạng máy chủ bot chậm / chập chờn)"
+    return f"máy chủ bot mất kết nối tới {host} ({msg[:120]})"
 
 
 # ---------------- cài đặt / trạng thái ----------------
@@ -660,7 +679,7 @@ async def _upload_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
             stt = str(got.get("status") or "")
             if stt in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE", "PROCESSING_DOWNLOAD") or \
                     (stt == "PROCESSING_UPLOAD" and int(got.get("uploaded_bytes") or 0) >= size):
-                _patch(key, status="processing", check_at=now, sent_at=now, why="")
+                _patch(key, status="processing", check_at=now, sent_at=now, why="", net=0)
                 return f"{vi}: {name} TikTok đã nhận từ lượt trước"
         st = load_state()
         direct, post = False, None
@@ -706,6 +725,15 @@ async def _upload_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
                      "xoá bớt." if err.code == "spam_risk_too_many_pending_share" else "")
             await notify_admin(f"⏳ TikTok ({vi}): {why}. Thử lại {name} lúc {_at(t + LATER)}.{extra}")
             return f"{vi}: {name} hết hạn mức, thử lại lúc {_at(t + LATER)}"
+        net = net_error(e)
+        if net:
+            n = int(it.get("net") or 0) + 1
+            nxt = t + min(NET_MAX_WAIT, 60 * 2 ** (n - 1))
+            _patch(key, status="pending", why=net, net=n, next_try=nxt)
+            if n == NET_WARN:
+                await notify_admin(f"⚠️ TikTok ({vi}): {net}, đã {n} lần liên tiếp. Bot vẫn tự thử lại {name} (lần tới "
+                                   f"{_at(nxt)}). Kéo dài thì khởi động lại bot trên Botkeep hoặc báo nhà cung cấp máy chủ.")
+            return f"{vi}: {name} lỗi mạng ({net}), thử lại lúc {_at(nxt)}"
         if err is not None and err.soon:
             n = int(it.get("soon") or 0) + 1
             nxt = t + min(LATER, 120 * 2 ** (n - 1))
@@ -720,7 +748,7 @@ async def _upload_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
         nxt = t + min(3600, 300 * 2 ** (tries - 1))
         _patch(key, status="pending", why=why, tries=tries, next_try=nxt)
         return f"{vi}: {name} lỗi ({why}), thử lại lúc {_at(nxt)}"
-    _patch(key, status="processing", check_at=now + CHECK_EVERY, sent_at=now, why="")
+    _patch(key, status="processing", check_at=now + CHECK_EVERY, sent_at=now, why="", net=0)
     return f"{vi}: đã tải {name} lên TikTok ({'đăng thẳng' if direct else 'gửi nháp'})"
 
 
@@ -876,7 +904,7 @@ def status_lines(ch: str, now: float | None = None) -> list[str]:
                                                     for i in wait[:4]))
     last = next((i for i in reversed(items) if i.get("why") and i.get("status") in ("pending", "failed", "unknown")), None)
     if last and float(last.get("created") or 0) > now - 2 * 86400:
-        lines.append(f"TikTok lỗi gần nhất (video #{last.get('job')}): {last['why']}")
+        lines.append(f"TikTok lỗi gần nhất ({_name(last)}): {last['why']}")
     return lines
 
 
