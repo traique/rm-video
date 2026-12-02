@@ -257,6 +257,33 @@ dialog.reauth h3{margin:0 0 6px;font-size:1.05rem}
     </div>
   </details>
 </section>
+<section class="card">
+  <details id="edu_box">
+    <summary><h2>📚 Video học</h2> <span class="mut">(sách giáo khoa PDF → Gemini đọc bài, viết kịch bản theo mẫu cảnh → Kaggle vẽ ảnh, đọc giọng miền Nam, dựng video dọc 60–90s; giai đoạn mẫu: làm từng video, soát rồi mới bật tự động; cài đặt ở Cài đặt → 📚 Video học)</span></summary>
+    <pre id="edu_status" class="pre" role="status" aria-live="polite"></pre>
+    <div class="row">
+      <label for="edu_file">Tải sách lên (PDF, tối đa 120MB)</label>
+      <input type="file" id="edu_file" accept="application/pdf,.pdf">
+      <input type="text" id="edu_title" placeholder="Tên sách (vd: Khoa học 5 — Kết nối tri thức)" maxlength="120">
+      <button type="button" id="edu_upload" class="btn btn-2">⬆️ Thêm sách</button>
+    </div>
+    <div class="row">
+      <label for="edu_book">Sách</label>
+      <select id="edu_book"></select>
+      <button type="button" id="edu_scan" class="btn btn-2">🔍 Quét mục lục (Gemini)</button>
+      <button type="button" id="edu_remove" class="btn btn-2">🗑 Xoá sách</button>
+    </div>
+    <div class="row">
+      <label for="edu_lesson">Bài</label>
+      <select id="edu_lesson"></select>
+      <button type="button" id="edu_read" class="btn btn-2">📖 Đọc bài → ý video</button>
+      <select id="edu_idea"><option value="">Ý: bot tự chọn (ý chưa làm)</option></select>
+    </div>
+    <div class="actions">
+      <button type="button" id="edu_now" class="btn">📚 Làm 1 video ngay</button>
+    </div>
+  </details>
+</section>
 <section class="card" aria-labelledby="h-dl">
   <h2 id="h-dl">⬇️ Trình tải video (YouTube / TikTok / Facebook)</h2>
   <label for="dl_url">Dán link rồi bấm Xem định dạng, hoặc tải thẳng chất lượng tốt nhất</label>
@@ -526,6 +553,57 @@ $('kids_test').onclick=()=>kidsCall('test');
 $('kids_setup').onclick=()=>{if(confirm('Gửi notebook chuẩn bị model lên Kaggle? (biên dịch llama.cpp + lượng tử FLUX, ~45–60 phút GPU, chỉ cần một lần)'))kidsCall('setup')};
 $('kids_setup_status').onclick=()=>kidsCall('setup_status');
 $('kids_resume').onclick=()=>kidsCall('resume');
+// 📚 Video học (1.14.0)
+let EDU={books:[]};
+function eduFill(d){
+  if(d.books)EDU.books=d.books;
+  const bk=$('edu_book'),cur=bk.value;
+  bk.innerHTML=EDU.books.map(b=>`<option value="${esc(b.slug)}">${esc(b.title)} (${b.pages} tr, ${b.lessons.length} bài)</option>`).join('')||'<option value="">(chưa có sách)</option>';
+  if(cur&&EDU.books.some(b=>b.slug==cur))bk.value=cur;
+  eduLessons();
+}
+function eduLessons(){
+  const b=EDU.books.find(x=>x.slug==$('edu_book').value),ls=$('edu_lesson');
+  ls.innerHTML=(b&&b.lessons.length?b.lessons.map(l=>`<option value="${l.no}">Bài ${l.no}: ${esc(l.title||'')}</option>`).join(''):'<option value="">(chưa có mục lục — bấm Quét mục lục)</option>');
+  $('edu_idea').innerHTML='<option value="">Ý: bot tự chọn (ý chưa làm)</option>';
+}
+async function eduCall(act,body){
+  try{
+    const r=await fetch('/api/edu'+(act?'/'+act:''),{method:act?'POST':'GET',headers:Object.assign({'Content-Type':'application/json'},hdr()),body:act?JSON.stringify(body||{}):undefined});
+    const d=r.ok?await r.json():{text:'❌ '+await r.text()};
+    $('edu_status').textContent=(act?d.text+'\n\n':'')+(d.status||d.text||'');
+    eduFill(d);
+    return d;
+  }catch(e){$('edu_status').textContent='❌ '+e}
+}
+$('edu_box').addEventListener('toggle',()=>{if($('edu_box').open)eduCall('')});
+$('edu_book').onchange=eduLessons;
+$('edu_lesson').onchange=()=>{$('edu_idea').innerHTML='<option value="">Ý: bot tự chọn (ý chưa làm)</option>'};
+$('edu_upload').onclick=async()=>{
+  const f=$('edu_file').files[0];if(!f){alert('Chọn file PDF trước');return}
+  const fd=new FormData();fd.append('title',$('edu_title').value);fd.append('file',f);
+  $('edu_status').textContent='⏳ Đang tải sách lên…';
+  try{
+    const r=await fetch('/api/edu/book',{method:'POST',headers:hdr(),body:fd});
+    const d=r.ok?await r.json():{text:'❌ '+await r.text()};
+    $('edu_status').textContent=d.text+'\n\n'+(d.status||'');eduFill(d);if(d.slug)$('edu_book').value=d.slug;eduLessons();
+  }catch(e){$('edu_status').textContent='❌ '+e}
+};
+$('edu_scan').onclick=()=>{const b=$('edu_book').value;if(b&&confirm('Gemini đọc các trang mục lục của sách này? (~1 phút)')){$('edu_status').textContent='⏳ Đang quét mục lục…';eduCall('scan',{book:b})}};
+$('edu_remove').onclick=()=>{const b=$('edu_book').value;if(b&&confirm('Xoá sách «'+b+'» khỏi kho?'))eduCall('remove',{book:b})};
+$('edu_read').onclick=async()=>{
+  const b=$('edu_book').value,no=$('edu_lesson').value;if(!b||!no)return;
+  $('edu_status').textContent='⏳ Gemini đang đọc bài '+no+'…';
+  const d=await eduCall('lesson',{book:b,no:+no});
+  if(d&&d.lesson){
+    $('edu_idea').innerHTML='<option value="">Ý: bot tự chọn (ý chưa làm)</option>'+(d.lesson.ideas||[]).map((x,i)=>`<option value="${i}">${i+1}. ${esc(x.title||'')}</option>`).join('');
+    $('edu_status').textContent=d.text+'\n\n'+(d.lesson.ideas||[]).map((x,i)=>`${i+1}. ${x.title}\n   ${x.hook||''}\n   ${x.concept||''}`).join('\n')+'\n\n'+(d.status||'');
+  }
+};
+$('edu_now').onclick=()=>{
+  const b=$('edu_book').value,no=$('edu_lesson').value;if(!b||!no){alert('Chọn sách và bài trước');return}
+  if(confirm('Làm 1 video học cho bài '+no+' ngay? (Gemini viết kịch bản, Kaggle vẽ ảnh + đọc giọng + dựng; ~10–15 phút GPU, không tự đăng)'))eduCall('now',{book:b,lesson:+no,idea:$('edu_idea').value});
+};
 // ▶️ YouTube (1.2.0): kết nối mở trang Google chọn kênh, Google chuyển về /youtube/callback
 // 🎵 TikTok (1.10.0): cùng kiểu, trang TikTok chuyển về /tiktok/callback
 async function ytCall(ch,act,plat){

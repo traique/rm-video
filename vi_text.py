@@ -6,7 +6,20 @@ import re
 _DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"]
 _UNITS = {"g": "gam", "gr": "gam", "gam": "gam", "kg": "ký", "mg": "mi li gam", "ml": "mi li lít", "l": "lít",
           "lit": "lít", "cm": "xen ti mét", "mm": "mi li mét", "m": "mét", "km": "ki lô mét", "h": "giờ",
-          "p": "phút", "s": "giây", "°c": "độ", "°": "độ", "k": "ngàn", "đ": "đồng", "vnd": "đồng", "vnđ": "đồng"}
+          "p": "phút", "s": "giây", "°c": "độ", "°": "độ", "k": "ngàn", "đ": "đồng", "vnd": "đồng", "vnđ": "đồng",
+          # 📚 video học (1.14.0): đơn vị hay gặp trong sách khoa học / địa lí
+          "km²": "ki lô mét vuông", "km2": "ki lô mét vuông", "m²": "mét vuông", "m2": "mét vuông",
+          "cm²": "xen ti mét vuông", "cm2": "xen ti mét vuông", "m³": "mét khối", "m3": "mét khối", "ha": "héc ta"}
+_ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+
+
+def _roman(s: str) -> int:
+    """Số La Mã (I-XXXIX) -> số; không hợp lệ -> 0."""
+    n = 0
+    for a, b in zip(s, s[1:] + " "):
+        v = _ROMAN.get(a, 0)
+        n += -v if v < _ROMAN.get(b, 0) else v
+    return n if 0 < n < 40 else 0
 
 
 def _two(n: int, full: bool) -> str:
@@ -82,6 +95,9 @@ def normalize(text: str) -> str:
                f"{number_words(int(m.group(2)))} năm {number_words(int(m.group(3)))}", t)
     t = re.sub(r"(?i)(ngày|hôm|mùng|sáng|trưa|chiều|tối)\s+(\d{1,2})/(\d{1,2})(?![\d/])",
                lambda m: f"{m.group(1)} {number_words(int(m.group(2)))} tháng {number_words(int(m.group(3)))}", t)
+    # thế kỉ XIX, chương III (sách lịch sử): số La Mã sau «thế kỉ / thế kỷ / chương / phần» (1.14.0)
+    t = re.sub(r"(?i)(thế k[ỉỷ]|chương|phần|giai đoạn)\s+([IVXLC]{1,7})\b",
+               lambda m: f"{m.group(1)} {number_words(_roman(m.group(2).upper()))}" if _roman(m.group(2).upper()) else m.group(0), t)
     t = re.sub(r"\b(\d{1,2}):(\d{2})\b", lambda m: f"{number_words(int(m.group(1)))} giờ"
                + (f" {number_words(int(m.group(2)))}" if int(m.group(2)) else ""), t)
     # phân số, kèm đơn vị nếu có: "1/2 kg" -> "nửa ký" (trước đây "nửa kg": đơn vị sau phân số không được đọc)

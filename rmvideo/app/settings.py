@@ -733,6 +733,29 @@ SCHEMA: tuple[Setting, ...] = (
                ("lyria", "Chỉ kho Lyria RealTime (Gemini API, free; 3 màu theo khung truyện, 3 bài mỗi màu)"),
                ("files", "Chỉ file / link của mình"), ("off", "Không nhạc nền")),
       choices=("auto", "lyria", "files", "off")),
+    # ---------------- 📚 Video học từ sách giáo khoa (1.14.0) ----------------
+    S("EDU_GEMINI_MODEL", "gemini-3.5-flash-lite", "edu", "Model Gemini đọc trang sách + viết kịch bản",
+      help="Đọc ảnh trang PDF (mục lục, nội dung bài) và viết kịch bản theo mẫu cảnh. Trống = GEMINI_MODEL chung.",
+      validate=_model("EDU_GEMINI_MODEL")),
+    S("EDU_VOICE", "Thục Đoan", "edu", "Giọng đọc bài (VieNeu miền Nam)",
+      options=(("Thục Đoan", "Thục Đoan (kể chuyện)"), ("Mỹ Duyên", "Mỹ Duyên (đọc truyện, chậm, ấm)"),
+               ("Kim Thanh", "Kim Thanh (đọc truyện)"), ("Thùy Dung", "Thùy Dung (rõ, nhanh)")),
+      validate=_max_len("EDU_VOICE", 40)),
+    S("EDU_IMAGE_MODEL", "schnell", "edu", "Ảnh minh hoạ vẽ bằng AI",
+      help="Chỉ cảnh mở đầu / hình minh hoạ / sơ đồ mới có ảnh vẽ; mọi cảnh khác là đồ hoạ từ mẫu HTML. Cần notebook model "
+           "truyện bé (lệnh kids_setup). Tắt = chỉ đồ hoạ.",
+      options=(("schnell", "FLUX.1-schnell 4-bit (mặc định)"), ("off", "Tắt: không vẽ ảnh")), choices=("schnell", "off")),
+    S("EDU_CHANNEL_NAME", "Học Vui Mỗi Ngày", "edu", "Tên kênh video học", validate=_max_len("EDU_CHANNEL_NAME", 60)),
+    S("EDU_TAGLINE", "Mỗi ngày một điều hay trong sách giáo khoa", "edu", "Câu giới thiệu (bài đăng)",
+      validate=_max_len("EDU_TAGLINE", 160)),
+    S("EDU_HASHTAGS", "#hoctap,#sachgiaokhoa,#khoahoc,#lop5,#kienthuc,#hocsinh,#giaoduc,#ketnoitrithuc", "edu",
+      "Hashtag cố định", help="Cách nhau dấu phẩy; Gemini thêm vài hashtag theo bài.", validate=_max_len("EDU_HASHTAGS", 400),
+      live=True),
+    S("EDU_SUBS", "1", "edu", "Phụ đề video học", help="Lời đọc in lên hình (cảnh mở đầu không in). Áp từ video sau.",
+      options=_ONOFF_OPTS, choices=ON_OFF),
+    S("EDU_BGM", "files", "edu", "Nhạc nền video học",
+      help="files: một file ngẫu nhiên trong assets/edu_bgm/ (cần PUBLIC_URL để Kaggle tải; không có file = không nhạc).",
+      options=(("files", "File trong assets/edu_bgm (mặc định)"), ("off", "Không nhạc nền")), choices=("files", "off")),
 )
 del S
 
@@ -752,6 +775,7 @@ GROUPS: list[tuple[str, str, str]] = [
     ("kids", "🧸 Truyện bé", "Kênh «Kể Bé Nghe»: model trên Kaggle tự viết truyện, vẽ 8 cảnh, đọc giọng miền Nam, dựng rồi "
              "đăng Fanpage riêng (id + token Fanpage truyện bé điền ở nhóm 🔑 Tài khoản & API). Chạy lệnh console kids_setup "
              "một lần để chuẩn bị model."),
+    ("edu", "📚 Video học", "Video 9:16 từ bài trong sách giáo khoa (PDF tải lên ở mục 📚 Video học): Gemini đọc trang sách, viết kịch bản theo mẫu cảnh, Kaggle vẽ ảnh, đọc giọng miền Nam, dựng. Giai đoạn mẫu: làm từng video bằng nút, soát rồi mới bật tự động đăng kênh riêng (bước sau)."),
     ("telegram", "💬 Telegram & thông báo", "Ai được dùng bot qua Telegram, báo job làm trên web / tự đăng."),
     ("zoom", "🎥 Zoom", "Gửi link cho bot và nhận thông báo qua Zoom Team Chat (chỉ chữ + link tải, không gửi file "
              "video). Khoá Zoom (Client ID / Secret, Bot JID, Secret Token) điền ở nhóm 🔑 Tài khoản & API."),
@@ -783,6 +807,7 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",
     "KIDS_TAGLINE",
     "KIDS_HASHTAGS", "KIDS_KEYWORDS", "KIDS_TITLE_TAG", "KIDS_CTA", "KIDS_ENDING", "KIDS_FX", "KIDS_SUBS", "KIDS_BGM_LINKS", "KIDS_BGM",
+    "EDU_GEMINI_MODEL", "EDU_VOICE", "EDU_IMAGE_MODEL", "EDU_CHANNEL_NAME", "EDU_TAGLINE", "EDU_HASHTAGS", "EDU_SUBS", "EDU_BGM",
     "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "GEMINI_ASR_MODEL", "OPENROUTER_MODEL", "GROQ_WHISPER_MODEL", "ASR_ORDER",
     "ASR_VOCAB",
 )
@@ -792,7 +817,7 @@ SECRET_KEYS = frozenset(s.key for s in SCHEMA if s.secret)
 REAUTH_KEYS = frozenset(s.key for s in SCHEMA if s.reauth)
 # khoá KHÔNG gửi sang notebook Kaggle: bí mật + tài khoản/quyền/tự đăng (Kaggle không cần, lộ ra là thiệt)
 SNAPSHOT_EXCLUDE_PREFIXES = ("KAGGLE_", "FB_", "AUTO_", "ALLOWED_", "ADMIN_", "ZOOM_", "NOTIFY_", "KIDS_", "YT_",
-                             "TIKTOK_")
+                             "TIKTOK_", "EDU_")
 
 
 # ---------------- lưu trữ ----------------

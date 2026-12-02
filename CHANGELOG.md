@@ -5,6 +5,24 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.14.0 — 📚 Video học từ sách giáo khoa: bản mẫu (02/12/2026)
+
+- Chế độ mới `edu`: tải PDF sách giáo khoa lên (mục 📚 Video học trên web), Gemini đọc ảnh trang (mục lục, nội dung bài) và
+  viết kịch bản video dọc 60–85 giây theo kho 11 mẫu cảnh (hook, hình minh hoạ, sơ đồ, các bước, so sánh, biểu đồ, thuật
+  ngữ, đố vui, con số nổi bật, kết). Bộ kiểm bám sách bằng mã: số liệu và trang nguồn phải có trong bài, không kêu gọi
+  đăng ký, đủ/đúng dữ liệu từng mẫu; sai thì viết lại tối đa 2 lượt.
+- Dựng trọn trên Kaggle (notebook `rmvideo-edu`): FLUX schnell vẽ ảnh cho cảnh mở đầu / hình / sơ đồ (`EDU_IMAGE_MODEL`,
+  dùng notebook model truyện bé), VieNeu đọc (`EDU_VOICE`), Chromium (Playwright) chụp từng khung của mẫu cảnh HTML
+  (`rmvideo/edu/scene.html`, 30 fps, chuyển cảnh và hiệu ứng tính theo thời gian nên khung nào cũng đúng), FFmpeg ghép
+  giọng + nhạc nền (`assets/edu_bgm/`) + phụ đề kiểu CapCut. Botkeep tải về, kiểm, viết bài đăng kèm dòng ghi nguồn
+  «Nội dung bám theo SGK …».
+- Giai đoạn MẪU: nút «📚 Làm 1 video ngay» / lệnh `edu_now <sách> <bài> [ý]` làm từng video, không tự đăng. Tự động đăng
+  kênh riêng làm ở bước sau khi mẫu đạt. Mỗi bài Gemini đề xuất 2–4 ý video, bot nhớ ý đã làm (edu_auto.json).
+- Cài đặt nhóm 📚 Video học (EDU_*): model (mặc định gemini-3.5-flash-lite), giọng, ảnh, tên kênh, hashtag, phụ đề, nhạc.
+  Lệnh console `edu`, `edu_now`, `edu_scan`. vi_text đọc km², m², héc ta và số La Mã sau «thế kỉ / chương».
+- Thư viện mới: pymupdf (Botkeep đọc PDF); Kaggle cài thêm playwright + Chromium. Kế hoạch chi tiết:
+  docs/KE_HOACH_SGK_VIDEO.md.
+
 ## Cần làm khi cập nhật lên Botkeep
 
 1. Python runtime **≥ 3.11** (yt-dlp và google-genai bản mới không còn hỗ trợ 3.10).

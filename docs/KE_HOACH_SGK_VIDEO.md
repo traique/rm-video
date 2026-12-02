@@ -1,4 +1,10 @@
-# Kế hoạch: video giáo dục từ sách giáo khoa («học», `Mode.EDU`) — CHƯA CODE
+# Kế hoạch: video giáo dục từ sách giáo khoa («học», `Mode.EDU`) — ĐÃ CODE bản MVP (1.14.0)
+
+**Trạng thái 02/12/2026:** E1 + E2 đã code (xem CHANGELOG 1.14.0 và mục «📚 Video học từ SGK» trong README): `rmvideo/edu/`
+(pdf, reader, prompts, script, ground, scene.html, frames, render, job), `Mode.EDU`, luồng Botkeep, `edu_spec`, cài đặt nhóm
+📚, web tải sách + «Làm 1 video ngay», lệnh console, 14 test. Quyết định của bạn: Khoa học 5 – Kết nối tri thức, khổ 9:16,
+Gemini 3.5 flash lite, FLUX + đồ hoạ, giọng VieNeu như kênh bé, làm mẫu rồi mới tự động, kênh riêng. Còn lại: E3 (duyệt /
+sửa lời trên web), E4 (`edu_auto` lịch đăng + token kênh riêng) — làm sau khi bạn soát vài video mẫu.
 
 **Ý tưởng (02/12/2026):** từ PDF sách giáo khoa (Lịch sử, Địa lý, Khoa học…) làm video sinh động, bám sát sách. Lưu đồ bạn
 đưa: PDF → PyMuPDF → bge-m3 → ChromaDB → Qwen / Gemini → VieNeu-TTS → HTML + SVG + Canvas → Puppeteer → FFmpeg → MP4.
