@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import random
+import re
 import threading
 import time
 from datetime import datetime, timedelta
@@ -31,6 +32,13 @@ HORIZON = 36 * 3600            # làm sẵn truyện cho các khung giờ trong 
 LEAD = autopost.LEAD           # Facebook: giờ hẹn phải cách hiện tại > 10 phút
 KEEP_STORIES = 400
 STREAK_PAUSE = 3               # chừng này truyện liên tiếp lỗi thì dừng, báo admin
+# 1.12.2: lỗi mạng / máy chủ bot tạm hỏng (DNS, mất kết nối Kaggle, tải đứt) không tính vào chuỗi trên — tối 01/12 DNS của
+# máy chủ Botkeep hỏng, 3 truyện lỗi liền làm tự động dừng hẳn. Thay vào đó chờ 15, 30, 60, 60... phút rồi làm truyện
+# mới; lỗi mạng liên tiếp NET_PAUSE lần (~4 giờ) mới dừng.
+NET_WAIT = 15 * 60
+NET_MAX_WAIT = 60 * 60
+NET_PAUSE = 6
+RESUME_HINT = "gõ  kids_resume  hoặc bấm «↺ Chạy lại sau lỗi» ở mục 🧸 Truyện bé trên web"
 _LOCK = asyncio.Lock()
 _POSTED: dict = {}
 _NOTED: dict = {}               # lúc đã ghi log «thiếu model Kaggle» (tối đa 1 lần / giờ)
@@ -78,7 +86,7 @@ def load_state(path: str | None = None) -> dict:
         logging.error("kids_auto.json hỏng (%s), đã đổi tên thành .bad", e)
         st = {"paused": f"kids_auto.json hỏng ({str(e)[:60]}), đã lưu bản cũ thành .bad — kiểm tra rồi gõ kids_resume"}
     for k, v in (("stories", []), ("pending", None), ("posts", []), ("paused", ""), ("streak", 0), ("bgm_recent", []),
-                 ("parked", [])):
+                 ("parked", []), ("pause_kind", ""), ("paused_at", 0), ("net_fails", 0), ("next_try", 0)):
         st.setdefault(k, v)
     return st
 
@@ -94,7 +102,7 @@ def save_state(st: dict, path: str | None = None):
     os.replace(tmp, path)
 
 
-TICK_KEYS = ("pending", "posts", "streak", "paused")
+TICK_KEYS = ("pending", "posts", "streak", "paused", "pause_kind", "paused_at", "net_fails", "next_try")
 
 
 def save_tick(st: dict) -> None:
@@ -171,6 +179,9 @@ PARK_GRACE = 15 * 60           # quá hạn bắt đầu chừng này giây mà 
 PARK_HARD_MAX = 8 * 3600       # giữ chỗ lâu nhất (kể cả đang chạy — notebook treo): quá là bỏ
 PARK_LOG_EVERY = 10 * 60       # ghi log trạng thái phiên giữ chỗ tối đa mỗi chừng này giây
 PARK_COLLECTS = 3              # job thu kết quả lỗi (mạng đứt) chừng này lần thì bỏ, báo admin
+# 1.12.2: job thu lại cách job thu trước ít nhất COLLECT_GAP * 3^(số lần đã thu) giây (10, 30 phút). Trước đây thu lại
+# ngay lượt sau (2 phút): tối 01/12 máy chủ bot quá tải / mất DNS cả buổi, 3 lần thu hết trong vài phút rồi bỏ truyện.
+COLLECT_GAP = 10 * 60
 _STATE_LOCK = threading.Lock()  # load -> sửa -> save kids_auto.json: luồng Kaggle (park_record) và vòng tick không chen nhau
 
 
@@ -235,6 +246,8 @@ async def watch_parked(now: float | None = None) -> list[str]:
                 await notify_admin(f"⚠️ Truyện bé: {msg}")
                 out.append(msg)
                 continue
+            if now < float(p.get("retry_at") or 0):     # lần thu trước lỗi tạm: chờ máy chủ bot / mạng ổn lại
+                continue
             brief = dict(p.get("brief") or {})
             brief["collect"] = {k: p.get(k) for k in ("slug", "token", "fetch_files", "gpu", "since", "expires_at", "job")}
             job = job_factory.kids(brief=brief, source=p.get("source") or "auto", chat_id=int(p.get("chat_id") or 0),
@@ -242,7 +255,7 @@ async def watch_parked(now: float | None = None) -> list[str]:
             queue.put(job, force=True)
             # mục giữ chỗ còn tới khi job thu xong (flow/kids.py unpark): job thu lỗi (mạng đứt) thì lượt sau thu lại
             prev_collect = p.get("collect_job")
-            _mark_parked(jid, collect_job=job.id, collects=n + 1)
+            _mark_parked(jid, collect_job=job.id, collects=n + 1, retry_at=now + COLLECT_GAP * 3 ** n)
             with _STATE_LOCK:
                 st = load_state()
                 if st["pending"] and st["pending"].get("job") in (jid, prev_collect):
@@ -362,15 +375,60 @@ def free_slots(st: dict, now: float, horizon: float = HORIZON) -> list:
 
 # ---------------- vòng chạy ----------------
 
-async def _fail(st: dict, p: dict, now: float, why: str) -> str:
+_NET_RE = re.compile(r"Không gọi được Kaggle|name resolution|NameResolution|Name or service not known|nodename nor "
+                     r"servname|Max retries exceeded|Connection (aborted|reset|refused)|RemoteDisconnected|Cannot connect "
+                     r"to host|Read timed out|ConnectTimeout|Kaggle lỗi (429|499|5\d\d) |tải output Kaggle (đứt|thiếu)|"
+                     r"máy chủ bot quá tải", re.I)
+
+
+def net_error(text: str) -> bool:
+    """Lỗi do mạng / máy chủ bot tạm hỏng (không phải truyện, model hay notebook hỏng)."""
+    return bool(_NET_RE.search(text or ""))
+
+
+def _pause(st: dict, now: float, why: str) -> str:
+    st["paused"], st["pause_kind"], st["paused_at"] = why, "streak", now
+    return (f"⛔ Truyện bé đã dừng tự động: {why}. Sửa xong {RESUME_HINT}. Làm tay một truyện (kids_now) mà xong tốt thì "
+            "tự động cũng tự chạy lại.")
+
+
+async def _fail(st: dict, p: dict, now: float, why: str, net: bool = False) -> str:
     from state import notify_admin
     logging.warning("Truyện bé: job #%s không đăng được (%s)", p.get("job"), why)
     st["pending"] = None
+    if net:                                  # mạng / máy chủ bot tạm hỏng: chờ rồi làm truyện mới, không tính chuỗi lỗi
+        n = st["net_fails"] = int(st.get("net_fails") or 0) + 1
+        if n >= NET_PAUSE:
+            await notify_admin(_pause(st, now, f"{n} truyện liên tiếp lỗi mạng / máy chủ bot, lần cuối: {why[:150]}"))
+            return why
+        st["next_try"] = now + min(NET_MAX_WAIT, NET_WAIT * 2 ** (n - 1))
+        at = datetime.fromtimestamp(st["next_try"], VN).strftime("%H:%M")
+        logging.warning("Truyện bé: lỗi mạng / máy chủ bot (lần %d), làm truyện mới lúc %s", n, at)
+        if n == 2:
+            await notify_admin(f"⚠️ Truyện bé: {n} truyện liền lỗi do mạng / máy chủ bot ({why[:150]}). Bot tự làm lại lúc {at}; "
+                               "kéo dài thì khởi động lại bot trên Botkeep.")
+        return why
     st["streak"] = st.get("streak", 0) + 1
     if st["streak"] >= STREAK_PAUSE:
-        st["paused"] = f"{st['streak']} truyện liên tiếp lỗi, lần cuối: {why[:150]}"
-        await notify_admin(f"⛔ Truyện bé đã dừng tự động: {st['paused']}. Sửa xong gõ  kids_resume  (hoặc nút trên web).")
+        await notify_admin(_pause(st, now, f"{st['streak']} truyện liên tiếp lỗi, lần cuối: {why[:150]}"))
     return why
+
+
+def _resumed_by(st: dict) -> int:
+    """Dừng vì chuỗi lỗi mà sau đó có truyện làm xong tốt (kể cả làm tay): mã job làm ra truyện đó (-1: không rõ mã),
+    không có thì 0. Dừng từ bản trước 1.12.2 (chưa ghi lúc dừng): xét truyện có mã job lớn hơn job lỗi cuối trong lý do."""
+    if not st["paused"]:
+        return 0
+    done = [x for x in st["stories"] if x.get("done_at")]
+    if st.get("pause_kind") == "streak":
+        t = float(st.get("paused_at") or 0)
+        ok = next((x for x in reversed(done) if float(x["done_at"]) > t), None)
+    else:
+        m = None if st.get("pause_kind") else re.match(r"\d+ truyện liên tiếp lỗi, lần cuối: job #(\d+)", st["paused"])
+        ok = next((x for x in reversed(done) if m and int(x.get("video_job") or x.get("job") or 0) > int(m[1])), None)
+    if ok is None:
+        return 0
+    return int(ok.get("video_job") or ok.get("job") or 0) or -1
 
 
 def _keep_others(st: dict, now: float) -> None:
@@ -417,7 +475,7 @@ async def _finish_pending(st: dict, now: float) -> str:
     if job.status == "error" and any(job.id in (x.get("job"), x.get("collect_job")) for x in st.get("parked") or []):
         return f"đang giữ chỗ Kaggle cho job #{job.id}"
     if job.status != "done":
-        return await _fail(st, p, now, f"job #{job.id} {job.status}: {(job.error or '')[:120]}")
+        return await _fail(st, p, now, f"job #{job.id} {job.status}: {(job.error or '')[:120]}", net=net_error(job.error))
     video, thumb = autopost._output_files(job)
     if not video:
         return await _fail(st, p, now, f"job #{job.id} không còn file video")
@@ -438,7 +496,7 @@ async def _finish_pending(st: dict, now: float) -> str:
         p["next_try"] = now + min(3600, 300 * 2 ** (p["tries"] - 1))
         code = e.code if isinstance(e, autopost.FBError) else 0
         if code in autopost.PAUSE_CODES or p["tries"] >= 5:
-            st["paused"] = str(e)[:200]
+            st["paused"], st["pause_kind"] = str(e)[:200], "facebook"     # đăng tay xong vẫn phải kids_resume
             others = autopost.other_platforms("kids", job, video, title, desc, when)
             await notify_admin(f"⛔ Truyện bé: đăng Fanpage lỗi, đã dừng: {str(e)[:200]}. Kiểm KIDS_FB_PAGE_ID / "
                                f"KIDS_FB_PAGE_TOKEN (bấm «Thử token» ở mục 🧸 Truyện bé) rồi gõ  kids_resume  (truyện "
@@ -450,7 +508,7 @@ async def _finish_pending(st: dict, now: float) -> str:
     st["posts"].append(rec)
     st["posts"] = st["posts"][-200:]
     st["pending"] = None
-    st["streak"] = 0
+    st["streak"] = st["net_fails"] = 0
     save_tick(st)
     autopost.other_platforms("kids", job, video, title, desc, when)  # ▶️ YouTube Shorts + 🎵 gói TikTok cùng giờ
     at = datetime.fromtimestamp(when or now, VN).strftime("%H:%M %d/%m")
@@ -488,9 +546,18 @@ async def _tick(now: float, rnd: random.Random | None, force: bool) -> str:
     why = enabled(st)
     if why:
         return why
+    ok = _resumed_by(st)
+    if ok:                                         # 1.12.2: dừng vì chuỗi lỗi, rồi một truyện (làm tay) xong tốt
+        from state import notify_admin
+        was = st["paused"]
+        st.update(paused="", pause_kind="", streak=0, net_fails=0, next_try=0)
+        save_tick(st)
+        name = f"truyện #{ok}" if ok > 0 else "một truyện"
+        logging.info("Truyện bé: %s vừa làm xong tốt, tự động chạy lại (trước đó dừng: %s)", name, was)
+        await notify_admin(f"▶️ Truyện bé tự chạy lại: {name} vừa làm xong tốt (trước đó dừng vì: {was[:150]}).")
     if st["paused"]:
         _keep_others(st, now)
-        return "đang dừng vì lỗi: " + st["paused"]
+        return "đang dừng vì lỗi: " + st["paused"] + ". Chạy lại: " + RESUME_HINT
     try:
         if st["pending"]:
             return await _finish_pending(st, now)       # vừa đăng / đang làm / lỗi: lượt sau mới lấy khung kế
@@ -499,6 +566,9 @@ async def _tick(now: float, rnd: random.Random | None, force: bool) -> str:
         slots = free_slots(st, now)
         if not slots:
             return "đã đủ truyện cho các khung giờ trong 36 giờ tới"
+        if float(st.get("next_try") or 0) > now and not force:
+            return ("truyện trước lỗi do mạng / máy chủ bot: làm truyện mới lúc "
+                    + datetime.fromtimestamp(st["next_try"], VN).strftime("%H:%M") + " (kids_tick: làm ngay)")
         import kaggle_worker
         why = await asyncio.to_thread(kaggle_worker.kids_ready)       # thiếu model: không tạo job (khỏi 3 lần lỗi -> dừng)
         if why:
@@ -527,7 +597,7 @@ async def _tick(now: float, rnd: random.Random | None, force: bool) -> str:
 async def resume() -> str:
     async with _LOCK:
         st = load_state()
-        st["paused"], st["streak"] = "", 0
+        st.update(paused="", pause_kind="", streak=0, net_fails=0, next_try=0)
         save_state(st)
     return "Đã chạy lại. " + await tick()
 
@@ -537,15 +607,18 @@ def status_text(now: float | None = None) -> str:
     now = time.time() if now is None else now
     why = enabled(st)
     lines = [f"🧸 Truyện bé «{config.KIDS_CHANNEL_NAME}»: tự động {'BẬT' if not why else 'tắt — ' + why}"
-             + (f" | DỪNG: {st['paused']}" if st["paused"] else "")]
+             + (f" | DỪNG: {st['paused']} (chạy lại: {RESUME_HINT})" if st["paused"] else "")]
     lines.append(f"Giờ đăng: {', '.join(times())} | model chữ: {config.KIDS_LLM_PATTERN} | ảnh: {config.KIDS_IMAGE_MODEL} "
                  f"| giọng: {config.KIDS_VOICE} | nhạc nền: {len(music_items())} bài")
     if st["pending"]:
         p = st["pending"]
         lines.append(f"Đang làm: job #{p['job']} cho khung {p['slot']} {datetime.fromtimestamp(p['slot_ts'], VN).strftime('%d/%m')}")
     for p in st["parked"]:
+        again = float(p.get("retry_at") or 0)
         lines.append(f"Giữ chỗ Kaggle: truyện #{p.get('job')} từ "
-                     f"{datetime.fromtimestamp(float(p.get('since') or now), VN).strftime('%H:%M %d/%m')} (chờ GPU)")
+                     f"{datetime.fromtimestamp(float(p.get('since') or now), VN).strftime('%H:%M %d/%m')} "
+                     + (f"(lần thu trước lỗi tạm, thu lại từ {datetime.fromtimestamp(again, VN).strftime('%H:%M')}; đã thu "
+                        f"{int(p.get('collects') or 0)}/{PARK_COLLECTS} lần)" if again > now else "(chờ GPU)"))
     fut = [p for p in st["posts"] if p.get("time", 0) > now]
     if fut:
         lines.append("Đã hẹn: " + ", ".join(datetime.fromtimestamp(p["time"], VN).strftime("%H:%M %d/%m") for p in fut))

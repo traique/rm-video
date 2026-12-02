@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import secrets
+import subprocess
 import threading
 import time
 import urllib.parse
@@ -1163,7 +1164,68 @@ def _run_sync(spec: dict, tmp: str, on_step) -> list:
     def st(s, secs):
         on_step(f"Kaggle: {'đang chờ máy' if 'QUEUED' in s.upper() else 'đang làm'} ({secs / 60:.0f} phút)")
     _wait_session(slug, total, st, queue_max=queue_max, park_info=park_info)
-    return _fetch(slug, jobs, spec.get("kind") == "batch", tmp, on_step, gpu)
+    try:
+        out = _fetch(slug, jobs, spec.get("kind") == "batch", tmp, on_step, gpu)
+    except KaggleError as e:                             # hỏi danh sách file đầu ra lỗi (mạng)
+        if park_info is None or not kaggle_api.transient(e):
+            raise
+        out = [e]
+    return _hold_for_later(out, park_info)
+
+
+def _hold_for_later(out: list, park_info: dict | None) -> list:
+    """Truyện bé (1.12.2): phiên đã dựng xong mà tải / kiểm kết quả lỗi TẠM (mạng đứt, máy chủ bot quá tải) -> giữ chỗ
+    thay vì bỏ: kết quả còn trên Kaggle (truyện mới không gửi lên notebook khi đang giữ chỗ), kids_auto tạo job thu lại.
+    Tối 01/12 (bản 1.11.1) job #37 bỏ kết quả 29 phút GPU chỉ vì ffprobe quá 60 giây trên máy chủ bot đang quá tải."""
+    if park_info is None:
+        return out
+    res = []
+    for r in out:
+        if isinstance(r, KaggleError) and not isinstance(r, Parked) and kaggle_api.transient(r):
+            _park({**park_info, "retry_at": time.time() + HOLD_RETRY})
+            logging.warning("Kaggle %s đã xong nhưng chưa thu được kết quả (%s): giữ chỗ, thu lại sau",
+                            park_info.get("slug"), str(r)[:200])
+            r = Parked(f"Kaggle đã dựng xong nhưng chưa thu được kết quả ({str(r)[:200]})", park_info)
+        res.append(r)
+    return res
+
+
+HOLD_RETRY = 5 * 60       # giữ chỗ vì lỗi tạm lúc thu kết quả: thu lại sau ít nhất chừng này giây
+PROBE_TIMEOUT = 120.0     # giây: ffprobe một video vài chục MB mất dưới 1 giây; tối 01/12 máy chủ bot quá tải, 3 lần quá 60
+PROBE_TRIES = 2
+
+
+def _machine() -> str:
+    """Tải của máy chủ bot (lúc một lệnh chạy quá giờ: biết do máy quá tải hay do file)."""
+    out = []
+    try:
+        out.append("tải CPU %.1f/%.1f/%.1f" % os.getloadavg())
+    except OSError:
+        pass
+    try:
+        from rmvideo.media import ff
+        out.append(ff.mem_report(top=3))
+    except Exception:
+        pass
+    return ", ".join(out) or "không đọc được tải máy"
+
+
+def _probe_video(vid: str) -> float:
+    """Độ dài video vừa tải từ Kaggle (0.0: ffprobe không đọc ra — video hỏng). ffprobe quá giờ PROBE_TRIES lần là máy
+    chủ bot quá tải chứ không phải video hỏng -> kaggle_api.Transient (truyện bé giữ chỗ, thu lại sau)."""
+    for k in range(1, PROBE_TRIES + 1):
+        try:
+            p = proc.run_sync(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", vid],
+                              text=True, timeout=PROBE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            logging.warning("ffprobe video Kaggle quá %.0f giây (lần %d/%d): %s", PROBE_TIMEOUT, k, PROBE_TRIES, _machine())
+            continue
+        try:
+            return float(p.stdout.strip())
+        except ValueError:
+            return 0.0
+    raise kaggle_api.Transient(f"máy chủ bot quá tải: kiểm video tải về (ffprobe) quá {PROBE_TIMEOUT:.0f} giây "
+                               f"{PROBE_TRIES} lần ({_machine()})")
 
 
 def _fetch(slug: str, jobs: list, batch: bool, tmp: str, on_step, gpu: bool) -> list:
@@ -1197,13 +1259,7 @@ def _fetch(slug: str, jobs: list, batch: bool, tmp: str, on_step, gpu: bool) -> 
             vid = os.path.join(tmp, f"output{tag}.mp4")
             get(f"output{tag}.mp4", vid, on_progress=lambda got, size, part=part: on_step(
                 f"Kaggle: tải video{part} về ({got / 1e6:.0f}" + (f"/{size / 1e6:.0f}" if size else "") + " MB)"))
-            p = proc.run_sync(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", vid],
-                              capture_output=True, text=True, timeout=60)
-            try:
-                dur = float(p.stdout.strip())
-            except ValueError:
-                dur = 0.0
-            if dur < 1:
+            if _probe_video(vid) < 1:
                 raise KaggleError("video Kaggle trả về hỏng")
             res["video"], res["gpu"] = vid, gpu
             got: dict = {}

@@ -353,7 +353,8 @@ Cài một lần:
    phiên (~3 phút) vì vượt giới hạn 20GB đầu ra notebook.
 3. Bấm **🧸 Làm 1 truyện ngay** (hoặc `kids_now`): job vào hàng đợi như job thường, xong thì tải về soát (video, phụ đề `.srt`, ảnh
    bìa; `job.script` có cả kịch bản). Vài video đầu ưng rồi mới bật `KIDS_AUTO=1`: bot tự làm trước cho các khung `KIDS_TIMES`
-   (mặc định 11:30, 19:30 từ 1.5.0) trong 36 giờ tới và hẹn đăng Reels đúng giờ; 3 truyện lỗi liên tiếp thì dừng và báo admin (`kids_resume`).
+   (mặc định 11:30, 19:30 từ 1.5.0) trong 36 giờ tới và hẹn đăng Reels đúng giờ; 3 truyện lỗi liên tiếp thì dừng và báo admin (`kids_resume`, hoặc làm tay
+   một truyện xong tốt là tự chạy lại — 1.12.2); lỗi do mạng / máy chủ bot không tính, bot chờ 15–60 phút rồi làm lại.
    **YouTube có khung giờ riêng** `KIDS_YT_TIMES` (mặc định 11:00, 17:00 từ 1.7.0; trước 07:30 / 20:30 — giờ bé ở trường / sắp
    ngủ, mà YouTube đẩy Short cho nhóm người xem thử trong vài giờ đầu): khung Facebook thứ k đi với khung YouTube thứ k cùng
    ngày, nên cùng một truyện lên YouTube lúc bé ăn sáng / sau bữa tối và lên Facebook lúc ba mẹ nghỉ trưa / giờ kể chuyện; trống =
@@ -370,7 +371,7 @@ Cài một lần:
    người kể đọc thay câu «Hẹn gặp lại bé» sau phần ôn từ và in dưới bảng «Hôm nay bé học» (video vẫn ≤ 88 giây).
    Kaggle lâu cấp GPU (giờ cao điểm 30–90 phút) thì job thôi chờ nhưng **phiên vẫn giữ chỗ** tới 4 giờ: bot hỏi trạng thái mỗi 2
    phút, dựng xong thì tạo job thu kết quả về (kể cả job `kids_now`, kể cả sau khi bot khởi động lại); `kids` liệt kê phiên đang
-   giữ chỗ. Nhạc nền do Lyria tạo trên Kaggle (`bgm_kaggle`, xem phần nhạc bếp) vì mạng Botkeep không theo kịp luồng Lyria.
+   giữ chỗ. Dựng xong mà tải / kiểm kết quả lỗi tạm (mạng đứt, máy chủ bot quá tải) cũng giữ chỗ và thu lại sau 5, 10, 30 phút. Nhạc nền do Lyria tạo trên Kaggle (`bgm_kaggle`, xem phần nhạc bếp) vì mạng Botkeep không theo kịp luồng Lyria.
 
 Ai viết: `KIDS_LLM_PROVIDER=auto` (mặc định) = **Gemini viết ngay trên Botkeep**, hai model theo vai (`rmvideo/kids/writer.py`):
 bản nháp = `KIDS_GEMINI_MODEL` (mặc định **gemini-4-hydrogen**, free tier, mức suy nghĩ `KIDS_GEMINI_THINKING=low`; đo 19/11: đạt

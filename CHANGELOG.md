@@ -13,6 +13,31 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.12.2 — 🧸 Truyện bé: máy chủ bot quá tải / mất mạng không bỏ video Kaggle đã dựng, tự chạy lại sau một truyện tốt (02/12/2026)
+
+Tối 01/12 (bản 1.11.1, cùng lúc máy chủ Botkeep hỏng DNS): job #34, #35, #37 lỗi «Command ['ffprobe', … output.mp4] timed out
+after 60 seconds» — Kaggle đã dựng xong (#37: 29 phút GPU), video đã tải về máy, nhưng bước kiểm độ dài chỉ chờ ffprobe 60
+giây rồi coi cả kết quả là hỏng; job #36 lỗi «Không gọi được Kaggle (GetKernelSessionStatus) … NameResolution» vì mất DNS hơn
+2 phút lúc chờ phiên đang dựng. 3 lỗi liền -> «🧸 đang dừng vì lỗi: 3 truyện liên tiếp lỗi»; sáng 02/12 làm tay truyện #38 xong
+tốt nhưng `kids_tick` vẫn báo dừng (phải gõ `kids_resume` mà không có chỗ nào nhắc).
+- Kiểm video tải về (`kaggle_worker._probe_video`): chờ ffprobe 120 giây, thử 2 lần; quá giờ là máy chủ bot quá tải chứ
+  không phải video hỏng -> `kaggle_api.Transient` kèm tải CPU / RAM trống / tiến trình chiếm RAM nhất (log + câu lỗi, để biết
+  vì sao). Tải output đứt / thiếu cũng là `Transient`.
+- Truyện bé: Kaggle đã dựng xong mà tải / kiểm kết quả lỗi tạm (mạng, quá tải, hỏi danh sách file lỗi) -> **giữ chỗ** thay vì
+  bỏ (`_hold_for_later`): kết quả còn trên Kaggle (truyện mới không gửi lên notebook khi đang giữ chỗ), 5 phút sau
+  (`HOLD_RETRY`) bot tự tạo job thu lại. Job thu lại cách nhau 10 rồi 30 phút (`kids_auto.COLLECT_GAP`; trước đây thu lại
+  ngay lượt sau, 3 lần hết trong vài phút lúc máy chủ đang hỏng). Trạng thái ghi «lần thu trước lỗi tạm, thu lại từ HH:MM».
+- Chờ phiên Kaggle: mất mạng / Kaggle 5xx liên tục phải quá 10 phút (`WAIT_NET_MAX`, trước đây ~2 phút) mới bỏ; truyện bé
+  thì giữ chỗ (`Parked`), mạng lại bot tự thu kết quả.
+- Vòng tự động truyện bé: lỗi do mạng / máy chủ bot (`kids_auto.net_error`: DNS, không nối được, Kaggle 5xx, tải đứt, máy
+  chủ quá tải) **không tính vào chuỗi 3 lỗi**: chờ 15, 30, 60, 60… phút rồi làm truyện mới (`kids_tick` làm ngay), báo admin
+  một lần ở lần thứ 2; lỗi mạng liền 6 lần (~4 giờ) mới dừng. Lỗi thật (video không đạt, notebook lỗi) vẫn như cũ.
+- **Tự chạy lại**: dừng vì chuỗi lỗi mà sau đó có một truyện làm xong tốt (kể cả nút «Làm 1 truyện ngay» / `kids_now`) ->
+  lượt sau tự chạy lại, báo «▶️ Truyện bé tự chạy lại: truyện #38 vừa làm xong tốt». Trạng thái dừng từ bản cũ cũng vậy
+  (xét truyện có mã job lớn hơn job lỗi cuối): cập nhật xong bot tự chạy lại nhờ truyện #38. Dừng vì Facebook (token /
+  quyền) vẫn phải `kids_resume`. Câu «đang dừng vì lỗi» (kids_tick, trạng thái `kids`, web) nhắc cách chạy lại.
+- Test: `tests/test_v1122.py`.
+
 ## 1.12.1 — 🌐 TikTok: máy chủ bot mất mạng / DNS tạm lỗi không làm mất video (01/12/2026)
 
 Trạng thái 01/12 23:0x: «TikTok lỗi gần nhất (video #0): Cannot connect to host open.tiktokapis.com:443 ssl:default
