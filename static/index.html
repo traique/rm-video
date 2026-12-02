@@ -262,10 +262,15 @@ dialog.reauth h3{margin:0 0 6px;font-size:1.05rem}
     <summary><h2>📚 Video học</h2> <span class="mut">(sách giáo khoa PDF → Gemini đọc bài, viết kịch bản theo mẫu cảnh → Kaggle vẽ ảnh, đọc giọng miền Nam, dựng video dọc 60–90s; giai đoạn mẫu: làm từng video, soát rồi mới bật tự động; cài đặt ở Cài đặt → 📚 Video học)</span></summary>
     <pre id="edu_status" class="pre" role="status" aria-live="polite"></pre>
     <div class="row">
-      <label for="edu_file">Tải sách lên (PDF, tối đa 120MB)</label>
+      <label for="edu_file">Tải sách lên (PDF, tối đa 150MB; gửi từng khúc nhỏ nên sách scan lớn vẫn lên được)</label>
       <input type="file" id="edu_file" accept="application/pdf,.pdf">
       <input type="text" id="edu_title" placeholder="Tên sách (vd: Khoa học 5 — Kết nối tri thức)" maxlength="120">
       <button type="button" id="edu_upload" class="btn btn-2">⬆️ Thêm sách</button>
+    </div>
+    <div class="row">
+      <label for="edu_link">Hoặc dán link Google Drive của file PDF (Chia sẻ → «Bất kỳ ai có đường liên kết»); bot tự tải về</label>
+      <input type="url" id="edu_link" placeholder="https://drive.google.com/file/d/…/view" inputmode="url" autocomplete="off" spellcheck="false">
+      <button type="button" id="edu_link_add" class="btn btn-2">🔗 Thêm từ Drive</button>
     </div>
     <div class="row">
       <label for="edu_book">Sách</label>
@@ -567,27 +572,50 @@ function eduLessons(){
   ls.innerHTML=(b&&b.lessons.length?b.lessons.map(l=>`<option value="${l.no}">Bài ${l.no}: ${esc(l.title||'')}</option>`).join(''):'<option value="">(chưa có mục lục — bấm Quét mục lục)</option>');
   $('edu_idea').innerHTML='<option value="">Ý: bot tự chọn (ý chưa làm)</option>';
 }
+async function eduErr(r){
+  if(r.status==413)return 'Máy chủ chặn request quá lớn (413 nginx)';
+  const t=await r.text();return t.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,300)||('HTTP '+r.status);
+}
 async function eduCall(act,body){
   try{
     const r=await fetch('/api/edu'+(act?'/'+act:''),{method:act?'POST':'GET',headers:Object.assign({'Content-Type':'application/json'},hdr()),body:act?JSON.stringify(body||{}):undefined});
-    const d=r.ok?await r.json():{text:'❌ '+await r.text()};
+    const d=r.ok?await r.json():{text:'❌ '+await eduErr(r)};
     $('edu_status').textContent=(act?d.text+'\n\n':'')+(d.status||d.text||'');
     eduFill(d);
+    if(d.importing&&!EDU.poll)EDU.poll=setTimeout(()=>{EDU.poll=0;if($('edu_box').open)eduCall('')},3000);
     return d;
   }catch(e){$('edu_status').textContent='❌ '+e}
 }
 $('edu_box').addEventListener('toggle',()=>{if($('edu_box').open)eduCall('')});
 $('edu_book').onchange=eduLessons;
 $('edu_lesson').onchange=()=>{$('edu_idea').innerHTML='<option value="">Ý: bot tự chọn (ý chưa làm)</option>'};
+// Gửi sách theo khúc ~0.9MB (nginx trước bot chặn body lớn: 413); gặp 413 thì chia đôi khúc, rớt mạng thì gửi lại từ chỗ máy chủ đã có
 $('edu_upload').onclick=async()=>{
   const f=$('edu_file').files[0];if(!f){alert('Chọn file PDF trước');return}
-  const fd=new FormData();fd.append('title',$('edu_title').value);fd.append('file',f);
-  $('edu_status').textContent='⏳ Đang tải sách lên…';
+  if(!/\.pdf$/i.test(f.name)){alert('Chỉ nhận file PDF');return}
+  const btn=$('edu_upload'),mb=x=>(x/1048576).toFixed(1);btn.disabled=true;
+  const id=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('');
+  let off=0,size=900<<10,d=null,tries=0;
   try{
-    const r=await fetch('/api/edu/book',{method:'POST',headers:hdr(),body:fd});
-    const d=r.ok?await r.json():{text:'❌ '+await r.text()};
+    while(!d||!d.done){
+      const end=Math.min(f.size,off+size);
+      $('edu_status').textContent=`⏳ Đang tải sách lên: ${mb(off)}/${mb(f.size)} MB (${Math.round(off*100/f.size)}%)`+(end>=f.size?'\n⏳ Khúc cuối: bot đang ghép và đọc sách…':'');
+      const qs=new URLSearchParams({id,offset:off,total:f.size,name:f.name,title:$('edu_title').value});
+      let r;
+      try{r=await fetch('/api/edu/book/chunk?'+qs,{method:'POST',headers:Object.assign({'Content-Type':'application/octet-stream'},hdr()),body:f.slice(off,end)})}
+      catch(e){if(++tries>5)throw e;await new Promise(s=>setTimeout(s,1500*tries));continue}
+      if(r.status==413&&size>(64<<10)){size=size>>1;continue}
+      if(r.status==409){const j=await r.json();off=j.have||0;if(++tries>5)throw new Error(j.text);continue}
+      if(!r.ok)throw new Error(await eduErr(r));
+      d=await r.json();off=d.have;tries=0;
+    }
     $('edu_status').textContent=d.text+'\n\n'+(d.status||'');eduFill(d);if(d.slug)$('edu_book').value=d.slug;eduLessons();
-  }catch(e){$('edu_status').textContent='❌ '+e}
+  }catch(e){$('edu_status').textContent='❌ Lỗi khi tải sách lên: '+(e.message||e)+'\nCó thể dán link Google Drive của file ở ô bên dưới thay vì tải lên.'}
+  finally{btn.disabled=false}
+};
+$('edu_link_add').onclick=()=>{
+  const u=$('edu_link').value.trim();if(!u){alert('Dán link Google Drive của file PDF trước');return}
+  $('edu_status').textContent='⏳ Đang gửi link…';eduCall('link',{url:u,title:$('edu_title').value});
 };
 $('edu_scan').onclick=()=>{const b=$('edu_book').value;if(b&&confirm('Gemini đọc các trang mục lục của sách này? (~1 phút)')){$('edu_status').textContent='⏳ Đang quét mục lục…';eduCall('scan',{book:b})}};
 $('edu_remove').onclick=()=>{const b=$('edu_book').value;if(b&&confirm('Xoá sách «'+b+'» khỏi kho?'))eduCall('remove',{book:b})};
