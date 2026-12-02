@@ -540,7 +540,7 @@ def needs_vieneu(spec: dict) -> bool:
 
 
 def is_kids(spec: dict) -> bool:
-    return any(j.get("kind") == "kids" for j in _jobs(spec))
+    return any(j.get("kind") in ("kids", "kids_motion_test") for j in _jobs(spec))
 
 
 def is_edu(spec: dict) -> bool:
@@ -811,6 +811,20 @@ def edu_spec(job, brief: dict, lesson: dict, script: dict, attempts: list | None
             "subs": str(config.EDU_SUBS) != "0", "seed": int(brief.get("seed") or 0),
             "accent": brief.get("accent") or "", "kernel_sources": nbs, "dataset_sources": dss,
             "fetch_files": ["cover.jpg", "thumb.jpg", "script.json"]}
+    spec = _common(spec)
+    spec.pop("logo_b64", None)
+    spec.pop("sting_b64", None)
+    return spec
+
+
+def motion_test_spec(dtype: str = "fp16") -> dict:
+    """Phiên đo thử ảnh -> video LTX-Video cho truyện bé (rmvideo/kids/motion.py): dùng notebook model (FLUX) như truyện
+    thật, trả 2 clip + ảnh + report.json về. Không logo / âm hiệu."""
+    nbs, dss = kids_sources()
+    spec = {"kind": "kids_motion_test", "slug": SLUG_KIDS, "title": "rmvideo kids motion test", "job": 0,
+            "image": {"model": config.KIDS_IMAGE_MODEL, "lora": (lora_source() or ("", "", ""))[2]}, "dtype": dtype,
+            "kernel_sources": nbs, "dataset_sources": dss,
+            "fetch_files": ["clip_01.mp4", "clip_02.mp4", "scene_01.png", "scene_02.png", "report.json"]}
     spec = _common(spec)
     spec.pop("logo_b64", None)
     spec.pop("sting_b64", None)

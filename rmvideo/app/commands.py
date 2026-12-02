@@ -396,6 +396,36 @@ async def _kids_weekly_now(args: str, ctx: Ctx) -> str:
 
 # ---------------- 🎵 Nhạc nền ----------------
 
+@cmd("kids_motion_test", "🧸 Truyện bé", "Đo thử ảnh -> video LTX-Video trên Kaggle (2 clip 5s, ~20-30 phút GPU; chạy nền)",
+     args="[fp16|bf16]")
+async def _kids_motion_test(args: str, ctx: Ctx) -> str:
+    import shutil
+
+    import kaggle_worker
+    why = kaggle_worker.enabled() or await asyncio.to_thread(kaggle_worker.kids_ready)
+    if why:
+        return f"❌ {why}"
+    dtype = "bf16" if "bf16" in args.lower() else "fp16"
+
+    async def work(log: Callable[[str], None]) -> str:
+        from rmvideo.kids import motion
+        tmp = tempfile.mkdtemp(prefix="motion_")
+        try:
+            res = await kaggle_worker.produce(kaggle_worker.motion_test_spec(dtype), tmp, on_step=log)
+            from state import BASE_DIR
+            keep = os.path.join(BASE_DIR, "samples", "kids_motion")
+            os.makedirs(keep, exist_ok=True)
+            for name, path in {**(res.get("files") or {}), "output.mp4": res["video"]}.items():
+                shutil.move(path, os.path.join(keep, name))
+            log(motion.report_text(res.get("report") or {}))
+            log(f"Clip + ảnh + report.json ở {keep} trên máy bot, và ở tab Output của notebook "
+                f"{kaggle_worker.SLUG_KIDS} trên kaggle.com (xem bằng mắt)")
+            return "ok"
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return _background(ctx, "đo thử ảnh -> video truyện bé", work)
+
+
 @cmd("kids_bgm", "🎵 Nhạc nền", "Làm đủ kho nhạc Lyria cho truyện bé (chạy nền)")
 async def _kids_bgm(args: str, ctx: Ctx) -> str:
     from rmvideo.media import lyria_kaggle

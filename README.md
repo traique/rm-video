@@ -334,6 +334,15 @@ Thành phần bên thứ ba: `rmvideo/media/bandit/` (mã Apache-2.0, trọng s�
 `rmvideo/media/rife.py` (MIT, hzwer — `rmvideo/media/RIFE-LICENSE-MIT.txt`), Real-ESRGAN (BSD-3-Clause, Xintao Wang); mã
 suy luận Bandit / RIFE lấy từ FreeVideo (Apache-2.0, FlashML-org).
 
+## 🧸 Thử chuyển động thật cho truyện bé (1.14.0, đang đo)
+
+Hiện mọi cảnh truyện bé chuyển động bằng Ken Burns trên ảnh FLUX. Để cảnh móc và cảnh hé lộ «sống» hơn (nhân vật cử
+động, gió, lá bay) mà không đổi phong cách / LoRA nhân vật, bước đầu là **đo** model ảnh‑sang‑video mở LTX‑Video trên T4:
+lệnh console `kids_motion_test` (hoặc `kids_motion_test bf16`) gửi một phiên Kaggle vẽ 2 ảnh như truyện thật rồi tạo 2 clip
+5 giây 512×896, báo giây / clip, VRAM, có ảnh đen do fp16 không; clip về `samples/kids_motion/` trên máy bot và tab
+Output của notebook `rmvideo-kids`. Ước lượng: dưới 8 phút GPU thêm mỗi truyện (2 cảnh) thì nối vào; nặng hơn thì chỉ 1
+cảnh hoặc giảm bước.
+
 ## 📚 Video học từ sách giáo khoa (1.14.0, bản mẫu)
 
 Kênh thứ ba: video dọc 60–85 giây giải thích **một ý trong một bài sách giáo khoa** (đầu tiên: Khoa học 5 – Kết nối tri

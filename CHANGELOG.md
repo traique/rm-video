@@ -22,6 +22,11 @@ edge-tts, tách giọng, render) và các model offline thật.
   Lệnh console `edu`, `edu_now`, `edu_scan`. vi_text đọc km², m², héc ta và số La Mã sau «thế kỉ / chương».
 - Thư viện mới: pymupdf (Botkeep đọc PDF); Kaggle cài thêm playwright + Chromium. Kế hoạch chi tiết:
   docs/KE_HOACH_SGK_VIDEO.md.
+- Ảnh minh hoạ video học đổi sang phong cách mô hình 3D voxel / diorama (theo mẫu video «làng nghề debug» đang được xem
+  nhiều: hình khối che lỗi tay / mặt, đồng nhất giữa các cảnh). Chỉ đổi dòng mô tả phong cách, không thêm GPU.
+- 🧸 Lệnh `kids_motion_test [fp16|bf16]`: đo thử ảnh -> video 5 giây bằng LTX-Video (2B, mở) trên T4 cho 2 cảnh mẫu
+  (`rmvideo/kids/motion.py`): giây / clip, VRAM, ảnh đen do fp16; clip + report.json về `samples/kids_motion/` và tab
+  Output notebook. Có số liệu rồi mới nối vào truyện bé (cảnh móc + cảnh hé lộ) ở bản sau.
 
 ## Cần làm khi cập nhật lên Botkeep
 

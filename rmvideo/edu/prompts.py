@@ -14,8 +14,11 @@ WORDS_MIN, WORDS_MAX = 130, 240                        # ~3,2 chữ/giây VieNeu
 SCENE_WORDS_MIN, SCENE_WORDS_MAX = 6, 60
 _DROP = {"minLength", "maxLength", "additionalProperties"}
 
-STYLE_EN = ("clean educational illustration for children, flat vector style, soft rounded shapes, bright friendly colors, "
-            "simple background, centered subject, vertical 9:16, no text, no letters, no watermark")
+# Phong cách ảnh (03/12: theo mẫu video «làng nghề debug» rất được xem): mô hình 3D đồ chơi kiểu voxel / diorama, ánh sáng
+# ấm. Hình khối tròn trịa che được lỗi tay / mặt của model ảnh, đồng nhất giữa các cảnh, nhìn «sống» hơn vẽ phẳng.
+STYLE_EN = ("cute voxel 3D diorama render, blocky toy-like characters and objects, miniature scene, soft rounded blocks, "
+            "warm cinematic lighting, pastel bright colors, clean simple background, centered subject, vertical 9:16, "
+            "no text, no letters, no watermark")
 
 
 def gemini_schema(schema: dict, ordering: list[str] | None = None) -> dict:

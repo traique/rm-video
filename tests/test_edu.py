@@ -98,6 +98,7 @@ def _wav(path, dur=1.0):
 
 @pytest.fixture
 def store(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "MAX_QUEUE", 1000)      # hàng đợi dùng chung còn job của test trước trong cả bộ
     monkeypatch.setattr(pdf, "BOOKS_DIR", str(tmp_path / "books"))
     monkeypatch.setattr(reader, "CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setattr(edu_auto, "STATE_FILE", str(tmp_path / "edu_auto.json"))
@@ -472,7 +473,11 @@ def test_web_routes(store, monkeypatch, tmp_path):
             d = await (await c.post("/api/edu/scan", json={"book": "khong-co"})).json()
             assert d["text"].startswith("❌") and "không có sách" in d["text"]
             d = await (await c.post("/api/edu/now", json={"book": "khoa-hoc-5", "lesson": 2, "idea": ""})).json()
-            assert d["text"].startswith("✅ Đã xếp job") and state.queue.pending >= 1
+            assert d["text"].startswith("✅ Đã xếp job") and state.queue.pending >= 1, d["text"]
             d = await (await c.post("/api/edu/remove", json={"book": "khoa-hoc-5"})).json()
             assert d["text"].startswith("✅") and d["books"] == []
     asyncio.run(go())
+
+
+def test_edu_style_is_voxel():
+    assert "voxel" in prompts.STYLE_EN and "no text" in prompts.STYLE_EN
