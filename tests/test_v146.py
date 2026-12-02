@@ -477,7 +477,8 @@ def test_free_slots_deletes_only_abandoned_sessions(monkeypatch, clean_parked):
     """Phiên bot đã bỏ (chờ máy quá lâu) vẫn xếp hàng và chiếm chỗ: xoá notebook của chúng; notebook có phiên giữ chỗ và
     phiên đã xong thì để yên."""
     kids_auto.park_record({"job": 5, "slug": "rmvideo-kids", "token": "t", "since": time.time(), "expires_at": time.time() + 100})
-    states = {"rmvideo-worker": ("QUEUED", ""), "rmvideo-kids": ("QUEUED", ""), "rmvideo-analyze": ("COMPLETE", "")}
+    states = {"rmvideo-worker": ("QUEUED", ""), "rmvideo-kids": ("QUEUED", ""), "rmvideo-analyze": ("COMPLETE", ""),
+              "rmvideo-edu": ("COMPLETE", "")}
     deleted = []
     monkeypatch.setattr(kaggle_api, "status", lambda slug: states[slug])
     monkeypatch.setattr(kaggle_api, "delete_kernel", lambda slug: deleted.append(slug) or {})
@@ -556,7 +557,7 @@ def test_delete_kernel_request_and_error(monkeypatch):
     monkeypatch.setattr(kaggle_api, "call", lambda m, body, **k: {"errorMessage": "Permission denied"})
     with pytest.raises(kaggle_api.KaggleError, match="không xoá được"):
         kaggle_api.delete_kernel("rmvideo-kids")
-    assert set(kaggle_worker.GPU_SLUGS) == {"rmvideo-worker", "rmvideo-kids", "rmvideo-analyze"}   # không bao giờ xoá notebook giữ model
+    assert set(kaggle_worker.GPU_SLUGS) == {"rmvideo-worker", "rmvideo-kids", "rmvideo-edu", "rmvideo-analyze"}   # không bao giờ xoá notebook giữ model
 
 
 def test_flow_kids_normal_run_clears_park_record(tmp_path, monkeypatch, clean_parked):

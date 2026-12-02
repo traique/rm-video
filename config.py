@@ -75,7 +75,8 @@ KIDS_LLM_PROVIDER: str; KIDS_GEMINI_MODEL: str; KIDS_GEMINI_REVISE_MODEL: str; K
 KIDS_LLM_PATTERN: str; KIDS_LLM_HF: str; KIDS_LLM_THINK: str; KIDS_KAGGLE_SOURCES: str; KIDS_CHANNEL_NAME: str
 KIDS_WORLD_NAME: str
 KIDS_TAGLINE: str; KIDS_HASHTAGS: str; KIDS_FX: str; KIDS_SUBS: str; KIDS_BGM_LINKS: str; KIDS_BGM: str
-KIDS_YT_TIMES: str; KIDS_YT_MADE_FOR_KIDS: str; KIDS_LEARN: str; KIDS_KEYWORDS: str; KIDS_TITLE_TAG: str; KIDS_CTA: str; KIDS_WEEKLY: str; KIDS_WEEKLY_MAX: str; KIDS_ENDING: str
+EDU_GEMINI_MODEL: str; EDU_VOICE: str; EDU_IMAGE_MODEL: str; EDU_CHANNEL_NAME: str; EDU_TAGLINE: str; EDU_HASHTAGS: str; EDU_SUBS: str; EDU_BGM: str   # 📚 1.14.0
+KIDS_YT_TIMES: str; KIDS_YT_MADE_FOR_KIDS: str; KIDS_LEARN: str; KIDS_KEYWORDS: str; KIDS_TITLE_TAG: str; KIDS_CTA: str; KIDS_WEEKLY: str; KIDS_WEEKLY_MAX: str; KIDS_ENDING: str; KIDS_MOTION: str
 
 # ===== Chỉ đặt qua biến môi trường =====
 # (BOT_TOKEN đổi là phải restart polling; WEB_PASSWORD không cho sửa từ web để kẻ lạ không tự đổi khóa)

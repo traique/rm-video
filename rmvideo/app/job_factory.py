@@ -113,6 +113,13 @@ def kids(*, brief: dict, source: str, chat_id: int = 0, title_hint: str = "") ->
                source=source, chat_id=chat_id, title_hint=title_hint[:200], brief=dict(brief or {}))
 
 
+def edu(*, brief: dict, source: str, chat_id: int = 0, title_hint: str = "") -> Job:
+    """📚 Video học (1.14.0): không có nguồn; sách + số bài (+ ý đã chọn) nằm trong job.brief; giọng VieNeu (EDU_VOICE),
+    dựng trên Kaggle (rmvideo/app/flow/edu.py)."""
+    return Job(url="", mode=Mode.EDU.value, duration=0, voice="vieneu:" + config.EDU_VOICE, subs=True, cover=False,
+               source=source, chat_id=chat_id, title_hint=title_hint[:200], brief=dict(brief or {}))
+
+
 def piece(parent: Job, piece_path: str, title: str, remote_src: dict) -> Job:
     """Một phần cắt từ video dài: làm TRỌN phần đã cắt (long_mode=full), mang mã job cha (link tải, nhật ký)."""
     sub = Job(url="", mode=parent.mode, duration=0, voice=parent.voice, subs=parent.subs, cover=parent.cover,

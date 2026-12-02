@@ -32,6 +32,7 @@ SLUG = "rmvideo-worker"
 SLUG_ANALYZE = "rmvideo-analyze"   # notebook riêng: phiên dựng gắn đầu ra của nó (tiếng nền đã tách) làm dữ liệu vào
 SLUG_PHOWHISPER = "rmvideo-phowhisper"   # notebook giữ model PhoWhisper-large đã chuyển CTranslate2 (chạy một lần)
 SLUG_KIDS = "rmvideo-kids"               # 🧸 truyện bé: notebook riêng (không ghi đè phiên remake)
+SLUG_EDU = "rmvideo-edu"                 # 📚 video học (1.14.0): notebook riêng
 SLUG_LORA_TRAIN = "rmvideo-lora-train"   # notebook train LoRA 4 nhân vật (đầu ra: output/<tên>/<tên>.safetensors)
 SLUG_KIDS_LORA = "rmvideo-kids-lora"     # dataset riêng tư giữ bản LoRA đang dùng (train lại không xoá mất)
 _LORA_OK: dict[str, tuple[bool, float]] = {}
@@ -52,6 +53,8 @@ PIP_ANALYZE = ("pip install -q faster-whisper yt-dlp edge-tts && (pip uninstall 
 PIP_ROFORMER = "; pip install -q audio-separator==0.48.0 audioread"
 # truyện bé: giọng VieNeu + diffusers (FLUX 4-bit) + huggingface_hub (tải GGUF); llama-server là file đã biên dịch gắn vào
 PIP_KIDS = PIP + " && pip install -q 'diffusers>=0.36' accelerate bitsandbytes sentencepiece protobuf peft 'huggingface_hub<1.0'"  # hub<1.0: transformers 4.57.6 đòi (đo 18/11: hub 2.4 làm diffusers không import được)
+# 📚 video học: FLUX (đã có trong notebook model) + VieNeu + Chromium (Playwright) chụp khung + FFmpeg; không cần GGUF
+PIP_EDU = PIP_KIDS + " && pip install -q playwright pymupdf && python -m playwright install --with-deps chromium"
 KIDS_TIMEOUT = 125 * 60          # truyện bé: chờ máy (đo 18/11: 16-60 phút, giờ cao điểm) + cài + tải GGUF 20GB + 3 model + viết + vẽ + dựng
 KIDS_RUN_RESERVE = 50 * 60       # giờ chạy cần cho một truyện (đo 18/11: ~20 phút, nạp FLUX từ ổ gắn 7-8 phút): chưa được cấp máy khi chỉ còn ngần này thì bỏ
 # Giữ chỗ (1.4.6, job 3 ngày 24/11: chờ GPU 75 phút rồi bỏ -> mất truyện lẫn chỗ xếp hàng; gửi lại là xếp hàng từ đầu).
@@ -127,7 +130,7 @@ def _others_waiting() -> bool:
 
 GPU_SESSIONS = 2           # Kaggle: tối đa chừng này phiên GPU «batch» xếp hàng / chạy cùng lúc (đo thật 24/11 job 4)
 SLOT_WAIT = 120.0          # giây giữa hai lần gửi lại khi Kaggle kín phiên GPU
-GPU_SLUGS = (SLUG, SLUG_KIDS, SLUG_ANALYZE)
+GPU_SLUGS = (SLUG, SLUG_KIDS, SLUG_EDU, SLUG_ANALYZE)
 
 
 def _cancel_session(slug: str, long_expiry: bool = False):
@@ -537,17 +540,23 @@ def needs_vieneu(spec: dict) -> bool:
 
 
 def is_kids(spec: dict) -> bool:
-    return any(j.get("kind") == "kids" for j in _jobs(spec))
+    return any(j.get("kind") in ("kids", "kids_motion_test") for j in _jobs(spec))
+
+
+def is_edu(spec: dict) -> bool:
+    return any(j.get("kind") == "edu" for j in _jobs(spec))
 
 
 def needs_gpu(spec: dict) -> bool:
-    return needs_vieneu(spec) or is_kids(spec) or any(j.get("kind") == "analyze" for j in _jobs(spec))
+    return needs_vieneu(spec) or is_kids(spec) or is_edu(spec) or any(j.get("kind") == "analyze" for j in _jobs(spec))
 
 
 def pip_for(spec: dict) -> str:
     qa = PIP_QA if config.VOICE_QA != "0" else ""
     if is_kids(spec):
         return PIP_KIDS + qa
+    if is_edu(spec):
+        return PIP_EDU + qa
     if any(j.get("kind") == "analyze" for j in _jobs(spec)):
         return PIP_ANALYZE + (PIP_ROFORMER if config.VOICE_SEP_MODEL == "auto" else "")
     return PIP + qa if needs_vieneu(spec) else PIP_LIGHT
@@ -774,12 +783,49 @@ def kids_spec(job, brief: dict, music: dict | None = None, story: dict | None = 
                     "think": int(config.KIDS_LLM_THINK or 0)},
             "channel": __import__("kids_auto").channel(),          # tên, thế giới, tagline, hashtag, CTA cuối video (1.5.0)
             "music": music, "fx": config.KIDS_FX, "subs": str(getattr(config, "KIDS_SUBS", "1")) != "0",
+            "motion": str(getattr(config, "KIDS_MOTION", "key")),                 # 03/12: ảnh -> video LTX cho 2 cảnh
             "ending": "recap" if str(getattr(config, "KIDS_ENDING", "loop")) == "recap" else "loop",     # 1.12.0
             "kernel_sources": nbs, "dataset_sources": dss,
             "fetch_files": ["cover.jpg", "thumb.jpg", "story.json"]}
     if story:
         spec["story"] = story
         spec["attempts"] = list(attempts or [])
+    spec = _common(spec)
+    spec.pop("logo_b64", None)
+    spec.pop("sting_b64", None)
+    return spec
+
+
+def edu_spec(job, brief: dict, lesson: dict, script: dict, attempts: list | None = None, music: dict | None = None) -> dict:
+    """📚 Việc video học (1.14.0): kịch bản đã viết + kiểm trên Botkeep (rmvideo/edu/script.py) -> Kaggle vẽ ảnh minh hoạ
+    (FLUX schnell trong notebook model truyện bé), đọc giọng VieNeu, chụp khung mẫu cảnh HTML bằng Chromium, dựng FFmpeg.
+    Không logo / âm hiệu kênh bếp. Botkeep tải về thêm cover.jpg / thumb.jpg / script.json."""
+    images_on = (config.EDU_IMAGE_MODEL or "schnell") != "off"
+    nbs, dss = kids_sources() if images_on else ([], [])
+    spec = {"kind": "edu", "slug": SLUG_EDU, "title": "rmvideo edu", "job": job.id, "brief": dict(brief or {}),
+            "script": script, "attempts": list(attempts or []),
+            "lesson": {"no": lesson.get("no"), "title": lesson.get("title"), "book": lesson.get("book"),
+                       "pdf_pages": lesson.get("pdf_pages")},
+            "voice": {"engine": "vieneu", "name": config.EDU_VOICE, "id": "vieneu:" + config.EDU_VOICE},
+            "image": {"model": config.EDU_IMAGE_MODEL if images_on else "off"},
+            "channel": __import__("edu_auto").channel(), "music": music,
+            "subs": str(config.EDU_SUBS) != "0", "seed": int(brief.get("seed") or 0),
+            "accent": brief.get("accent") or "", "kernel_sources": nbs, "dataset_sources": dss,
+            "fetch_files": ["cover.jpg", "thumb.jpg", "script.json"]}
+    spec = _common(spec)
+    spec.pop("logo_b64", None)
+    spec.pop("sting_b64", None)
+    return spec
+
+
+def motion_test_spec(dtype: str = "fp16") -> dict:
+    """Phiên đo thử ảnh -> video LTX-Video cho truyện bé (rmvideo/kids/motion.py): dùng notebook model (FLUX) như truyện
+    thật, trả 2 clip + ảnh + report.json về. Không logo / âm hiệu."""
+    nbs, dss = kids_sources()
+    spec = {"kind": "kids_motion_test", "slug": SLUG_KIDS, "title": "rmvideo kids motion test", "job": 0,
+            "image": {"model": config.KIDS_IMAGE_MODEL, "lora": (lora_source() or ("", "", ""))[2]}, "dtype": dtype,
+            "kernel_sources": nbs, "dataset_sources": dss,
+            "fetch_files": ["clip_01.mp4", "clip_02.mp4", "scene_01.png", "scene_02.png", "report.json"]}
     spec = _common(spec)
     spec.pop("logo_b64", None)
     spec.pop("sting_b64", None)
@@ -1115,9 +1161,9 @@ def _run_sync(spec: dict, tmp: str, on_step) -> list:
         except Exception:
             gpu = True
     n = len(jobs)
-    kids = is_kids(spec)
+    kids = is_kids(spec) or is_edu(spec)                # video học (1.14.0): cùng khung thời gian / GPU như truyện bé, không giữ chỗ
     if kids and not gpu:                                 # model chữ + model ảnh trên CPU: vô vọng, không có đường lùi
-        raise KaggleError("hết giờ GPU tuần này: truyện bé chờ tới khi Kaggle làm mới giờ GPU")
+        raise KaggleError("hết giờ GPU tuần này: truyện bé / video học chờ tới khi Kaggle làm mới giờ GPU")
     on_step(f"Kaggle: gửi {'lô ' + str(n) + ' việc' if n > 1 else 'job'} ({'GPU' if gpu else 'CPU'})")
     reuse = any(j.get("amb_token") for j in jobs)        # tiếng nền đã tách ở phiên phân tích: gắn vào, khỏi tách lại
     total = (KIDS_TIMEOUT if kids else TIMEOUT) + TIMEOUT_PER_EXTRA * (n - 1)

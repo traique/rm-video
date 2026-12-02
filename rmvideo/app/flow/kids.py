@@ -163,7 +163,9 @@ async def _finish_kids(job: Job, brief: dict, res: dict, col: dict | None, st0: 
                   + (f"\n\n(model viết {len(attempts)} lượt)" if len(attempts) > 1 else ""))
     t = res.get("timings") or {}
     job.note("ℹ️ Kaggle (GPU): " + (f"viết {t.get('llm', 0):.0f}s, " if not st0 and not col else "")
-             + f"vẽ {t.get('images', 0):.0f}s, đọc {t.get('tts', 0):.0f}s, dựng {t.get('render', 0):.0f}s"
+             + f"vẽ {t.get('images', 0):.0f}s, "
+             + (f"chuyển động {t.get('motion_scenes', 0)} cảnh {t.get('motion', 0):.0f}s ({t.get('motion_dtype', '')}), " if "motion" in t else "")
+             + f"đọc {t.get('tts', 0):.0f}s, dựng {t.get('render', 0):.0f}s"
              + ("; nhạc nền có" if res.get("music") else "; không nhạc nền") + ". ")
     for n in res.get("notes") or []:
         job.note(f"ℹ️ {n} ")

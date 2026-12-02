@@ -17,5 +17,6 @@ static-ffmpeg>=2.5,<4
 numpy>=1.26,<3
 requests>=2.31,<3
 onnxruntime>=1.17,<2
+pymupdf>=1.26,<2                # 📚 video học: đọc / vẽ trang PDF sách giáo khoa (1.14.0)
 # Plugin PO token cho yt-dlp. Bản server do lệnh `setup_potoken` build theo ĐÚNG phiên bản này.
 bgutil-ytdlp-pot-provider==2.0.2

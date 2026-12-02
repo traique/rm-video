@@ -51,7 +51,7 @@ class Cmd:
     aliases: tuple[str, ...] = ()
 
 
-GROUPS = ("Chung", "🤖 Tự động đăng (kênh bếp)", "🧸 Truyện bé", "🎵 Nhạc nền", "▶️ YouTube", "🎵 TikTok", "☁️ Kaggle",
+GROUPS = ("Chung", "🤖 Tự động đăng (kênh bếp)", "🧸 Truyện bé", "📚 Video học", "🎵 Nhạc nền", "▶️ YouTube", "🎵 TikTok", "☁️ Kaggle",
           "🔧 Bảo trì")
 REGISTRY: dict[str, Cmd] = {}
 _ALIAS: dict[str, str] = {}
@@ -322,6 +322,35 @@ async def _kids_now(args: str, ctx: Ctx) -> str:
     return f"🧸 Đã xếp job #{job.id}: {job.title_hint}"
 
 
+@cmd("edu", "📚 Video học", "Trạng thái video học (sách, bài, video đã làm)", aliases=("edu_status", "hoc"))
+async def _edu(args: str, ctx: Ctx) -> str:
+    import edu_auto
+    return edu_auto.status_text()
+
+
+@cmd("edu_now", "📚 Video học", "Làm ngay 1 video học (không tự đăng; xong báo link tải)", args="<sách> <bài> [ý]",
+     aliases=("hoc_moi",))
+async def _edu_now(args: str, ctx: Ctx) -> str:
+    import edu_auto
+    from rmvideo.edu import pdf
+    parts = args.split()
+    if len(parts) < 2 or not parts[1].isdigit():
+        slugs = ", ".join(b["slug"] for b in pdf.books()) or "(chưa có sách)"
+        return f"Cú pháp: edu_now <sách> <bài> [ý]. Sách trong kho: {slugs}"
+    idea = int(parts[2]) - 1 if len(parts) > 2 and parts[2].isdigit() else None
+    job = edu_auto.make_now(parts[0], int(parts[1]), idea, "tg" if ctx.source == "tg" else "web", chat_id=ctx.chat_id)
+    return f"📚 Đã xếp job #{job.id}: {job.title_hint}"
+
+
+@cmd("edu_scan", "📚 Video học", "Quét mục lục sách (Gemini đọc trang mục lục)", args="<sách>")
+async def _edu_scan(args: str, ctx: Ctx) -> str:
+    from rmvideo.edu import reader
+    meta = await reader.scan_toc(args.strip())
+    ls = meta.get("lessons") or []
+    return f"📚 «{meta.get('title')}»: {len(ls)} bài\n" + "\n".join(
+        f"  bài {x['no']}: {x['title']} (tr. PDF {x['page'] + 1})" for x in ls)
+
+
 @cmd("kids_tick", "🧸 Truyện bé", "Chạy ngay một lượt tự động (làm truyện cho khung giờ sắp tới)")
 async def _kids_tick(args: str, ctx: Ctx) -> str:
     import kids_auto
@@ -366,6 +395,36 @@ async def _kids_weekly_now(args: str, ctx: Ctx) -> str:
 
 
 # ---------------- 🎵 Nhạc nền ----------------
+
+@cmd("kids_motion_test", "🧸 Truyện bé", "Đo thử ảnh -> video LTX-Video trên Kaggle (2 clip 5s, ~20-30 phút GPU; chạy nền)",
+     args="[fp16|bf16]")
+async def _kids_motion_test(args: str, ctx: Ctx) -> str:
+    import shutil
+
+    import kaggle_worker
+    why = kaggle_worker.enabled() or await asyncio.to_thread(kaggle_worker.kids_ready)
+    if why:
+        return f"❌ {why}"
+    dtype = "bf16" if "bf16" in args.lower() else "fp16"
+
+    async def work(log: Callable[[str], None]) -> str:
+        from rmvideo.kids import motion
+        tmp = tempfile.mkdtemp(prefix="motion_")
+        try:
+            res = await kaggle_worker.produce(kaggle_worker.motion_test_spec(dtype), tmp, on_step=log)
+            from state import BASE_DIR
+            keep = os.path.join(BASE_DIR, "samples", "kids_motion")
+            os.makedirs(keep, exist_ok=True)
+            for name, path in {**(res.get("files") or {}), "output.mp4": res["video"]}.items():
+                shutil.move(path, os.path.join(keep, name))
+            log(motion.report_text(res.get("report") or {}))
+            log(f"Clip + ảnh + report.json ở {keep} trên máy bot, và ở tab Output của notebook "
+                f"{kaggle_worker.SLUG_KIDS} trên kaggle.com (xem bằng mắt)")
+            return "ok"
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return _background(ctx, "đo thử ảnh -> video truyện bé", work)
+
 
 @cmd("kids_bgm", "🎵 Nhạc nền", "Làm đủ kho nhạc Lyria cho truyện bé (chạy nền)")
 async def _kids_bgm(args: str, ctx: Ctx) -> str:
