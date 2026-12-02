@@ -195,7 +195,10 @@ def _patch(key: str, **fields: Any) -> dict:
 
 def paused(ch: str, st: dict | None = None) -> dict:
     """Lần dừng còn hiệu lực của kênh ({} = không dừng): đổi khoá (kết nối lại, sửa secret) là hết dừng."""
-    p = (st or load_state())["paused"].get(ch) or {}
+    st = st or load_state()
+    p = st["paused"].get(ch) or {}
+    if p.get("same") and not same_account(ch, st):  # 1.13.1: hai kênh đã tách tài khoản
+        return {}
     return p if p and p.get("fp") == key_fp(ch) else {}
 
 
@@ -206,7 +209,10 @@ def connected(ch: str) -> bool:
 
 def handles(ch: str) -> bool:
     """API lo video mới của kênh: gói đăng TikTok (tiktok_kit) nhường. Kết nối đang dừng thì gói đăng lo như cũ."""
-    return connected(ch) and not paused(ch)
+    if not connected(ch):
+        return False
+    st = load_state()
+    return not paused(ch, st) and not same_account(ch, st)
 
 
 def cut16(text: str, n: int = CAPTION_MAX) -> str:
@@ -275,6 +281,8 @@ def _remember_token(ch: str, d: dict, now: float) -> None:
         info["rt_exp"] = now + float(d["refresh_expires_in"])
     if d.get("scope"):
         info["scope"] = sorted(s for s in str(d["scope"]).split(",") if s)
+    if d.get("open_id"):                            # token xoay vòng: vẫn biết tài khoản nào (chặn hai kênh chung một)
+        info.update(open_id=str(d["open_id"]), fp=key_fp(ch))
     save_state(st)
 
 
@@ -415,6 +423,28 @@ def _other(ch: str) -> str:
     return next(c for c in CHANNELS if c != ch)
 
 
+def _open_id(ch: str, st: dict) -> str:
+    """open_id tài khoản TikTok đang nối với kênh ("" = chưa biết, hay đã đổi token mà chưa đọc lại tài khoản)."""
+    rec = st["channels"].get(ch) or {}
+    if not refresh_token(ch) or (rec.get("fp") and rec["fp"] != key_fp(ch)):
+        return ""
+    return str(rec.get("open_id") or "")
+
+
+def same_account(ch: str, st: dict | None = None) -> str:
+    """1.13.1: lý do giữ video ("" = không) khi kênh bếp và kênh bé cùng nối MỘT tài khoản TikTok: đăng tiếp thì video
+    bếp lẫn sang tài khoản truyện bé (và ngược lại)."""
+    st = st or load_state()
+    o = _other(ch)
+    a = _open_id(ch, st)
+    if not a or a != _open_id(o, st):
+        return ""
+    name = (st["channels"].get(ch) or {}).get("name") or (st["channels"].get(o) or {}).get("name") or "?"
+    return (f"{CHANNELS[ch]['vi']} và {CHANNELS[o]['vi']} đang cùng kết nối một tài khoản TikTok «{name}» — bot không "
+            "gửi để video bếp không lẫn sang tài khoản truyện bé (và ngược lại). Bấm «🎵 Kết nối TikTok» ở bên bị chọn "
+            "nhầm và đăng nhập đúng tài khoản")
+
+
 async def finish(state: str, code: str, session: aiohttp.ClientSession | None = None,
                  now: float | None = None) -> tuple[str, str, str]:
     """TikTok chuyển về /tiktok/callback: đổi mã lấy refresh token, lưu vào cài đặt. Trả (kênh, tên tài khoản, cảnh báo)."""
@@ -451,15 +481,16 @@ async def finish(state: str, code: str, session: aiohttp.ClientSession | None = 
     _ACCESS[ch] = (at, now + float(d.get("expires_in") or 3600), key_fp(ch))
     st = load_state()
     open_id = str(d.get("open_id") or "")
-    st["channels"][ch] = {"open_id": open_id, "name": name, "scope": sorted(granted), "at": now,
+    st["channels"][ch] = {"open_id": open_id, "name": name, "scope": sorted(granted), "at": now, "fp": key_fp(ch),
                           **({"rt_exp": now + float(d["refresh_expires_in"])} if d.get("refresh_expires_in") else {})}
     st["paused"].pop(ch, None)
     st["direct_off"].pop(ch, None)
     save_state(st)
     o = _other(ch)
     warn = []
-    if open_id and (st["channels"].get(o) or {}).get("open_id") == open_id and refresh_token(o):
-        warn.append(f"⚠️ Tài khoản này đang dùng cho cả {CHANNELS[o]['vi']}: hai kênh nên là hai tài khoản TikTok khác nhau.")
+    if same_account(ch, st):
+        warn.append(f"⚠️ Tài khoản này đang dùng cho cả {CHANNELS[o]['vi']}: bot KHÔNG gửi video lên cả hai kênh tới khi "
+                    "mỗi bên là một tài khoản TikTok riêng (bấm «🎵 Kết nối TikTok» ở bên bị chọn nhầm).")
     if mode() == "direct" and granted and PUBLISH not in granted:
         warn.append("ℹ️ Chưa có quyền đăng thẳng (video.publish): bot gửi nháp vào hộp thư TikTok.")
     logging.info("TikTok: đã kết nối %s với tài khoản «%s»", CHANNELS[ch]["vi"], name)
@@ -475,14 +506,19 @@ async def check(ch: str, session: aiohttp.ClientSession | None = None) -> str:
     s = session or _session()
     try:
         tok = await access_token(ch, s)
-        name = str((await user_info(tok, s)).get("display_name") or "?")
+        u = await user_info(tok, s)
+        name = str(u.get("display_name") or "?")
     finally:
         if own:
             await s.close()
     st = load_state()
-    st["channels"][ch] = {**(st["channels"].get(ch) or {}), "name": name}
+    st["channels"][ch] = {**(st["channels"].get(ch) or {}), "name": name,
+                          **({"open_id": str(u["open_id"]), "fp": key_fp(ch)} if u.get("open_id") else {})}
     st["paused"].pop(ch, None)                      # «Thử TikTok» được: chạy tiếp
     save_state(st)
+    same = same_account(ch, st)
+    if same:
+        raise TTError(same)
     return name
 
 
@@ -636,11 +672,15 @@ def _manual(it: dict) -> str:
     return (f"Đăng tay: tải video {it.get('link') or '(trên web panel)'} rồi đăng trong TikTok, chữ đăng ở tin kế tiếp.")
 
 
-async def _pause(ch: str, why: str, fp: str, now: float, name: str) -> None:
+async def _pause(ch: str, why: str, fp: str, now: float, name: str, same: bool = False) -> None:
     from state import notify_admin
     st = load_state()
-    st["paused"][ch] = {"why": why, "fp": fp, "at": now}
+    st["paused"][ch] = {"why": why, "fp": fp, "at": now, **({"same": True} if same else {})}
     save_state(st)
+    if same:
+        await notify_admin(f"⛔ TikTok ({CHANNELS[ch]['vi']}) chưa gửi: {why}. ({name} vẫn giữ, tự gửi khi sửa xong; "
+                           "trong lúc chờ, video mới đi theo gói đăng TikTok qua Telegram / Zoom.)")
+        return
     await notify_admin(f"⛔ TikTok ({CHANNELS[ch]['vi']}) đã dừng: {why}. Bấm «🎵 Kết nối TikTok» trên web để kết nối lại "
                        f"({name} vẫn giữ để gửi). Trong lúc chờ, video mới đi theo gói đăng TikTok qua Telegram / Zoom.")
 
@@ -665,8 +705,12 @@ async def _upload_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
         _patch(key, status="failed", why="file video không còn trên máy")
         await notify_admin(f"⚠️ TikTok ({vi}): {name} không còn file trên máy, bỏ qua.")
         return f"{vi}: {name} không còn file"
-    _patch(key, status="uploading", started=now)
     fp = key_fp(ch)
+    same = same_account(ch)
+    if same:                                        # 1.13.1: không gửi video bếp sang tài khoản truyện bé
+        await _pause(ch, same, fp, now, name, same=True)
+        return f"{vi}: {name} giữ lại (hai kênh cùng một tài khoản TikTok)"
+    _patch(key, status="uploading", started=now)
     size = os.path.getsize(path)
     try:
         tok = await access_token(ch, s, margin=1800)
@@ -842,8 +886,10 @@ async def _tick(now: float, session: aiohttp.ClientSession | None) -> str:
         # có _LOCK nên không lượt nào đang tải: «uploading» còn lại là bot bị dừng giữa chừng -> lượt sau hỏi publish_id
         _patch(it["key"], status="pending", why="bot dừng giữa lúc tải lên, tải tiếp", next_try=0)
     st = load_state()
-    if any(ch not in CHANNELS or p.get("fp") != key_fp(ch) for ch, p in st["paused"].items()):
-        st["paused"] = {ch: p for ch, p in st["paused"].items() if ch in CHANNELS and p.get("fp") == key_fp(ch)}
+    def keep(ch: str, p: dict) -> bool:             # đổi khoá, hay hết cảnh hai kênh chung tài khoản: chạy tiếp
+        return ch in CHANNELS and p.get("fp") == key_fp(ch) and not (p.get("same") and not same_account(ch, st))
+    if any(not keep(ch, p) for ch, p in st["paused"].items()):
+        st["paused"] = {ch: p for ch, p in st["paused"].items() if keep(ch, p)}
         save_state(st)
     old = [i for i in st["items"] if i.get("status") == "pending" and float(i.get("created") or now) < now - PENDING_MAX_AGE]
     for i in old:
@@ -888,7 +934,10 @@ def status_lines(ch: str, now: float | None = None) -> list[str]:
     head = (f"🎵 TikTok (API, {how}): tài khoản «{info.get('name') or '?'}» | nháp đã gửi {count['inbox']}, đã đăng "
             f"{count['posted']}, chờ {count['wait']}" + (f", lỗi {count['bad']}" if count["bad"] else ""))
     p = paused(ch, st)
-    if p:
+    same = same_account(ch, st)
+    if same:
+        head += f" | ⛔ {same} (tạm gửi gói đăng qua Telegram)"
+    elif p:
         head += f" | DỪNG: {p.get('why', '')} — bấm «🎵 Kết nối TikTok» lại (tạm gửi gói đăng qua Telegram)"
     lines = [head]
     off = st["direct_off"].get(ch) or {}

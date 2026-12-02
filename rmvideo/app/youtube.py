@@ -71,6 +71,10 @@ KEEP_ITEMS = 300
 # THUMB_TRIES lần. YouTube từ chối hẳn (403: kênh chưa xác minh số điện thoại / chưa được đặt ảnh bìa Shorts) thì thôi đặt
 # cho kênh đó THUMB_OFF giây và báo admin một lần.
 THUMB_WAIT, THUMB_RETRY, THUMB_TRIES, THUMB_OFF = 10 * 60, 15 * 60, 8, 7 * 86400
+# 1.13.1: kênh bếp và kênh bé PHẢI là hai kênh YouTube khác nhau. Trước khi tải lên hỏi lại token đang trỏ kênh nào (1 đơn
+# vị hạn mức, tối đa mỗi CHANNEL_CHECK giây một lần mỗi kênh); trùng kênh của bên kia thì không tải lên cả hai, báo admin
+# (trước đây chỉ cảnh báo lúc kết nối rồi vẫn đăng: chọn nhầm kênh ở trang Google là video bếp lên kênh bé).
+CHANNEL_CHECK = 6 * 3600
 PENDING_MAX_AGE = 3 * 86400    # chờ quá 3 ngày (kênh dừng mà chưa kết nối lại): bỏ, để storage được dọn file
 # 401 / authError KHÔNG nằm đây: access token hết hạn giữa lúc tải (PUT tới 30 phút) cũng trả 401 -> bỏ token trong bộ
 # nhớ, thử lại như lỗi thường; refresh token bị thu hồi thì máy chủ OAuth trả invalid_grant -> dừng kênh.
@@ -498,6 +502,48 @@ def _other(ch: str) -> str:
     return next(c for c in CHANNELS if c != ch)
 
 
+def _short(ch: str) -> str:
+    return "kênh bếp" if ch == "cook" else "kênh bé"
+
+
+def same_channel(ch: str, st: dict | None = None) -> str:
+    """Lý do không được tải lên kênh `ch` vì hai kết nối (bếp / bé) đang trỏ CÙNG một kênh YouTube ("" = không trùng)."""
+    st = st or load_state()
+    o = _other(ch)
+    a, b = st["channels"].get(ch) or {}, st["channels"].get(o) or {}
+    # chỉ tin thông tin hỏi bằng token hiện tại (dán token khác tay thì lần tải sau hỏi lại)
+    if not (refresh_token(ch) and refresh_token(o) and a.get("id") and a.get("id") == b.get("id")
+            and a.get("fp") == key_fp(ch) and b.get("fp") == key_fp(o)):
+        return ""
+    return (f"{CHANNELS[ch]['vi']} và {CHANNELS[o]['vi']} đang cùng kết nối một kênh YouTube «{a.get('title') or a['id']}» "
+            "— bot không tải lên để video bếp không lẫn sang kênh bé (và ngược lại). Bấm «▶️ Kết nối YouTube "
+            f"{_short(ch)}» hoặc «▶️ Kết nối YouTube {_short(o)}» (bên bị chọn nhầm) và chọn đúng kênh ở trang Google")
+
+
+async def _verify_channel(ch: str, s: aiohttp.ClientSession, now: float) -> None:
+    """Trước khi tải lên: hỏi lại token của kênh đang trỏ kênh YouTube nào (lưu vào youtube.json), trùng kênh của bên kia
+    thì ném YTError(fatal, reason="sameChannel"). Hỏi lỗi (mạng, token cũ thiếu quyền đọc): dùng thông tin đã lưu."""
+    for c in (ch, _other(ch)):                      # bên kia đổi token mà chưa hỏi lại: hỏi luôn
+        info = load_state()["channels"].get(c) or {}
+        if c != ch and (not refresh_token(c) or info.get("fp") == key_fp(c)):
+            continue
+        if info.get("id") and info.get("fp") == key_fp(c) and now - float(info.get("checked") or 0) < CHANNEL_CHECK:
+            continue
+        try:
+            yt_id, title = await channel_info(await access_token(c, s), s)
+        except Exception as e:
+            logging.info("YouTube: chưa hỏi được %s đang trỏ kênh nào (%s), dùng thông tin đã lưu", CHANNELS[c]["vi"],
+                         str(e)[:120])
+            continue
+        st = load_state()
+        st["channels"][c] = {**(st["channels"].get(c) or {}), "id": yt_id, "title": title, "fp": key_fp(c),
+                             "checked": now}
+        save_state(st)
+    why = same_channel(ch)
+    if why:
+        raise YTError(why, reason="sameChannel", fatal=True)
+
+
 async def finish(state: str, code: str, session: aiohttp.ClientSession | None = None,
                  now: float | None = None) -> tuple[str, str, str]:
     """Google chuyển về /youtube/callback: đổi mã lấy refresh token, lưu vào cài đặt. Trả (kênh, tên kênh YouTube,
@@ -531,13 +577,14 @@ async def finish(state: str, code: str, session: aiohttp.ClientSession | None = 
     config.save_settings({CHANNELS[ch]["key"]: rt})
     _ACCESS[ch] = (at, now + float(d.get("expires_in") or 3600), key_fp(ch))
     st = load_state()
-    st["channels"][ch] = {"id": yt_id, "title": title, "at": now}
+    st["channels"][ch] = {"id": yt_id, "title": title, "at": now, "fp": key_fp(ch), "checked": now}
     st["paused"].pop(ch, None)
     save_state(st)
     o = _other(ch)
     warn = ""
-    if (st["channels"].get(o) or {}).get("id") == yt_id and refresh_token(o):
-        warn = f"⚠️ Kênh này đang dùng cho cả {CHANNELS[o]['vi']}: hai kênh nên là hai kênh YouTube khác nhau."
+    if same_channel(ch, st):
+        warn = (f"⚠️ Kênh «{title}» đang dùng cho cả {CHANNELS[o]['vi']}: bot KHÔNG tải video lên cả hai kênh tới khi "
+                f"mỗi bên là một kênh YouTube riêng. Bấm lại «▶️ Kết nối YouTube» ở bên bị chọn nhầm và chọn đúng kênh.")
     logging.info("YouTube: đã kết nối %s với kênh «%s» (%s)", CHANNELS[ch]["vi"], title, yt_id)
     return ch, title, warn
 
@@ -556,9 +603,13 @@ async def check(ch: str, session: aiohttp.ClientSession | None = None) -> str:
         if own:
             await s.close()
     st = load_state()
-    st["channels"][ch] = {**(st["channels"].get(ch) or {}), "id": yt_id, "title": title}
+    st["channels"][ch] = {**(st["channels"].get(ch) or {}), "id": yt_id, "title": title, "fp": key_fp(ch),
+                          "checked": time.time()}
     st["paused"].pop(ch, None)                      # «Thử YouTube» được: chạy tiếp (vd vừa bật API trên Google Cloud)
     save_state(st)
+    why = same_channel(ch, st)
+    if why:
+        raise YTError(why)
     return title
 
 
@@ -616,16 +667,26 @@ def _name(it: dict) -> str:
     return str(it.get("label") or f"video #{it.get('job')}")
 
 
+def cover_for(job: Any, path: str) -> str:
+    """Ảnh bìa của đúng video `path` trong job.parts (nhãn «Ảnh bìa» cho «Video», «Ảnh bìa <nhãn>» cho phần khác),
+    không có thì ảnh bìa đầu tiên; "" nếu job không có ảnh bìa."""
+    parts = [p for p in getattr(job, "parts", None) or [] if os.path.isfile(str(p.get("path") or ""))]
+    lab = next((str(p.get("label") or "") for p in parts if p.get("path") == path), "")
+    want = ("Ảnh bìa" if lab in ("", "Video") else f"Ảnh bìa {lab}")
+    covers = [p for p in parts if str(p.get("label", "")).startswith("Ảnh bìa")]
+    hit = next((p for p in covers if p.get("label") == want), covers[0] if covers else None)
+    return str(hit["path"]) if hit else ""
+
+
 def after_facebook(ch: str, job: Any, path: str, title: str, desc: str, when: float | None) -> bool:
     """Gọi sau khi Fanpage đã nhận bài: xếp video lên YouTube theo giờ của kênh (slot_for: kênh bé có khung YouTube riêng,
     không thì cùng giờ hẹn Facebook) kèm thẻ tìm kiếm. Lỗi gì cũng không làm hỏng bài Facebook."""
     try:
         t, d = texts(str(getattr(job, "post", "") or ""), title, desc)
         at = slot_for(ch, when)
-        thumb = ""
-        if ch == "kids":                          # 1.7.0: ảnh bìa riêng (sạch, không phụ đề) — đặt sau khi YouTube xử lý xong
-            thumb = next((str(p.get("path") or "") for p in getattr(job, "parts", None) or []
-                          if str(p.get("label", "")).startswith("Ảnh bìa") and os.path.isfile(str(p.get("path") or ""))), "")
+        # ảnh bìa riêng đặt sau khi YouTube xử lý xong: kênh bé (1.7.0, ảnh sạch không phụ đề); kênh bếp (1.13.1): ảnh bìa
+        # của đúng bản đăng («Ảnh bìa Bản ngắn» cho bản ngắn), như ảnh bìa bài Fanpage
+        thumb = cover_for(job, path)
         ok = enqueue(ch, int(job.id), path, t, d, at, tags=video_tags(ch, d), thumb=thumb)
         if ok:
             logging.info("YouTube: xếp video #%s lên %s%s", job.id, CHANNELS[ch]["vi"],
@@ -655,9 +716,13 @@ async def _tick(now: float, session: aiohttp.ClientSession | None) -> str:
         # thì tải tiếp; chưa có phiên thì chưa gửi byte nào, tải lại từ đầu không trùng.
         _patch(it["key"], status="pending", why="bot dừng giữa lúc tải lên, tải tiếp", next_try=0)
     st = load_state()
-    if any(ch not in CHANNELS or p.get("fp") != key_fp(ch) for ch, p in st["paused"].items()):
-        st["paused"] = {ch: p for ch, p in st["paused"].items() if ch in CHANNELS and p.get("fp") == key_fp(ch)}
-        save_state(st)                              # khoá đã đổi (kết nối lại / dán tay / sửa secret): chạy tiếp
+
+    def keep(ch: str, p: dict) -> bool:
+        # khoá đã đổi (kết nối lại / dán tay / sửa secret): chạy tiếp; dừng vì trùng kênh: bên kia đã sửa thì chạy tiếp
+        return ch in CHANNELS and p.get("fp") == key_fp(ch) and not (p.get("same") and not same_channel(ch, st))
+    if any(not keep(ch, p) for ch, p in st["paused"].items()):
+        st["paused"] = {ch: p for ch, p in st["paused"].items() if keep(ch, p)}
+        save_state(st)
     old = [i for i in st["items"] if i.get("status") == "pending" and float(i.get("created") or now) < now - PENDING_MAX_AGE]
     for i in old:
         _patch(i["key"], status="failed", why=f"chờ quá {PENDING_MAX_AGE // 86400} ngày chưa tải lên được, bỏ")
@@ -702,6 +767,7 @@ async def _upload_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
     fp = key_fp(ch)                                 # trước khi await: kết nối lại giữa lúc tải không bị dừng nhầm
     info: dict = {}
     try:
+        await _verify_channel(ch, s, now)
         fresh = float(it.get("session_at") or 0) > now - SESSION_TTL
         vid = await upload(ch, it["path"], it["title"], it.get("desc") or "", it.get("when"), s, now, info,
                            resume_url=str(it.get("session_url") or "") if fresh else "",
@@ -716,10 +782,14 @@ async def _upload_one(it: dict, now: float, s: aiohttp.ClientSession) -> str:
         if err is not None and err.fatal:
             _patch(key, status="pending", why=why)
             st = load_state()
-            st["paused"][ch] = {"why": why, "fp": fp, "at": t}
+            same = err.reason == "sameChannel"
+            st["paused"][ch] = {"why": why, "fp": fp, "at": t, **({"same": True} if same else {})}
             save_state(st)
-            await notify_admin(f"⛔ YouTube ({vi}) đã dừng: {why}. Bấm «▶️ Kết nối YouTube» trên web để kết nối lại, hoặc "
-                               f"sửa xong cài đặt thì bấm «Thử YouTube» ({name} vẫn giữ để đăng).")
+            if same:
+                await notify_admin(f"⛔ YouTube ({vi}) chưa tải lên: {why}. ({name} vẫn giữ, tự đăng khi sửa xong.)")
+            else:
+                await notify_admin(f"⛔ YouTube ({vi}) đã dừng: {why}. Bấm «▶️ Kết nối YouTube» trên web để kết nối lại, "
+                                   f"hoặc sửa xong cài đặt thì bấm «Thử YouTube» ({name} vẫn giữ để đăng).")
             return f"{vi}: dừng ({why})"
         if err is not None and err.later:
             _patch(key, status="pending", why=why, next_try=t + LATER)
@@ -842,7 +912,10 @@ def status_lines(ch: str, now: float | None = None) -> list[str]:
     head = f"▶️ YouTube: kênh «{info.get('title') or '?'}» | đã đăng {len(done)}, chờ {len(wait)}" + \
            (f", lỗi {len(bad)}" if bad else "")
     p = st["paused"].get(ch)
-    if p:
+    same = same_channel(ch, st)
+    if same:
+        head += f" | ⛔ {same}"
+    elif p:
         head += f" | DỪNG: {p.get('why', '')} — bấm «▶️ Kết nối YouTube» lại"
     lines = [head]
     fut = [i for i in done if float(i.get("publish") or 0) > now]

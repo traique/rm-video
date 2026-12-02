@@ -687,16 +687,13 @@ def _post_text(job) -> tuple:
 
 
 def _output_files(job) -> tuple:
+    from rmvideo.app.youtube import cover_for
     short = next((p["path"] for p in job.parts if p.get("label") == SHORT_LABEL and os.path.exists(p["path"])), "")
     if short and config.AUTO_POST_VERSION != "full":     # bản ngắn ≤ 90s: đăng Reels (lan toả tốt hơn video thường)
-        thumb = next((p["path"] for p in job.parts if str(p.get("label", "")).startswith("Ảnh bìa")
-                      and os.path.exists(p["path"])), "")
-        return short, thumb
+        return short, cover_for(job, short)              # 1.13.1: ảnh bìa của bản ngắn (không có thì ảnh bìa chính)
     video = next((p["path"] for p in job.parts if p.get("label") == "Video" and os.path.exists(p["path"])), "")
     video = video or (job.output if job.output and os.path.exists(job.output) else "")
-    thumb = next((p["path"] for p in job.parts if str(p.get("label", "")).startswith("Ảnh bìa")
-                  and os.path.exists(p["path"])), "")
-    return video, thumb
+    return video, cover_for(job, video)
 
 
 RETRY_AFTER = 6 * 3600         # video / kênh / lượt xem đọc lỗi: thử lại sau 6 giờ, không gọi Facebook mỗi 2 phút

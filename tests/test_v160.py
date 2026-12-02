@@ -273,7 +273,7 @@ async def _run_with(monkeypatch, app, coro_fn):
 def test_long_item_uploads_with_label_link_and_thumbnail(wk, monkeypatch, tmp_path, thumb_status):
     sent = wk
     monkeypatch.setattr(youtube, "_ACCESS", {})
-    monkeypatch.setattr(youtube, "refresh_token", lambda ch: "RT-kids")
+    monkeypatch.setattr(youtube, "refresh_token", lambda ch: "RT-kids" if ch == "kids" else "")   # chỉ kênh bé
     monkeypatch.setattr(youtube, "client", lambda: ("id", "sec"))
     v, j = tmp_path / "tt.mp4", tmp_path / "tt.jpg"
     v.write_bytes(b"v" * 2000)
@@ -365,7 +365,7 @@ def test_compilation_number_survives_trimmed_history(wk, monkeypatch):
 
 def test_long_uploads_status(monkeypatch, wk):
     monkeypatch.setattr(youtube, "_ACCESS", {})
-    monkeypatch.setattr(youtube, "refresh_token", lambda ch: "RT-kids")
+    monkeypatch.setattr(youtube, "refresh_token", lambda ch: "RT-kids" if ch == "kids" else "")   # chỉ kênh bé
     monkeypatch.setattr(youtube, "client", lambda: ("id", "sec"))
     app = web.Application()
 

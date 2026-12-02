@@ -19,7 +19,9 @@ def _cfg(monkeypatch, tmp_path):
     monkeypatch.setattr(autopost, "STATE_FILE", str(tmp_path / "ap.json"))
     monkeypatch.setattr(autopost, "_POSTED", {})     # test khác tạo JobQueue mới -> số job đánh lại từ đầu
     for k, v in (("AUTO_POST", "1"), ("AUTO_SOURCES", "duynauan"), ("AUTO_PER_DAY", "2"), ("AUTO_TIMES", ""),
-                 ("AUTO_MODE", "cook"), ("FB_PAGE_ID", "111"), ("FB_PAGE_TOKEN", "tok"), ("TTS_PROVIDER", "edge")):
+                 ("AUTO_MODE", "cook"), ("FB_PAGE_ID", "111"), ("FB_PAGE_TOKEN", "tok"), ("TTS_PROVIDER", "edge"),
+                 # test lưu cài đặt (save_settings) đổi luôn hai giá trị này: ghim để trả lại, không lây sang test sau
+                 ("AUTO_PLATFORMS", "facebook,tiktok"), ("AUTO_TIKTOK_SOURCES", "")):
         monkeypatch.setattr(config, k, v)
 
 

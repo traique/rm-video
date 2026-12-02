@@ -265,6 +265,10 @@ Cài đặt một lần:
 5. Mục 🤖 Tự động đăng bấm **▶️ Kết nối YouTube kênh bếp**, mục 🧸 Truyện bé bấm **▶️ Kết nối YouTube kênh bé** (nhập lại
    mật khẩu web) → Google chọn tài khoản / kênh → Cho phép. Google báo «ứng dụng chưa được xác minh» thì bấm *Nâng cao →
    Đi tới …* (ứng dụng của chính bạn). Bot lưu `YT_REFRESH_TOKEN` / `KIDS_YT_REFRESH_TOKEN`.
+   **Kênh bếp và kênh bé phải là hai kênh YouTube khác nhau** (một tài khoản Google có thể có nhiều kênh: trang Google
+   hỏi chọn kênh nào thì chọn đúng kênh). 1.13.1: trước mỗi lần tải lên bot hỏi lại token đang trỏ kênh nào; hai kết nối
+   cùng một kênh thì bot **không tải lên cả hai**, báo admin ⛔ và giữ video — bấm kết nối lại bên bị chọn nhầm là tự tải
+   tiếp. TikTok (cùng một tài khoản cho hai kênh) và Fanpage (`KIDS_FB_PAGE_ID` trùng `FB_PAGE_ID`) cũng chặn như vậy.
 
 Hạn mức: từ 1/6/2026 việc tải lên có hạn mức riêng 100 lần / ngày / dự án; từ 2/11/2026 dự án chưa qua kiểm duyệt
 không còn bị ép video riêng tư. Lỗi tạm thì thử lại sau 5 → 40 phút (5 lần), hết hạn mức thử lại sau 6 giờ, token bị

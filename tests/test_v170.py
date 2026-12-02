@@ -238,7 +238,7 @@ def yt(monkeypatch, tmp_path):
     monkeypatch.setattr(youtube, "STATE_FILE", str(tmp_path / "youtube.json"))
     monkeypatch.setattr(youtube, "missing", lambda ch: "")
     monkeypatch.setattr(youtube, "_ACCESS", {})
-    monkeypatch.setattr(youtube, "refresh_token", lambda ch: "RT-kids")
+    monkeypatch.setattr(youtube, "refresh_token", lambda ch: "RT-kids" if ch == "kids" else "")   # chỉ kênh bé
     monkeypatch.setattr(youtube, "client", lambda: ("id", "sec"))
     sent: list = []
 
@@ -302,4 +302,4 @@ def test_after_facebook_passes_kids_cover(yt, monkeypatch, tmp_path):
     assert it["thumb"] == j and it["title"] == "Ai làm giỏ lăn?"
     job2 = SimpleNamespace(id=6, post="", parts=[{"label": "Ảnh bìa", "path": j}])
     assert youtube.after_facebook("cook", job2, v, "T", "d", None)
-    assert "thumb" not in youtube.load_state()["items"][-1]                  # kênh bếp như cũ
+    assert youtube.load_state()["items"][-1]["thumb"] == j                   # 1.13.1: kênh bếp cũng đặt ảnh bìa

@@ -127,6 +127,9 @@ def enabled(st: dict | None = None) -> str:
         return "KIDS_AUTO đang tắt (bật ở Cài đặt → 🧸 Truyện bé khi đã soát vài video)"
     if not config.KIDS_FB_PAGE_ID.strip() or not config.KIDS_FB_PAGE_TOKEN.strip():
         return "thiếu KIDS_FB_PAGE_ID / KIDS_FB_PAGE_TOKEN (Fanpage riêng của kênh truyện bé)"
+    if config.KIDS_FB_PAGE_ID.strip() == (config.FB_PAGE_ID or "").strip():      # 1.13.1: không đăng chung Page bếp
+        return ("KIDS_FB_PAGE_ID đang trùng FB_PAGE_ID (Fanpage kênh bếp): truyện bé cần một Fanpage riêng — sửa ở "
+                "Cài đặt → API")
     import kaggle_worker
     why = kaggle_worker.enabled()
     return f"truyện bé cần Kaggle: {why}" if why else ""

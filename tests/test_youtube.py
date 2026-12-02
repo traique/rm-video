@@ -51,8 +51,11 @@ def _fake_google(calls: list, flags: dict) -> web.Application:
                                   "scope": " ".join(youtube.SCOPES)})
 
     async def channels(req):
-        calls.append(("channels", req.headers["Authorization"], req.query["mine"]))
-        return web.json_response({"items": [{"id": flags.get("chan", "UC1"), "snippet": {"title": "Bếp Đong Đủ"}}]})
+        auth = req.headers["Authorization"]
+        calls.append(("channels", auth, req.query["mine"]))
+        # mỗi refresh token một kênh riêng (1.13.1: bếp / bé trùng kênh thì không tải lên); mã đổi lần đầu (AT1): UC1
+        chan = flags.get("chan") or ("UC1" if auth == "Bearer AT1" else "UC-" + auth.removeprefix("Bearer AT-"))
+        return web.json_response({"items": [{"id": chan, "snippet": {"title": flags.get("title", "Bếp Đong Đủ")}}]})
 
     async def init(req):
         body = await req.json()

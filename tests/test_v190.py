@@ -103,7 +103,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(yi, "STATE_FILE", str(tmp_path / "yt_insights.json"))
     monkeypatch.setattr(youtube, "missing", lambda ch: "")
     monkeypatch.setattr(youtube, "_ACCESS", {})
-    monkeypatch.setattr(youtube, "refresh_token", lambda ch: "RT-kids")
+    monkeypatch.setattr(youtube, "refresh_token", lambda ch: "RT-kids" if ch == "kids" else "")   # chỉ kênh bé
     monkeypatch.setattr(youtube, "client", lambda: ("id", "sec"))
     monkeypatch.setattr(config, "KIDS_LEARN", "1", raising=False)
     sent: list = []

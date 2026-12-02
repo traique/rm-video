@@ -13,6 +13,27 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.13.1 — 🔒 Kênh bếp và kênh bé không bao giờ đăng lẫn nhau; soát lại toàn bộ quy trình bếp (02/12/2026)
+
+Yêu cầu 02/12: «phần bếp thì đăng kênh YouTube riêng chứ không chung kênh bé; kiểm tra toàn bộ quy trình lại một lần nữa».
+Soát mã: mọi chỗ xếp video (tự đăng bếp, truyện bé, video tổng hợp tuần) đều gọi đúng kênh (`cook` / `kids`) với token
+riêng (`YT_REFRESH_TOKEN` / `KIDS_YT_REFRESH_TOKEN`). Chỗ còn hở là bấm kết nối mà chọn CÙNG một kênh YouTube cho cả hai
+(trước đây chỉ cảnh báo một lần lúc kết nối, rồi vẫn tải lên) — nay chặn hẳn:
+- **YouTube** (`youtube.same_channel`, `_verify_channel`): trước mỗi lần tải lên hỏi lại token của kênh (và của bên kia nếu
+  token vừa đổi) đang trỏ kênh YouTube nào (lưu `channels` kèm dấu token, hỏi lại sau 6 giờ). Hai bên cùng một kênh: không
+  tải lên cả hai, giữ video, báo admin ⛔ «… đang cùng kết nối một kênh YouTube «…»», dòng trạng thái hiện ⛔; kết nối lại
+  bên bị chọn nhầm (token đổi) là tự tải tiếp, mỗi video lên đúng kênh. «Thử YouTube» cũng báo lỗi khi trùng. Không hỏi
+  được kênh (mạng, token cũ) thì dùng thông tin đã lưu, không chặn nhầm.
+- **TikTok** (`tiktok.same_account`): như YouTube theo `open_id` (ghi cả khi TikTok xoay vòng refresh token); trong lúc
+  giữ, video mới đi theo gói đăng TikTok qua Telegram như khi kết nối dừng.
+- **Facebook**: `KIDS_FB_PAGE_ID` trùng `FB_PAGE_ID` thì truyện bé tự động không chạy (lý do hiện ở trạng thái).
+- **Ảnh bìa**: YouTube kênh bếp nay cũng đặt ảnh bìa riêng (trước chỉ kênh bé) và bài Fanpage bản ngắn lấy đúng
+  «Ảnh bìa Bản ngắn» (`youtube.cover_for`; không có thì ảnh bìa chính).
+- Chạy thử trọn một job bếp 47 giây (AI giả, ffmpeg thật, mặc định mới): chữ móc từ khung 0, logo suốt video, 24 khúc
+  đổi cỡ khung ~2 giây, hết video không màn kết (lặp liền), dựng 48 giây trên 4 nhân.
+- Test: sửa fixture tự đăng để cài đặt lưu trong test không lây sang test sau (`AUTO_PLATFORMS`, `AUTO_TIKTOK_SOURCES`:
+  3 test 1.13.0 lỗi khi chạy chung một tiến trình với `test_autopost.py`); TikTok giả trả `open_id` theo tài khoản.
+
 ## 1.13.0 — 🍳 Video bếp học từ truyện bé: kết lặp, đổi khung nhanh gấp đôi mà ít RAM hơn, tự đăng không dừng vì lỗi mạng (02/12/2026)
 
 Yêu cầu 02/12: «làm phần video bếp giống với bé … sinh động hơn, đẹp và hay hơn bản gốc; phần Big LaMa chưa thấy áp dụng».
