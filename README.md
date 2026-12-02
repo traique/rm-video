@@ -66,6 +66,10 @@ Gõ `setup_offline` vào console (~185MB, kiểm SHA-256; gỡ bằng `remove_of
   → che mờ như cũ, job không hỏng. Dải OCR tìm thêm sau đó (ngoài dải Kaggle đã xoá) vẫn được che mờ. Đo T4 19/11: dải
   1080×320 chạy nửa cỡ 0,11 giây/khung, chỉ khung có chữ mới vẽ lại → video 90 giây phụ đề suốt ≈ 5 phút GPU (tính vào
   phiên phân tích, mỗi video một lần, có cache).
+  - Chỉ chạy khi đủ 4 điều kiện: bật `TEXT_INPAINT`; job bóc lời + phân tích hình trên Kaggle (`KAGGLE_ANALYZE=1`, Kaggle
+    không bận / không lỗi, video tải lên từ máy cần `PUBLIC_URL`); job bật phụ đề + che chữ gốc (chỉ khi đó mới dò dải
+    chữ); video gốc thật sự có chữ in cứng. 1.13.0: ghi chú cuối job luôn nói rõ «Đã xoá chữ gốc ở N dải bằng LaMa» hoặc
+    «Đã che mờ N dải … — chưa xoá bằng LaMa: <lý do>» (trước đây không có PUBLIC_URL vẫn ghi là đã xoá).
 - **Giọng offline Piper** (`TTS_OFFLINE=1`, mặc định tắt): tầng cuối khi CapCut và edge-tts đều lỗi. Giọng được tinh
   chỉnh từ dữ liệu chỉ cho nghiên cứu: cân nhắc trước khi dùng cho video kiếm tiền.
 
@@ -208,6 +212,10 @@ bấm «Lấy video ngay» để làm luôn. Có link dán thì không cần kê
   một video lỗi 2 lần thì bỏ hẳn; 3 video liên tiếp không đăng được, lỗi token / sai id Page / bị chặn thì dừng hẳn và
   báo Telegram admin; sửa xong gõ `auto_resume` (hoặc bấm nút trên web). File trạng thái hỏng thì giữ bản cũ
   (`autopost.json.bad`) và dừng chờ bạn.
+- 1.13.0 (như truyện bé 1.12.2): job lỗi vì mạng / máy chủ bot (DNS, «Không gọi được Kaggle», máy quá tải) không tính
+  vào chuỗi lỗi và không trừ lượt của video nguồn: chờ 15 → 30 → 60 phút rồi làm lại (`auto_now`: làm ngay), 6 lần liền
+  mới dừng. Dừng vì chuỗi lỗi mà sau đó một video bếp làm xong tốt (kể cả làm tay) thì tự chạy lại; dừng vì Facebook
+  (token, quyền) vẫn phải `auto_resume`.
 
 Lấy `FB_PAGE_TOKEN` (token Page không hết hạn):
 1. developers.facebook.com → My Apps → tạo app (loại Business).
@@ -783,6 +791,11 @@ chọn khác giữ nguyên). Tắt chữ của kênh: nhập `0` (tên kênh, c�
     vi phạm thì tự lùi về `light` và ghi lý do. Chế độ review: `strong` = `light`.
   - Thử trên video thật của nguồn (cánh gà chiên nước mắm, 277 giây, đầu bếp nói liên tục): 42 khúc, đổi cỡ khung 38
     lần, tua 2 đoạn chờ, 277s → 266s; đo chuyển động ~8 giây (4 lõi).
+  - **Nhịp đổi khung** (`REMAKE_PACE`, 1.13.0): `fast` (mặc định) đổi cỡ khung khoảng mỗi 1,2-2,4 giây, cỡ 1.0 / 1.18 /
+    1.06 / 1.28 (cảnh tĩnh 1.0 / 1.25 / 1.1 / 1.35), cảnh cuối gộp thành một cú đẩy cận liền ≥ 3 giây; video quá dài
+    (chạm trần số khúc) thì quãng đó về nhịp vừa. `normal`: 2,5-6 giây như trước. Nhiều khúc (≥ 12) mà khúc cận phải
+    phóng to thì chỉnh màu MỘT lần trên hình gốc trước khi chia khúc, làm nét một lần sau khi ghép: đo 02/12 nguồn
+    1080×1920, 60 khúc: 2,2 GB → 0,61 GB RAM, nhanh như cũ.
 - **Bản ngắn ≤ 90 giây cho Reels** (`SHORT_VERSION=on`, video nấu ăn dài hơn 100 giây): sau khi giao bản đầy đủ, bot
   ra thêm «Bản ngắn» từ cùng video: mỗi bước sơ chế / nấu / bày giữ ít nhất một câu (ưu tiên câu có nguyên liệu,
   con số), đúng thứ tự gốc, điểm danh nguyên liệu kèm thẻ số đã đối chiếu nếu đủ chỗ (ngay trước cảnh cuối), kết bằng cảnh món đẩy cận;
@@ -794,7 +807,11 @@ chọn khác giữ nguyên). Tắt chữ của kênh: nhập `0` (tên kênh, c�
     h264_nvenc thì mã hoá bằng GPU (ghi chú «Mã hoá video bằng GPU»), không thì x264 như cũ (`RM_NVENC=0` để tắt).
     Riêng video truyện bé trên GPU đi theo bitrate (`-b:v 4000k`, trần 5,5 Mbps; 1.6.3) chứ không `-cq`: chế độ CQ của
     nvenc bỏ VBV nên không giữ trần, video 87 giây nặng 81 MB, tải về Botkeep mất tới 49 phút.
-- **Màn kết nối thêm** (bản 43): có tên kênh và video giữ độ dài tự nhiên thì màn kết 2,2 giây được NỐI SAU video
+- **Kết lặp** (`BRAND_ENDING=loop`, mặc định từ 1.13.0, như truyện bé 1.12.0): video hết trên cảnh món thành phẩm (đẩy
+  cận chậm), không màn kết tên kênh, không âm hiệu, không đọc câu chốt `BRAND_CLOSE`; lời dứt trước khung cuối 0,3 giây
+  để video tự lặp về cảnh món ở đầu mà không cắt chữ. Logo kênh vẫn ở góc suốt video. Chữ móc hiện ngay từ khung đầu
+  (trước đây 0,3 giây đầu trống chữ). `BRAND_ENDING=card`: màn kết như dưới.
+- **Màn kết nối thêm** (bản 43, `BRAND_ENDING=card`): có tên kênh và video giữ độ dài tự nhiên thì màn kết 2,2 giây được NỐI SAU video
   (giữ khung cuối, tối đi, tên kênh + câu dưới tên), không đè lên cảnh món thành phẩm; âm hiệu vang sau câu đọc cuối.
   Video ≤ 90 giây không bị đẩy quá 90 giây (khi đó màn kết đè như cũ); bản ngắn chừa sẵn chỗ cho màn kết.
 - **Chữ vừa khung** (bản 43): chữ hook, thẻ chữ, màn kết, tiêu đề ảnh bìa đo theo bề rộng thật của font (không đếm ký

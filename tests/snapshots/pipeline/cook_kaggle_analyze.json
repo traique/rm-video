@@ -51,6 +51,7 @@
       "BGM_SOURCE",
       "BRAND_CLOSE",
       "BRAND_COLOR",
+      "BRAND_ENDING",
       "BRAND_GRAIN",
       "BRAND_INTRO",
       "BRAND_LOGO",
@@ -79,6 +80,7 @@
       "PUBLIC_URL",
       "QTY_CHECK",
       "QUALITY",
+      "REMAKE_PACE",
       "REMAKE_STYLE",
       "REVIEW_SCRIPT",
       "SCENE_ANALYSIS",
@@ -178,6 +180,7 @@
       "BGM_SOURCE",
       "BRAND_CLOSE",
       "BRAND_COLOR",
+      "BRAND_ENDING",
       "BRAND_GRAIN",
       "BRAND_INTRO",
       "BRAND_LOGO",
@@ -206,6 +209,7 @@
       "PUBLIC_URL",
       "QTY_CHECK",
       "QUALITY",
+      "REMAKE_PACE",
       "REMAKE_STYLE",
       "REVIEW_SCRIPT",
       "SCENE_ANALYSIS",
@@ -297,7 +301,7 @@
    "job": {
     "approved": [],
     "cut_at": 0.0,
-    "error": "ℹ️ Bóc lời + phân tích hình trên Kaggle (tách giọng 34s, Whisper 55s, dò cảnh 59s). ℹ️ ghi chú Kaggle. ℹ️ Lời đọc: 12 chữ, giọng phủ 37% video, 0/3 câu kết «nha». ℹ️ Kaggle (GPU) đọc giọng VieNeu Mỹ Duyên 4s, dựng 60s; đã tách bỏ giọng gốc bằng AI. ℹ️ Đã che 1 dải chữ gốc và đặt phụ đề mới lên đó.",
+    "error": "ℹ️ Bóc lời + phân tích hình trên Kaggle (tách giọng 34s, Whisper 55s, dò cảnh 59s). ℹ️ ghi chú Kaggle. ℹ️ Lời đọc: 12 chữ, giọng phủ 37% video, 0/3 câu kết «nha». ℹ️ Kaggle (GPU) đọc giọng VieNeu Mỹ Duyên 4s, dựng 60s; đã tách bỏ giọng gốc bằng AI. ℹ️ Đã che mờ 1 dải chữ gốc và đặt phụ đề mới lên đó — chưa xoá bằng LaMa: Kaggle không trả về video đã xoá chữ.",
     "final_segments": [
      {
       "end": 2.1,

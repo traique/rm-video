@@ -121,12 +121,18 @@ def plan_short(end: float, segs: list, facts: recipe.Facts | None, budget: float
         # câu hook dính liền câu sau (cách < 0,6s): tách đúng chỗ hết câu hook, điểm danh chen vào giữa
         spans[0:1] = [(spans[0][0], hook_end), (hook_end, spans[0][1])]
     pieces = []
+    pc = style.pace()                      # 1.13.0: nhịp đổi khung (REMAKE_PACE) như bản đầy đủ
+    zooms, sents, k_zoom = pc["zooms"], [(a, b) for a, b, _ in segs], 0
     for i, (a, b) in enumerate(spans):
         if b - a < edl.MIN_PIECE:
             continue
         last = i == len(spans) - 1
-        pieces.append(edl.Piece(round(a, 3), round(b, 3), zoom=1.0 if last else style.ZOOMS[i % len(style.ZOOMS)],
-                                push=style.PUSH if last else 0.0))
+        # quãng dài đổi cỡ khung giữa chừng (không đụng câu hook mở video và cảnh cuối đẩy cận)
+        pts = [a, b] if last or (i == 0 and hook_end) or pc is style.PACES["normal"] else style._split_long([a, b], sents, pc=pc)
+        for x, y in zip(pts, pts[1:]):
+            pieces.append(edl.Piece(round(x, 3), round(y, 3), zoom=1.0 if last else zooms[k_zoom % len(zooms)],
+                                    push=style.PUSH if last else 0.0))
+            k_zoom += 1
     side = [edl.Piece(t, round(t + MONTAGE_LEN, 3), zoom=1.12, role="side", tag="montage") for _, t in montage]
     # câu hook (nếu có) đi trước, rồi các bước; điểm danh nguyên liệu dồn về cuối, ngay trước cảnh cuối (1.4.2: phần đầu
     # chỉ để giữ chân người xem — phản hồi 22/11)
@@ -134,7 +140,7 @@ def plan_short(end: float, segs: list, facts: recipe.Facts | None, budget: float
     at = max(head, len(pieces) - 1)
     if at <= head and pieces and pieces[-1].b - hero_a >= edl.MIN_PIECE and hero_a - pieces[-1].a >= edl.MIN_PIECE:
         p = pieces[-1]          # mọi quãng giữ gộp thành một khúc: tách cảnh cuối ra để điểm danh đứng trước nó, không mở video
-        pieces[-1:] = [edl.Piece(p.a, round(hero_a, 3), zoom=style.ZOOMS[0]), edl.Piece(round(hero_a, 3), p.b, zoom=1.0, push=p.push)]
+        pieces[-1:] = [edl.Piece(p.a, round(hero_a, 3), zoom=zooms[0]), edl.Piece(round(hero_a, 3), p.b, zoom=1.0, push=p.push)]
         at = len(pieces) - 1
     plan = edl.EditPlan(pieces=pieces[:at] + side + pieces[at:], stretch=stretch, level="short")
     if montage:

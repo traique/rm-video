@@ -410,7 +410,7 @@
      ],
      "v": 1
     },
-    "error": "ℹ️ Định lượng: lời gốc không có số cụ thể. ℹ️ Nhịp dựng mạnh: 8 khúc, đổi cỡ khung 5 lần, tua nhanh 1 đoạn chờ (6s còn 2s); tóm tắt 3 bước trước khi kết; video 20s -> 19s. ℹ️ Lời đọc: 20 chữ, giọng phủ 34% video, 0/5 câu kết «nha». ℹ️ Đã tách bỏ giọng gốc bằng AI. ℹ️ Lời mới 100% khác lời gốc; 5 đoạn giọng, 9 điểm chuyển cảnh; lệch tối đa 0.0s. ℹ️ Đã che 1 dải chữ gốc và đặt phụ đề mới lên đó.",
+    "error": "ℹ️ Định lượng: lời gốc không có số cụ thể. ℹ️ Nhịp dựng mạnh: 8 khúc, đổi cỡ khung 5 lần, tua nhanh 1 đoạn chờ (6s còn 2s); tóm tắt 3 bước trước khi kết; video 20s -> 19s. ℹ️ Lời đọc: 20 chữ, giọng phủ 34% video, 0/5 câu kết «nha». ℹ️ Đã tách bỏ giọng gốc bằng AI. ℹ️ Lời mới 100% khác lời gốc; 5 đoạn giọng, 9 điểm chuyển cảnh; lệch tối đa 0.0s. ℹ️ Đã che mờ 1 dải chữ gốc và đặt phụ đề mới lên đó — chưa xoá bằng LaMa: LaMa chỉ chạy khi bóc lời + phân tích hình trên Kaggle; lần này phân tích trên Botkeep (KAGGLE_ANALYZE=0).",
     "final_segments": [
      {
       "end": 3.3,

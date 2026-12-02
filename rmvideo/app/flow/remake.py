@@ -146,6 +146,7 @@ class Remake:
         self.cover_bands: list = []     # dải chữ phải che mờ (= bands trừ dải đã được LaMa xoá trên Kaggle)
         self.inpainted: list = []       # dải đã được LaMa vẽ lại nền
         self.render_src: str = inp      # nguồn để dựng: video gốc, hoặc bản đã xoá chữ (Kaggle trả về)
+        self.lama_why: str = ""         # 1.13.0: vì sao dải chữ gốc chưa được LaMa xoá (ghi chú job, bands_note)
         self.speech: list = []              # lúc người gốc đang nói (trục video ra)
         self.teaser_T = 0.0                 # giây đoạn mở đầu đã lùi mọi mốc (apply_teaser); 0 = chưa / không có
         self.pos_y: int | None = None
@@ -458,6 +459,10 @@ class Remake:
                 self.inpainted = list(an.get("inpainted") or [])
             elif tm and tm.get("inpaint_error"):
                 job.note(f"ℹ️ LaMa xoá chữ trên Kaggle lỗi ({tm['inpaint_error'][:100]}): che mờ như cũ. ")
+                self.lama_why = "LaMa trên Kaggle lỗi"
+            elif an.get("bands") and config.TEXT_INPAINT != "0":
+                self.lama_why = ("video đã xoá chữ lần trước không còn trong bộ nhớ đệm" if job.approved
+                                 else "Kaggle không trả về video đã xoá chữ")
         else:
             job.step = ("Bóc lời thoại + dò chữ in cứng (song song)" if scenes.mode() == "light"
                         else "Bóc lời thoại + dò chữ in cứng + tách cảnh (song song)")
@@ -474,6 +479,11 @@ class Remake:
         if config.TEXT_DETECT == "ocr" and job.subs and job.cover and ocr_text.available():
             self.bands = await analysis.ocr_bands(inp, self.src_dur, self.src_hash, self.bands)
         self.cover_bands = uncovered(self.bands, self.inpainted)
+        if config.TEXT_INPAINT == "0":
+            self.lama_why = "xoá chữ bằng LaMa đang tắt (Cài đặt → Xoá chữ in cứng bằng AI)"
+        elif not self.an and not self.lama_why:
+            self.lama_why = ("LaMa chỉ chạy khi bóc lời + phân tích hình trên Kaggle; lần này phân tích trên Botkeep"
+                             + (f" ({why_an})" if why_an else " (Kaggle lỗi / bận, xem ghi chú trên)"))
 
     def place(self):
         """Lời gốc / điểm chuyển cảnh lên trục video ra (đã làm chậm); vị trí phụ đề theo dải chữ gốc đầu tiên."""
@@ -970,7 +980,9 @@ class Remake:
         """Nguồn + dải phải che cho phiên dựng trên Kaggle: video đã xoá chữ chỉ dùng được khi Botkeep phát được link
         tạm (PUBLIC_URL); không thì Kaggle tự tải bản gốc và che mờ như cũ."""
         if self.render_src != self.inp and not kaggle_worker.serve(self.render_src):
-            self.job.note("ℹ️ Chưa có PUBLIC_URL nên Kaggle không lấy được video đã xoá chữ: che mờ như cũ. ")
+            # 1.13.0: ghi đúng là đã che mờ (trước đây ghi chú cuối job vẫn báo «Đã xoá chữ gốc bằng LaMa»)
+            self.cover_bands, self.inpainted = list(self.bands), []
+            self.lama_why = "chưa có PUBLIC_URL nên Kaggle không lấy được video đã xoá chữ để dựng"
             return self.inp, list(self.bands)
         return self.render_src, list(self.cover_bands)
 
@@ -982,7 +994,8 @@ class Remake:
             return f"ℹ️ Đã xoá chữ gốc ở {n_in} dải bằng LaMa, che {len(self.cover_bands)} dải và đặt phụ đề mới lên đó."
         if n_in:
             return f"ℹ️ Đã xoá chữ gốc ở {n_in} dải bằng LaMa (Kaggle) và đặt phụ đề mới lên nền thật."
-        return f"ℹ️ Đã che {len(self.bands)} dải chữ gốc và đặt phụ đề mới lên đó."
+        return (f"ℹ️ Đã che mờ {len(self.bands)} dải chữ gốc và đặt phụ đề mới lên đó"
+                + (f" — chưa xoá bằng LaMa: {self.lama_why}." if self.lama_why else "."))
 
     # ---------------- công cụ của các bước ----------------
 

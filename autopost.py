@@ -93,7 +93,8 @@ def load_state(path: str | None = None) -> dict:
         except OSError:
             pass
     for k, v in (("used", {}), ("posts", []), ("listing", {}), ("days", {}), ("pending", None), ("paused", ""),
-                 ("fails", {}), ("streak", 0), ("manual", [])):
+                 ("fails", {}), ("streak", 0), ("manual", []), ("pause_kind", ""), ("paused_at", 0), ("net_fails", 0),
+                 ("next_try", 0)):
         st.setdefault(k, v)
     if not isinstance(st["manual"], list):
         st["manual"] = []
@@ -701,6 +702,14 @@ def _output_files(job) -> tuple:
 RETRY_AFTER = 6 * 3600         # video / kênh / lượt xem đọc lỗi: thử lại sau 6 giờ, không gọi Facebook mỗi 2 phút
 MAX_VIDEO_FAILS = 2            # một video nguồn lỗi (tải / làm / AI) chừng này lần thì bỏ hẳn
 STREAK_PAUSE = 3               # chừng này video liên tiếp không đăng được thì dừng hẳn, báo admin
+# 1.13.0 (như truyện bé 1.12.2): job lỗi vì mạng / máy chủ bot tạm hỏng (DNS, Kaggle không gọi được, máy quá tải) không
+# phải lỗi của video: không tính vào chuỗi lỗi, không trừ lượt của video nguồn; chờ NET_WAIT (gấp đôi mỗi lần, tối đa
+# NET_MAX_WAIT) rồi làm lại; NET_PAUSE lần liền mới dừng. Dừng vì chuỗi lỗi mà sau đó một video bếp làm xong tốt (kể cả
+# làm tay) thì tự chạy lại.
+NET_WAIT = 15 * 60
+NET_MAX_WAIT = 60 * 60
+NET_PAUSE = 6
+RESUME_HINT = "gõ  auto_resume  hoặc bấm «↺ Chạy lại sau lỗi» ở mục 🤖 Tự động đăng trên web"
 PAUSE_CODES = {190, 10, 200, 100, 368, 413}   # token hết hạn / thiếu quyền / sai id Page / bị chặn / file quá lớn: thử lại vô ích
 _LOCK = asyncio.Lock()
 _POSTED: dict = {}             # job id -> bài đã đăng (trong bộ nhớ): ghi file lỗi cũng không đăng lại
@@ -888,16 +897,62 @@ async def _pick_from(st, plat, srcs, slot, now, rnd, core_video, Job, QueueFull,
     return ""
 
 
+def _pause(st: dict, now: float, why: str) -> str:
+    st["paused"], st["pause_kind"], st["paused_at"] = why, "streak", now
+    return (f"⛔ Tự động đăng đã dừng: {why}. Sửa xong {RESUME_HINT}. Làm tay một video bếp mà xong tốt thì tự động "
+            "cũng tự chạy lại.")
+
+
 async def _job_failed(st: dict, p: dict, now: float, why: str) -> str:
+    import kids_auto
     from state import notify_admin
+    st["pending"] = None
+    if kids_auto.net_error(why):            # mạng / máy chủ bot tạm hỏng: không phải lỗi của video, làm lại sau
+        logging.warning("Tự động đăng: video %s lỗi do mạng / máy chủ bot (%s)", p["vid"], why)
+        st["used"].pop(p["vid"], None)
+        n = st["net_fails"] = int(st.get("net_fails") or 0) + 1
+        if n >= NET_PAUSE:
+            await notify_admin(_pause(st, now, f"{n} video liên tiếp lỗi mạng / máy chủ bot, lần cuối: {why[:150]}"))
+            return why
+        st["next_try"] = now + min(NET_MAX_WAIT, NET_WAIT * 2 ** (n - 1))
+        at = datetime.fromtimestamp(st["next_try"], VN).strftime("%H:%M")
+        if n == 2:
+            await notify_admin(f"⚠️ Tự động đăng: {n} video liền lỗi do mạng / máy chủ bot ({why[:150]}). Bot tự làm lại "
+                               f"lúc {at}; kéo dài thì khởi động lại bot trên Botkeep.")
+        return why
     logging.warning("Tự động đăng: video %s không đăng được (%s), chọn video khác", p["vid"], why)
     _fail(st, p["vid"], p["source"], now, why)
-    st["pending"] = None
     st["streak"] = st.get("streak", 0) + 1
     if st["streak"] >= STREAK_PAUSE:
-        st["paused"] = f"{st['streak']} video liên tiếp không đăng được, lần cuối: {why[:150]}"
-        await notify_admin(f"⛔ Tự động đăng đã dừng: {st['paused']}. Sửa xong gõ  auto_resume  (hoặc bấm nút trên web).")
+        await notify_admin(_pause(st, now, f"{st['streak']} video liên tiếp không đăng được, lần cuối: {why[:150]}"))
     return why
+
+
+def _resumed_by(st: dict) -> int:
+    """Dừng vì chuỗi lỗi mà sau đó có video bếp làm xong tốt (kể cả làm tay): mã job đó, không có thì 0. Dừng từ bản
+    trước 1.13.0 (chưa ghi lúc dừng): xét job có mã lớn hơn job lỗi cuối trong lý do. Dừng vì Facebook (token, quyền):
+    không tự chạy lại."""
+    if not st["paused"]:
+        return 0
+    from state import queue
+    kind = st.get("pause_kind")
+    if kind == "streak":
+        t = float(st.get("paused_at") or 0)
+
+        def after(j) -> bool:
+            return float(getattr(j, "finished_at", 0) or 0) > t
+    elif not kind and (m := re.match(r"\d+ video liên tiếp không đăng được, lần cuối: job #(\d+)", st["paused"])):
+        last = int(m[1])
+
+        def after(j) -> bool:
+            return int(j.id) > last
+    else:
+        return 0
+    for j in sorted(queue.jobs.values(), key=lambda j: int(j.id), reverse=True):
+        if (getattr(j, "mode", "") == "cook" and j.status == "done" and not getattr(j, "no_autopost", "")
+                and after(j)):
+            return int(j.id)
+    return 0
 
 
 async def _finish_pending(st: dict, now: float, rnd: random.Random) -> str:
@@ -966,7 +1021,7 @@ async def _finish_pending(st: dict, now: float, rnd: random.Random) -> str:
         p["next_try"] = now + min(3600, 300 * 2 ** (p["tries"] - 1))     # 5, 10, 20, 40, 60 phút
         code = e.code if isinstance(e, FBError) else 0
         if code in PAUSE_CODES or p["tries"] >= 5:
-            st["paused"] = str(e)[:200]
+            st["paused"], st["pause_kind"] = str(e)[:200], "facebook"       # đăng tay xong vẫn phải auto_resume
             others = other_platforms("cook", job, video, title, desc, when)
             await notify_admin(f"⛔ Tự động đăng Facebook đã dừng: {str(e)[:200]}. Kiểm tra FB_PAGE_ID / FB_PAGE_TOKEN "
                                f"trong Cài đặt rồi gõ  auto_resume  (video #{job.id} vẫn giữ để đăng lại)." + others)
@@ -976,7 +1031,7 @@ async def _finish_pending(st: dict, now: float, rnd: random.Random) -> str:
     _POSTED[job.id] = rec
     st["posts"].append(rec)
     st["pending"] = None
-    st["streak"] = 0
+    st["streak"] = st["net_fails"] = 0
     st["fails"].pop(p["vid"], None)
     try:
         save_state(st)                          # ghi ngay, không đợi cuối lượt
@@ -1029,13 +1084,24 @@ async def _tick(now, rnd, force) -> str:
     why = enabled(st)
     if why:
         return why
+    ok = _resumed_by(st)
+    if ok:                                         # 1.13.0: dừng vì chuỗi lỗi, rồi một video bếp xong tốt
+        from state import notify_admin
+        was = st["paused"]
+        st.update(paused="", pause_kind="", streak=0, net_fails=0, next_try=0)
+        save_state(st)
+        logging.info("Tự động đăng: video #%s vừa làm xong tốt, tự chạy lại (trước đó dừng: %s)", ok, was)
+        await notify_admin(f"▶️ Tự động đăng tự chạy lại: video #{ok} vừa làm xong tốt (trước đó dừng vì: {was[:150]}).")
     if st["paused"]:
-        return "đang dừng vì lỗi: " + st["paused"]
+        return "đang dừng vì lỗi: " + st["paused"] + ". Chạy lại: " + RESUME_HINT
     try:
         if st["pending"]:
             msg = await _finish_pending(st, now, rnd)
             if st["pending"] or st["paused"]:
                 return msg
+        if float(st.get("next_try") or 0) > now and not force:
+            return ("video trước lỗi do mạng / máy chủ bot: làm video mới lúc "
+                    + datetime.fromtimestamp(st["next_try"], VN).strftime("%H:%M") + " (auto_now: làm ngay)")
         try:
             await _update_views(st, now)
         except Exception as e:
@@ -1055,8 +1121,7 @@ async def _tick(now, rnd, force) -> str:
 async def resume() -> str:
     async with _LOCK:
         st = load_state()
-        st["paused"] = ""
-        st["streak"] = 0
+        st.update(paused="", pause_kind="", streak=0, net_fails=0, next_try=0)
         save_state(st)
     return "Đã chạy lại. " + await tick()
 
@@ -1065,7 +1130,11 @@ def status_text() -> str:
     st = load_state()
     now = time.time()
     why = enabled(st)
-    lines = [f"🤖 Tự động đăng: {'BẬT' if not why else 'tắt — ' + why}" + (f" | DỪNG: {st['paused']}" if st["paused"] else "")]
+    lines = [f"🤖 Tự động đăng: {'BẬT' if not why else 'tắt — ' + why}"
+             + (f" | DỪNG: {st['paused']} (chạy lại: {RESUME_HINT})" if st["paused"] else "")]
+    if not st["paused"] and float(st.get("next_try") or 0) > now:
+        lines.append(f"⚠️ Video trước lỗi do mạng / máy chủ bot ({st.get('net_fails', 0)} lần liền): làm video mới lúc "
+                     + datetime.fromtimestamp(st["next_try"], VN).strftime("%H:%M"))
     on = platforms()
     lines.append(f"Nguồn đang tick: {' + '.join(p.capitalize() for p in on)}"
                  + (" (xen kẽ hai nền tảng)" if len(on) == 2 else "") + f" | {per_day()} video/ngày | giờ: "

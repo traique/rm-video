@@ -251,6 +251,12 @@ def brand_hex(alpha: float | None = None) -> str:
 
 
 OUTRO_DUR = 2.2
+
+
+def loop_ending() -> bool:
+    """BRAND_ENDING (1.13.0, như truyện bé 1.12.0): «loop» = video hết trên cảnh món, không màn kết tên kênh / âm hiệu /
+    câu chốt — Short tự lặp về đầu; «card» = màn kết như trước."""
+    return str(getattr(config, "BRAND_ENDING", "loop") or "loop") != "card"
 LOGO_Y = 0.09                # mép trên của logo theo chiều cao khung (dưới vùng nút của TikTok / Shorts / Reels)
 LOGO_W = 0.16                # bề ngang logo theo bề ngang khung
 
@@ -343,7 +349,9 @@ def _brand_filter(W: int, H: int, out_dur: float, title_files: list | None, outr
             e = f"{title_end:.2f}"
             when = f"enable='lte(t,{e})':alpha='if(gt(t,{e}-0.4),({e}-t)/0.4,1)'"
         else:
-            when = "enable='between(t,0.3,3.3)':alpha='if(lt(t,0.7),(t-0.3)/0.4,if(gt(t,2.9),(3.3-t)/0.4,1))'"
+            # 1.13.0: hiện NGAY khung đầu (như truyện bé 1.12.0) — trước đây 0,3 giây đầu trống chữ rồi mờ vào: khung đầu
+            # là thứ người xem thấy khi lướt tới (và hay thành ảnh bìa), câu móc phải có sẵn ở đó
+            when = "enable='between(t,0,3.3)':alpha='if(gt(t,2.9),(3.3-t)/0.4,1)'"
         box = brand_hex(0.88) or "black@0.45"          # màu kênh: khung chữ hook theo màu kênh
         f += drawtext_lines(
             title_files, fs, f"h*0.36-{len(title_files) * lh // 2}", lh,
@@ -404,9 +412,10 @@ def overlay_filter(overlays, W: int, H: int, offset: float, tmp: str, below: flo
 
 
 async def side_clip(src: str, pieces: list, out: str, mode: str, W: int, H: int, fps: float, src_w: int, src_h: int,
-                    ambient_wav: str | None, stretch: float = 1.0, color: bool = True) -> bool:
+                    ambient_wav: str | None, stretch: float = 1.0, color: bool | str = True) -> bool:
     """Dãy khúc lặp / đảo chỗ -> một clip ngắn đã chỉnh màu, đúng cỡ khung (mỗi khúc một đầu vào tua sẵn bằng -ss:
-    chỉ giải mã vài giây quanh khúc, không giải mã cả video). Kèm tiếng nền đã tách giọng nếu có. Trả có tiếng không."""
+    chỉ giải mã vài giây quanh khúc, không giải mã cả video). Kèm tiếng nền đã tách giọng nếu có. Trả có tiếng không.
+    color: True = đủ chuỗi màu, False = chỉ cắt khung + đổi cỡ, hoặc tên phần look_chain (filtergraph.side_part)."""
     ins, vparts, aparts = [], [], []
     n = len(pieces)
     for i, p in enumerate(pieces):
@@ -417,7 +426,8 @@ async def side_clip(src: str, pieces: list, out: str, mode: str, W: int, H: int,
     for i, p in enumerate(pieces):
         L = p.length * stretch
         ch = (f"[{i}:v]trim=duration={p.b - p.a:.3f},setpts=(PTS-STARTPTS)*{stretch / p.speed:.5f},fps={fps:g},"
-              + filtergraph.look_chain(mode, W, H, src_w, src_h, zoom=p.zoom, part="all" if color else "geo",
+              + filtergraph.look_chain(mode, W, H, src_w, src_h, zoom=p.zoom,
+                                       part=color if isinstance(color, str) else "all" if color else "geo",
                                        anchor_y=p.ay))
         if p.push > 0:
             ch += "," + edl.push_filter(W, H, p.push, L).rstrip(",")
@@ -479,7 +489,8 @@ async def render(input_mp4: str, voice_mp3: str, output_mp4: str, mode: str,
         title_files = write_lines("\n".join(lines), tmp, "title")
     tagline_file = outro_fs = tagline_fs = None
     name, tagline = config.brand_text("BRAND_NAME"), config.brand_text("BRAND_TAGLINE")
-    if name:
+    loop = loop_ending()                      # 1.13.0: kết lặp — không màn kết tên kênh, không âm hiệu
+    if name and not loop:
         outro_file = os.path.join(tmp, "outro.txt")
         open(outro_file, "w", encoding="utf-8").write(name)
         outro_fs = fit_one(name, W, int(62 * H / 1280))
@@ -494,7 +505,7 @@ async def render(input_mp4: str, voice_mp3: str, output_mp4: str, mode: str,
     audio_in = ["-i", input_mp4, "-i", voice_mp3, *(["-i", ambient_wav] if ambient_wav else [])]
     sting_idx = None
     sting_file = ff.sting_path()
-    if config.BRAND_STING != "0" and sting_file and out_dur > 6 and not music_bed:
+    if config.BRAND_STING != "0" and sting_file and out_dur > 6 and not music_bed and not loop:
         sting_idx = audio_in.count("-i")
         audio_in += ["-i", sting_file]
     vb = None
@@ -513,7 +524,7 @@ async def render(input_mp4: str, voice_mp3: str, output_mp4: str, mode: str,
             clip = os.path.join(tmp, f"side_{r}.mkv")      # mkv: chứa được tiếng PCM
             has_a = await side_clip(input_mp4, [plan.pieces[k] for k in ks], clip, mode, W, H, fps, src_w, src_h,
                                     ambient_wav, plan.stretch,
-                                    color=not filtergraph.shared_look(plan, W, H, src_w, src_h))
+                                    color=filtergraph.side_part(plan, W, H, src_w, src_h))
             side_inputs[r] = audio_in.count("-i")
             if has_a:
                 side_audio[r] = f"[{side_inputs[r]}:a]"

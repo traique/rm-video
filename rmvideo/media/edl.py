@@ -221,18 +221,19 @@ def push_filter(W: int, H: int, push: float, length: float) -> str:
 
 
 def video_graph(plan: EditPlan, look: Callable[..., str], fps: float, W: int, H: int,
-                side_inputs: dict | None = None, lead: list | None = None) -> str:
+                side_inputs: dict | None = None, lead: list | None = None, src: str = "[0:v]") -> str:
     """Chuỗi filter dựng hình theo kế hoạch: trả "<các nhánh>;[e0][e1]...concat=n=..:v=1:a=0" (chưa gắn nhãn ra, caller
     nối tiếp ",<che chữ>,subtitles..."). look(zoom[, neo dọc]): chuỗi màu + cỡ khung của khúc. side_inputs: {chỉ số dãy side: số
-    đầu vào clip phụ}. lead: nhãn đứng trước (đoạn mở đầu "[tzv]")."""
+    đầu vào clip phụ}. lead: nhãn đứng trước (đoạn mở đầu "[tzv]"). src: đầu chuỗi trước khi chia khúc ("[0:v]", hoặc
+    "[0:v]<chỉnh màu>," — filtergraph.look_mode «pre»)."""
     side_inputs = side_inputs or {}
     runs = plan.side_runs()
     run_of = {k: r for r, ks in enumerate(runs) for k in ks}
     mains = [k for k, p in enumerate(plan.pieces) if p.role == "main"]
     parts = []
     if mains:
-        parts.append(f"[0:v]split={len(mains)}" + "".join(f"[s{k}]" for k in mains) if len(mains) > 1 else
-                     f"[0:v]null[s{mains[0]}]")
+        parts.append(f"{src}split={len(mains)}" + "".join(f"[s{k}]" for k in mains) if len(mains) > 1 else
+                     f"{src}null[s{mains[0]}]")
     labels = list(lead or [])
     done_runs = set()
     for k, p in enumerate(plan.pieces):

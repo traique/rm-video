@@ -182,6 +182,7 @@
       "BGM_SOURCE",
       "BRAND_CLOSE",
       "BRAND_COLOR",
+      "BRAND_ENDING",
       "BRAND_GRAIN",
       "BRAND_INTRO",
       "BRAND_LOGO",
@@ -210,6 +211,7 @@
       "PUBLIC_URL",
       "QTY_CHECK",
       "QUALITY",
+      "REMAKE_PACE",
       "REMAKE_STYLE",
       "REVIEW_SCRIPT",
       "SCENE_ANALYSIS",
@@ -379,7 +381,7 @@
      "texts": [],
      "v": 1
     },
-    "error": "ℹ️ Nhịp dựng nhẹ: 5 khúc, đổi cỡ khung 4 lần, tua nhanh 1 đoạn chờ (6s còn 2s); video 20s -> 16s. ℹ️ ghi chú Kaggle. ℹ️ Lời đọc: 16 chữ, giọng phủ 25% video, 0/4 câu kết «nha». ℹ️ Kaggle (GPU) đọc giọng edge 4s, dựng 60s; đã tách bỏ giọng gốc bằng AI. ℹ️ Đã che 1 dải chữ gốc và đặt phụ đề mới lên đó.",
+    "error": "ℹ️ Nhịp dựng nhẹ: 5 khúc, đổi cỡ khung 4 lần, tua nhanh 1 đoạn chờ (6s còn 2s); video 20s -> 16s. ℹ️ ghi chú Kaggle. ℹ️ Lời đọc: 16 chữ, giọng phủ 25% video, 0/4 câu kết «nha». ℹ️ Kaggle (GPU) đọc giọng edge 4s, dựng 60s; đã tách bỏ giọng gốc bằng AI. ℹ️ Đã che mờ 1 dải chữ gốc và đặt phụ đề mới lên đó — chưa xoá bằng LaMa: LaMa chỉ chạy khi bóc lời + phân tích hình trên Kaggle; lần này phân tích trên Botkeep (KAGGLE_ANALYZE=0).",
     "final_segments": [
      {
       "end": 3.3,

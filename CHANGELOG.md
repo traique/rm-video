@@ -13,6 +13,36 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.13.0 — 🍳 Video bếp học từ truyện bé: kết lặp, đổi khung nhanh gấp đôi mà ít RAM hơn, tự đăng không dừng vì lỗi mạng (02/12/2026)
+
+Yêu cầu 02/12: «làm phần video bếp giống với bé … sinh động hơn, đẹp và hay hơn bản gốc; phần Big LaMa chưa thấy áp dụng».
+- **Kết lặp** (`BRAND_ENDING`, mặc định `loop`; `card` = như trước): bỏ màn kết tên kênh + câu dưới tên, âm hiệu và câu chốt
+  đọc cuối (`BRAND_CLOSE` «…cả nhà nấu thử nha» báo «hết rồi», người xem vuốt đi trước khi video tự lặp). Video hết trên
+  cảnh món đẩy cận, lời dứt trước khung cuối 0,3 giây (`brand.speak_end`). Không nối thêm 2,2 giây màn kết nữa (bản ngắn
+  được thêm 2,2 giây nội dung). Logo vẫn ở góc.
+- **Chữ móc từ khung đầu**: không có đoạn mở đầu thì chữ hook hiện từ giây 0 (trước đây 0,3 giây đầu trống rồi mờ vào —
+  khung đầu là thứ người xem thấy khi lướt tới và hay thành ảnh bìa).
+- **Nhịp đổi khung nhanh** (`REMAKE_PACE`, mặc định `fast`; `normal` = như trước): `style.PACES` — mỗi cỡ khung 1,2-2,4
+  giây (trước 2,5-6), đổi ở chỗ ngắt câu cách ≥ 1,4 giây / chuyển cảnh cách ≥ 1 giây, chỗ chia dời về khoảng lặng gần
+  (≤ 0,72 giây); cỡ khung chênh nhau ≥ 6% (1.0 / 1.18 / 1.06 / 1.28; cảnh tĩnh tới 1.35) để trông như đổi máy chứ không
+  như máy giật. Cảnh cuối gộp các khúc ngắn thành một cú đẩy cận liền ≥ 3 giây. Quá trần số khúc (video rất dài) thì
+  quãng đó chia nhịp vừa. Bản ngắn cũng chia quãng dài theo nhịp này (trừ câu hook mở video và cảnh cuối).
+- **Dựng ít RAM** (`filtergraph.look_mode`): nhịp nhanh gấp đôi số khúc; đo 02/12 trên nguồn 1080×1920 ra 1080×1920 (khúc
+  cận phải phóng nên không dùng được cách «màu chung sau khi ghép» của bản 49): mỗi khúc một chuỗi màu = 30 khúc 1,1 GB,
+  60 khúc 2,2 GB RAM (Botkeep 2 GB: hệ thống giết ffmpeg). Từ 12 khúc chính (`PRE_COLOR_MIN`): khử nhiễu + màu chạy MỘT
+  lần trên hình gốc trước khi chia khúc, mỗi khúc chỉ cắt khung + đổi cỡ, viền tối + làm nét + hạt một lần sau khi ghép
+  → 0,36 / 0,61 GB, nhanh như cũ. Đoạn mở đầu và clip phụ (điểm danh, tóm tắt) chỉnh màu sẵn, chưa làm nét
+  (`look_chain(part="nosharp")`, `filtergraph.side_part`).
+- **Tự động đăng kênh bếp** (như truyện bé 1.12.2): job lỗi vì mạng / máy chủ bot (`kids_auto.net_error`) không tính vào
+  chuỗi lỗi, không trừ lượt video nguồn; chờ 15 / 30 / 60 phút rồi làm lại (`auto_now`: làm ngay; trạng thái ghi giờ làm
+  lại), 6 lần liền mới dừng. Dừng vì chuỗi lỗi mà sau đó một video bếp làm xong tốt (kể cả làm tay) → tự chạy lại và
+  báo admin; dừng từ bản trước (lý do «… lần cuối: job #N …») cũng tự chạy lại khi có job bếp tốt mã lớn hơn N. Dừng vì
+  Facebook (token / quyền / file quá lớn) vẫn phải `auto_resume`. Câu dừng luôn kèm cách chạy lại.
+- **LaMa (xoá chữ gốc)**: ghi chú cuối job luôn nói có xoá bằng LaMa hay chỉ che mờ, và vì sao (TEXT_INPAINT tắt; phân tích
+  chạy trên Botkeep + lý do; LaMa lỗi; Kaggle không trả video sạch; thiếu PUBLIC_URL). Sửa: phiên dựng Kaggle không lấy được
+  video sạch (thiếu PUBLIC_URL) thì che mờ mọi dải, nhưng ghi chú cuối job vẫn báo «Đã xoá chữ gốc … bằng LaMa».
+- Test: `tests/test_v1130.py` (12). Test cũ ghim `BRAND_ENDING=card`, `REMAKE_PACE=normal` (tests/conftest.py).
+
 ## 1.12.2 — 🧸 Truyện bé: máy chủ bot quá tải / mất mạng không bỏ video Kaggle đã dựng, tự chạy lại sau một truyện tốt (02/12/2026)
 
 Tối 01/12 (bản 1.11.1, cùng lúc máy chủ Botkeep hỏng DNS): job #34, #35, #37 lỗi «Command ['ffprobe', … output.mp4] timed out

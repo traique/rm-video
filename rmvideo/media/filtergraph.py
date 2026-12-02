@@ -236,7 +236,41 @@ def look_chain(mode: str, W: int, H: int, src_w: int = 0, src_h: int = 0, grain:
         return (pre + crop + size).rstrip(",")
     if part == "color":                        # khử nhiễu + màu + làm nét, trên hình đã đúng cỡ
         return look + sharpen + tail
+    # chỉnh màu MỘT lần trên hình gốc trước khi chia khúc (look_mode «pre», 1.13.0): viền tối (vignette) phải theo khung
+    # RA nên để sau khi ghép, cùng làm nét + hạt
+    vig = _VIGNETTE_RE.search(look)
+    plain = _VIGNETTE_RE.sub("", look)
+    if part == "pre":                          # khử nhiễu + màu trên hình gốc (chưa cắt khung)
+        return plain.rstrip(",")
+    if part == "nosharp":                      # đoạn mở đầu / khúc phụ dựng riêng: đủ màu, chưa làm nét / viền tối / hạt
+        return (pre + crop + (plain + size if upscale else size + plain)).rstrip(",")
+    if part == "finish":                       # sau khi ghép: viền tối + làm nét + hạt
+        return (vig.group(0) if vig else "") + sharpen + tail
     return pre + crop + (look + size if upscale else size + look) + sharpen + tail
+
+
+_VIGNETTE_RE = re.compile(r"vignette=[^,]*,")
+
+
+PRE_COLOR_MIN = 12        # từ chừng này khúc chính (nhịp nhanh REMAKE_PACE=fast) thì chỉnh màu một lần trước khi chia khúc
+
+
+def look_mode(plan, W: int, H: int, src_w: int, src_h: int) -> str:
+    """Cách chạy chuỗi màu của kế hoạch dựng: «shared» (nguồn đủ lớn: mỗi khúc cắt khung + đổi cỡ, màu MỘT lần sau
+    khi ghép), «pre» (phải phóng to ở khúc cận + nhiều khúc: màu MỘT lần trên hình gốc TRƯỚC khi chia khúc, mỗi khúc
+    cắt khung + đổi cỡ, làm nét một lần sau khi ghép — 1.13.0: nhịp nhanh gấp đôi số khúc, mỗi khúc một chuỗi màu thì
+    máy Botkeep 2 GB không chịu nổi, xem shared_look), «piece» (ít khúc: mỗi khúc đủ chuỗi như trước), «» (không kế
+    hoạch)."""
+    if plan is None or not plan.pieces:
+        return ""
+    if shared_look(plan, W, H, src_w, src_h):
+        return "shared"
+    return "pre" if sum(p.role == "main" for p in plan.pieces) >= PRE_COLOR_MIN else "piece"
+
+
+def side_part(plan, W: int, H: int, src_w: int, src_h: int) -> str:
+    """Phần chuỗi màu của clip phụ / đoạn mở đầu dựng riêng rồi ghép vào bản dựng chính (look_chain part)."""
+    return {"shared": "geo", "pre": "nosharp"}.get(look_mode(plan, W, H, src_w, src_h), "all")
 
 
 def shared_look(plan, W: int, H: int, src_w: int, src_h: int) -> bool:
@@ -312,7 +346,14 @@ def subtitle_texts(segs: list, teaser: dict | None = None, title_shown: bool = F
 
 
 def _plan_video(plan, mode: str, W: int, H: int, src_w: int, src_h: int, fps: float, side_inputs, lead) -> str:
-    if shared_look(plan, W, H, src_w, src_h):
+    how = look_mode(plan, W, H, src_w, src_h)
+    if how == "pre":
+        return (edl.video_graph(plan, lambda z, ay=0.5: look_chain(mode, W, H, src_w, src_h, zoom=z, part="geo",
+                                                                   anchor_y=ay), fps, W, H,
+                                side_inputs=side_inputs, lead=lead,
+                                src=f"[0:v]{look_chain(mode, W, H, src_w, src_h, part='pre')},")
+                + "," + look_chain(mode, W, H, src_w, src_h, part="finish"))
+    if how == "shared":
         return (edl.video_graph(plan, lambda z, ay=0.5: look_chain(mode, W, H, src_w, src_h, zoom=z, part="geo",
                                                                    anchor_y=ay), fps, W, H,
                                 side_inputs=side_inputs, lead=lead)
@@ -386,7 +427,8 @@ def build_filter(mode: str, out_dur: float, ambient: bool, ass_path: str | None,
         # rồi nối thẳng vào video chính. Đầu vào riêng đã tua sẵn: không bắt FFmpeg giữ hàng nghìn khung chờ nối.
         z = TEASER_ZOOM * (TEASER_STILL_ZOOM if tz.get("still") else 1.0)
         # màu chạy chung sau khi ghép (shared_look): đoạn mở đầu chỉ cắt khung + đổi cỡ, khỏi chỉnh màu hai lần
-        tz_look = look_chain(mode, W, H, src_w, src_h, part="geo") if shared_look(plan, W, H, src_w, src_h) else look
+        tz_part = side_part(plan, W, H, src_w, src_h)
+        tz_look = look if tz_part == "all" else look_chain(mode, W, H, src_w, src_h, part=tz_part)
         v = (f"[{tz['iv']}:v]"
              + (f"trim=end_frame=1,tpad=stop_mode=clone:stop_duration={T + 0.2:.2f}," if tz.get("still") else "")
              + f"setpts=PTS-STARTPTS,fps={fps:g},{tz_look},"
