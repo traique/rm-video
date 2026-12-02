@@ -21,6 +21,8 @@ BGM_DIR = os.path.join(BASE, "assets", "edu_bgm")
 AUDIO_EXTS = (".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac")
 KEEP = 500
 _LOCK = threading.Lock()
+PDF_MAX = 150 << 20                  # trần một file sách (scan màu ~30-110MB)
+IMPORTS: dict[str, dict] = {}        # việc tải sách từ link đang / vừa chạy (hiện ở trạng thái web, giữ 10 mục cuối)
 
 
 def channel() -> dict:
@@ -123,6 +125,56 @@ def pick_music(rnd: random.Random | None = None) -> dict | None:
     return {**kaggle_worker.ref(it["path"], kind="audio"), "title": it["name"]}
 
 
+def import_lines() -> list[str]:
+    out = []
+    for it in list(IMPORTS.values())[-3:]:
+        if it["state"] == "running":
+            got, tot = it.get("got", 0), it.get("total", 0)
+            out.append(f"⏳ Đang tải «{it['label']}» từ Google Drive: {got >> 20}" + (f"/{tot >> 20}" if tot else "") + " MB")
+        else:
+            out.append(("✅ " if it["state"] == "done" else "❌ ") + it["msg"])
+    return out
+
+
+def importing() -> bool:
+    return any(it["state"] == "running" for it in IMPORTS.values())
+
+
+async def import_drive(url: str, title: str = "") -> dict:
+    """Tải PDF từ link Google Drive vào kho sách (chạy nền). Trả meta sách; lỗi thì ném (thông điệp đọc được)."""
+    import asyncio
+    import tempfile
+    import time as _time
+
+    from rmvideo.edu import drive
+    fid = drive.file_id(url)
+    key = f"{fid}:{_time.time():.0f}"
+    it: dict = {"state": "running", "label": title or "sách", "got": 0, "total": 0, "msg": ""}
+    IMPORTS[key] = it
+    while len(IMPORTS) > 10:
+        IMPORTS.pop(next(iter(IMPORTS)))
+    os.makedirs(pdf.BOOKS_DIR, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(suffix=".pdf", dir=pdf.BOOKS_DIR, prefix=".drive_")
+    os.close(fd)
+    try:
+        def prog(got: int, total: int) -> None:
+            it["got"], it["total"] = got, total
+        name = await drive.download(fid, tmp, PDF_MAX, prog)
+        title = (title or os.path.splitext(name)[0] or "Sách " + fid[:6]).strip()[:120]
+        it["label"] = title
+        meta = await asyncio.to_thread(pdf.add_book, tmp, title)
+        n = len(meta.get("lessons") or [])
+        it.update(state="done", msg=f"Đã thêm «{meta['title']}» ({meta['pages']} trang, "
+                  + (f"{n} bài theo lớp chữ)" if n else "bản scan: bấm «Quét mục lục»)"))
+        return meta
+    except Exception as e:
+        it.update(state="error", msg=f"Tải «{it['label']}» lỗi: {str(e)[:200]}")
+        raise
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def status_text() -> str:
     st = load_state()
     bks = pdf.books()
@@ -137,6 +189,7 @@ def status_text() -> str:
         lines.append(f"  • «{b.get('title')}» ({b.get('slug')}): {b.get('pages')} trang, "
                      + (f"{n} bài (mục lục: {b.get('toc_source')})" if n else "CHƯA có mục lục — bấm «Quét mục lục»")
                      + ("" if b.get("has_pdf") else " — THIẾU file PDF, tải lên lại"))
+    lines += import_lines()
     lines.append(f"Đã làm {len(st['videos'])} video.")
     for v in st["videos"][-6:][::-1]:
         lines.append(f"  #{v.get('job')} {v.get('book')} bài {v.get('lesson')}: {v.get('title') or v.get('idea') or '(đang làm)'}")

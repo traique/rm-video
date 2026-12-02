@@ -353,7 +353,9 @@ thức), bám sát sách, giọng miền Nam như kênh bé. Kế hoạch và l�
 
 **Cách làm một video mẫu (web → mục 📚 Video học):**
 
-1. **Tải PDF sách** lên (tối đa 120MB, đặt tên sách). Sách có lớp chữ: bot tự tìm «Bài n» làm mục lục. Sách scan: bấm
+1. **Tải PDF sách** lên (tối đa 150MB, đặt tên sách; trang web gửi từng khúc <1MB nên không vướng giới hạn 413 của nginx),
+   hoặc **dán link Google Drive** của file (chia sẻ «Bất kỳ ai có đường liên kết») rồi bấm **🔗 Thêm từ Drive**: bot tự
+   tải nền, tiến độ hiện ở ô trạng thái. Sách có lớp chữ: bot tự tìm «Bài n» làm mục lục. Sách scan: bấm
    **Quét mục lục** để Gemini đọc các trang mục lục (đầu + cuối sách) và dò lệch số trang in / trang PDF.
 2. Chọn **bài**, bấm **Đọc bài → ý video**: Gemini đọc ảnh các trang của bài (4–10 trang) thành `lesson.json` (mục, sự
    kiện, hình, thuật ngữ, câu hỏi, số liệu, 2–4 **ý video**); kết quả cache theo sách + bài (`cache/edu/`).

@@ -481,3 +481,134 @@ def test_web_routes(store, monkeypatch, tmp_path):
 
 def test_edu_style_is_voxel():
     assert "voxel" in prompts.STYLE_EN and "no text" in prompts.STYLE_EN
+
+
+# ---------------- 1.14.1: sách lớn (nginx 413) -> tải theo khúc / link Google Drive ----------------
+
+def test_drive_file_id():
+    from rmvideo.edu import drive
+    fid = "1FN2r1rlnOVU_11CflD_VuBmn9ne4yeqK"
+    for url in (f"https://drive.google.com/file/d/{fid}/view?usp=drivesdk", f"drive.google.com/file/d/{fid}",
+                f"https://drive.google.com/open?id={fid}", f"https://drive.google.com/uc?export=download&id={fid}",
+                f"https://docs.google.com/file/d/{fid}/edit", f"https://drive.usercontent.google.com/download?id={fid}"):
+        assert drive.file_id(url) == fid, url
+    for bad in ("", "https://example.com/file/d/" + fid, "https://drive.google.com.evil.io/file/d/" + fid,
+                "ftp://drive.google.com/file/d/" + fid, "https://drive.google.com/drive/folders", "javascript:alert(1)"):
+        with pytest.raises(drive.DriveError):
+            drive.file_id(bad)
+
+
+def test_drive_download(tmp_path, monkeypatch):
+    """Tải theo khúc: PDF thì lưu + lấy tên file; trang HTML (chưa chia sẻ) / file không phải PDF / quá trần thì báo lỗi dễ
+    hiểu và không để file dở."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    from rmvideo.edu import drive
+    body = {"ok": b"%PDF-1.7\n" + b"x" * 300_000, "html": b"<!DOCTYPE html><html>Sign in</html>", "zip": b"PK\x03\x04zz"}
+
+    async def h(request):
+        kind = request.query["id"].split("_")[0]
+        if kind == "gone":
+            return web.Response(status=404)
+        return web.Response(body=body[kind], headers={
+            "Content-Disposition": "attachment; filename*=UTF-8''SGK%20Khoa%20h%E1%BB%8Dc%205.pdf"})
+
+    async def go():
+        app = web.Application()
+        app.router.add_get("/download", h)
+        async with TestServer(app) as srv:
+            monkeypatch.setattr(drive, "DOWNLOAD", str(srv.make_url("/download")) + "?id={id}")
+            monkeypatch.setattr(drive, "FINAL_HOSTS", ("127.0.0.1", "localhost"))
+            seen: list = []
+            dst = str(tmp_path / "a.pdf")
+            name = await drive.download("ok_" + "a" * 20, dst, 1 << 20, lambda g, t: seen.append(g))
+            assert name == "SGK Khoa học 5.pdf" and os.path.getsize(dst) == len(body["ok"]) and seen[-1] == len(body["ok"])
+            for fid, limit, err in (("html_" + "b" * 20, 1 << 20, "chia sẻ"), ("zip_" + "c" * 20, 1 << 20, "không phải PDF"),
+                                    ("ok_" + "d" * 20, 1000, "quá trần"), ("gone_" + "e" * 20, 1 << 20, "Không thấy")):
+                bad = str(tmp_path / "b.pdf")
+                with pytest.raises(drive.DriveError, match=err):
+                    await drive.download(fid, bad, limit)
+                assert not os.path.exists(bad)
+            monkeypatch.setattr(drive, "FINAL_HOSTS", ("google.com",))
+            with pytest.raises(drive.DriveError, match="nơi lạ"):
+                await drive.download("ok_" + "f" * 20, str(tmp_path / "c.pdf"), 1 << 20)
+    asyncio.run(go())
+
+
+def test_import_drive_adds_book(store, monkeypatch, tmp_path):
+    from rmvideo.edu import drive
+    src = _book_pdf(str(tmp_path / "src.pdf"))
+
+    async def fake(fid, dst, limit, progress=None, session=None):
+        open(dst, "wb").write(open(src, "rb").read())
+        progress and progress(10, 10)
+        return "Khoa hoc 5.pdf"
+    monkeypatch.setattr(drive, "download", fake)
+    edu_auto.IMPORTS.clear()
+    meta = asyncio.run(edu_auto.import_drive("https://drive.google.com/file/d/" + "x" * 25 + "/view"))
+    assert meta["title"] == "Khoa hoc 5" and len(meta["lessons"]) == 3 and not edu_auto.importing()
+    assert "✅ Đã thêm «Khoa hoc 5»" in edu_auto.status_text()
+    assert [n for n in os.listdir(pdf.BOOKS_DIR) if n.startswith(".")] == []      # không sót file tạm
+
+    async def boom(*a, **k):
+        raise drive.DriveError("File Drive chưa chia sẻ công khai")
+    monkeypatch.setattr(drive, "download", boom)
+    with pytest.raises(drive.DriveError):
+        asyncio.run(edu_auto.import_drive("https://drive.google.com/file/d/" + "y" * 25, "Sách B"))
+    assert "❌ Tải «Sách B» lỗi: File Drive chưa chia sẻ" in edu_auto.status_text()
+    assert [n for n in os.listdir(pdf.BOOKS_DIR) if n.startswith(".")] == []
+    edu_auto.IMPORTS.clear()
+
+
+def test_web_chunked_upload_and_drive_link(store, monkeypatch, tmp_path):
+    """Sách lớn gửi theo khúc nhỏ (mỗi request lọt trần body của nginx): nối đúng chỗ, lệch thì 409 + «have», khúc cuối
+    thì thêm sách; link Drive: link sai báo ngay, link đúng chạy nền."""
+    from test_security import _client
+
+    from rmvideo.interfaces.web import routes_edu
+    data = open(_book_pdf(str(tmp_path / "up.pdf")), "rb").read()
+    uid = "ab" * 12
+
+    async def go():
+        async with _client(monkeypatch, tmp_path, "pw-123") as c:
+            assert (await c.post("/api/login", json={"password": "pw-123"})).status == 200
+
+            def url(off, **kw):
+                q = {"id": uid, "offset": off, "total": len(data), "name": "SGK Khoa học 5-mau.pdf", "title": ""} | kw
+                return "/api/edu/book/chunk?" + "&".join(f"{k}={v}" for k, v in q.items())
+            assert (await c.post(url(0, id="../x"), data=b"%PDF")).status == 400
+            assert (await c.post(url(0, name="a.exe"), data=data[:10])).status == 400
+            assert (await c.post(url(0, total=routes_edu.PDF_MAX + 1), data=data[:10])).status == 400
+            assert (await c.post(url(0), data=b"MZ not pdf")).status == 400
+            step = 1000
+            off = 0
+            while off < len(data):
+                r = await c.post(url(off), data=data[off:off + step])
+                d = await r.json()
+                assert r.status == 200, d
+                if off == step:                                      # gửi lại khúc cũ (rớt mạng) -> 409 + chỗ máy chủ đã có
+                    r2 = await c.post(url(1), data=b"x")
+                    assert r2.status == 409 and (await r2.json())["have"] == 2 * step
+                off = d["have"]
+            assert d["done"] and d["slug"] == "sgk-khoa-hoc-5-mau" and d["text"].startswith("✅"), d
+            assert len(d["books"][0]["lessons"]) == 3
+            assert [n for n in os.listdir(pdf.BOOKS_DIR) if n.startswith(".")] == []
+
+            d = await (await c.post("/api/edu/link", json={"url": "https://example.com/a.pdf"})).json()
+            assert d["text"].startswith("❌") and "Google Drive" in d["text"]
+            started: list = []
+
+            async def fake_import(u, title=""):
+                started.append((u, title))
+            monkeypatch.setattr(edu_auto, "import_drive", fake_import)
+            d = await (await c.post("/api/edu/link", json={"url": "https://drive.google.com/file/d/" + "z" * 25 + "/view",
+                                                         "title": "Khoa học 5"})).json()
+            assert d["text"].startswith("⏳") and "importing" in d
+            await asyncio.sleep(0.05)
+            assert started == [("https://drive.google.com/file/d/" + "z" * 25 + "/view", "Khoa học 5")]
+    asyncio.run(go())
+    html = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "index.html"),
+                encoding="utf-8").read()
+    assert "/api/edu/book/chunk?" in html and "edu_link_add" in html and "r.status==413" in html
+    assert routes_edu.PDF_MAX == edu_auto.PDF_MAX

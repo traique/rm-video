@@ -5,6 +5,16 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.14.1 — 📚 Tải sách lớn lên được (02/12/2026)
+
+- Sửa lỗi «413 Request Entity Too Large» (nginx trước bot trên Botkeep chặn body lớn) khi tải PDF sách scan ~50MB ở mục
+  📚 Video học: trang web gửi file theo khúc ~0,9MB (`POST /api/edu/book/chunk`, gặp 413 thì tự chia đôi khúc, rớt mạng
+  thì gửi tiếp từ chỗ máy chủ đã nhận), hiện % tiến độ; lỗi hiện thông điệp gọn thay vì nguyên trang HTML của nginx. File
+  ghép dở bỏ quá 6 giờ tự xoá. Trần một sách 150MB.
+- Thêm sách bằng link Google Drive (ô «🔗 Thêm từ Drive»): chỉ nhận link drive.google.com / docs.google.com, bot tải thẳng
+  file qua drive.usercontent.google.com theo khúc, kiểm đúng PDF và trần dung lượng, chạy nền và báo tiến độ ở ô trạng
+  thái; file chưa chia sẻ công khai thì báo cách mở quyền «Bất kỳ ai có đường liên kết» (`rmvideo/edu/drive.py`).
+
 ## 1.14.0 — 📚 Video học từ sách giáo khoa: bản mẫu (02/12/2026)
 
 - Chế độ mới `edu`: tải PDF sách giáo khoa lên (mục 📚 Video học trên web), Gemini đọc ảnh trang (mục lục, nội dung bài) và
