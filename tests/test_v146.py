@@ -131,7 +131,8 @@ def test_watch_parked_collects_when_done(monkeypatch, clean_parked):
     job.status = "processing"
     assert asyncio.run(kids_auto.watch_parked(now)) == [] and len(put) == 1       # job thu đang làm: không tạo thêm
     job.status, job.error = "error", "tải output Kaggle đứt"
-    msgs = asyncio.run(kids_auto.watch_parked(now))
+    assert asyncio.run(kids_auto.watch_parked(now)) == [] and len(put) == 1        # 1.12.2: thu lại cách lần trước 10 phút
+    msgs = asyncio.run(kids_auto.watch_parked(now + kids_auto.COLLECT_GAP + 1))
     assert len(put) == 2 and kids_auto.parked_info(9)["collects"] == 2 and kids_auto.load_state()["pending"]["job"] == put[1].id
     kids_auto._mark_parked(9, collects=3)
     put[1].status = "error"

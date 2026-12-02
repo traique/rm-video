@@ -38,6 +38,11 @@ class Parked(KaggleError):
         self.info = info
 
 
+class Transient(KaggleError):
+    """Lỗi tạm lúc tải / kiểm kết quả của phiên ĐÃ chạy xong (mạng đứt, máy chủ bot quá tải): kết quả vẫn nằm trên Kaggle
+    tới lần chạy notebook kế, thu lại sau được (1.12.2; truyện bé: giữ chỗ, kids_auto tạo job thu lại)."""
+
+
 _sleep = time.sleep            # test thay bằng hàm không chờ
 CALL_RETRIES = 2               # hỏi Get* / List* lỗi tạm: hỏi lại chừng này lần
 PUSH_TRIES = 4                 # gửi notebook lỗi tạm: tối đa chừng này lần (kiểm Kaggle đã nhận chưa trước khi gửi lại)
@@ -49,7 +54,7 @@ def transient(e: Exception) -> bool:
     """Lỗi tạm của mạng / máy chủ Kaggle (mất kết nối, 429, 499, 5xx): thử lại được. 22/11 tối (job 12, 13): SaveKernel
     «Connection aborted» rồi «499», Google đang quá tải (Gemini cũng 503) — bot bỏ job ngay ở lần gửi đầu."""
     s = str(e)
-    return "Không gọi được Kaggle" in s or bool(_TRANSIENT_RE.search(s))
+    return isinstance(e, Transient) or "Không gọi được Kaggle" in s or bool(_TRANSIENT_RE.search(s))
 
 
 def clean_user(v: str) -> str:
@@ -448,7 +453,7 @@ def download(url: str, dst: str, max_bytes: int = 1 << 31, refresh=None, on_prog
                 stalls = 0 if n > before else stalls + 1
                 if stalls >= DL_STALLS or time.time() - t0 > DL_DEADLINE:
                     got = f"{n / 1e6:.1f}/{total / 1e6:.1f} MB" if total else f"{n / 1e6:.1f} MB"
-                    raise KaggleError(f"tải output Kaggle đứt sau {k} lần thử ({got}): {str(e)[:200]}") from e
+                    raise Transient(f"tải output Kaggle đứt sau {k} lần thử ({got}): {str(e)[:200]}") from e
                 if code in _EXPIRED and refresh is not None:
                     try:
                         url = refresh() or url
@@ -551,7 +556,7 @@ def _download_parts(url: str, dst: str, max_bytes: int, refresh, on_progress, pa
                 code = getattr(getattr(e, "response", None), "status_code", None)
                 stalls = 0 if pos > before else stalls + 1
                 if stalls >= DL_STALLS or time.time() - t0 > DL_DEADLINE:
-                    raise KaggleError(f"tải output Kaggle đứt ({done['n'] / 1e6:.1f}/{total / 1e6:.1f} MB, đoạn "
+                    raise Transient(f"tải output Kaggle đứt ({done['n'] / 1e6:.1f}/{total / 1e6:.1f} MB, đoạn "
                                       f"{a / 1e6:.0f}-{b / 1e6:.0f} MB): {str(e)[:200]}") from e
                 if code in _EXPIRED:
                     link.renew(url)
@@ -576,7 +581,7 @@ def _download_parts(url: str, dst: str, max_bytes: int, refresh, on_progress, pa
                 return None
             raise next(e for e in errs if not isinstance(e, _NoRange))
         if done["n"] != total or os.path.getsize(tmp) != total:
-            raise KaggleError(f"tải output Kaggle thiếu ({done['n']}/{total} byte)")
+            raise Transient(f"tải output Kaggle thiếu ({done['n']}/{total} byte)")
         os.replace(tmp, dst)
     finally:
         if os.path.exists(tmp):
@@ -588,7 +593,10 @@ def _download_parts(url: str, dst: str, max_bytes: int, refresh, on_progress, pa
     return total
 
 
-WAIT_NET_RETRIES = 6       # ~2 phút mạng hỏng liên tục (every=20s) mới coi là lỗi
+WAIT_NET_RETRIES = 6       # mạng hỏng liên tục ít nhất chừng này lần hỏi...
+# ...và WAIT_NET_MAX giây mới coi là lỗi (1.12.2: trước đây ~2 phút; tối 01/12 DNS máy chủ bot hỏng lâu hơn, job #36 bỏ
+# phiên Kaggle đang dựng dở sau 34 phút). Phiên vẫn chạy trên Kaggle nên chờ thêm không mất gì; truyện bé thì giữ chỗ.
+WAIT_NET_MAX = 10 * 60
 NOT_FOUND_GRACE = 180      # vừa SaveKernel xong, GetKernelSessionStatus có thể 404 (phiên chưa tạo): coi là đang chờ
 REFRESH = 300              # giây: báo lại "đang chờ máy / đang làm (N phút)" dù trạng thái không đổi
 # Hỏi trạng thái thưa dần (25/11): trước đây hỏi mỗi 20 giây suốt cả lúc chờ máy — job 7 chờ 42 phút là ~130 lần hỏi.
@@ -629,7 +637,7 @@ def wait(slug: str, timeout: float, every: float = 20, on_status=None, sleep=Non
     t0 = time.time()
     last = ""
     reported = 0.0
-    net_fails = 0
+    net_fails, net_since = 0, 0.0
     while True:
         if stop is not None and stop():
             raise KaggleError("đã huỷ")
@@ -637,15 +645,24 @@ def wait(slug: str, timeout: float, every: float = 20, on_status=None, sleep=Non
             st, why = status(slug)
             net_fails = 0
         except KaggleError as e:
-            # mạng chập chờn lúc hỏi trạng thái (đo thật 13/11/2026: "Connection reset by peer" sau 4.7 phút) không
-            # phải notebook lỗi: hỏi lại tối đa WAIT_NET_RETRIES lần rồi mới bỏ cuộc
+            # mạng chập chờn lúc hỏi trạng thái (đo thật 13/11/2026: "Connection reset by peer" sau 4.7 phút; 01/12: DNS
+            # máy chủ bot hỏng) không phải notebook lỗi: hỏi lại tới khi hỏng liên tục WAIT_NET_RETRIES lần VÀ
+            # WAIT_NET_MAX giây (every <= 0: test, chỉ đếm lần) rồi mới bỏ cuộc — truyện bé (park) thì giữ chỗ, mạng lại
+            # kids_auto thu kết quả
             # vừa gửi notebook: Kaggle chưa tạo phiên nên hỏi trạng thái trả 404 «Not found» trong ít giây (job 3 ngày
             # 21/11: 404 ngay 4 giây sau khi gửi, bot bỏ Kaggle, đọc giọng edge-tts trên Botkeep -> «100 dê muối»)
             if any(k in str(e) for k in ("404", "NOT_FOUND")) and time.time() - t0 < NOT_FOUND_GRACE:
                 sleep(min(every, 10))
                 continue
+            if not transient(e):
+                raise
             net_fails += 1
-            if "Không gọi được Kaggle" not in str(e) or net_fails > WAIT_NET_RETRIES:
+            if net_fails == 1:
+                net_since = time.time()
+            if net_fails > WAIT_NET_RETRIES and (every <= 0 or time.time() - net_since >= WAIT_NET_MAX):
+                if park is not None:
+                    raise Parked(f"mất mạng tới Kaggle {(time.time() - net_since) / 60:.0f} phút lúc chờ phiên "
+                                 f"({str(e)[:160]})") from None
                 raise
             sleep(every)
             continue

@@ -46,6 +46,8 @@ def series_label(src_hash: str, path: str | None = None) -> str:
 def close_line() -> str:
     """Câu chốt đọc cuối video (BRAND_CLOSE); bỏ nếu là lời kêu gọi đăng ký / theo dõi (người dùng không muốn có)."""
     import prompt_engine
+    if renderer.loop_ending():          # 1.13.0: kết lặp — câu chốt «…cả nhà nấu thử nha» báo «hết rồi», người xem vuốt đi
+        return ""
     s = " ".join(config.brand_text("BRAND_CLOSE").split())
     if not s or prompt_engine.has_sub_cta(s):
         return ""
@@ -124,13 +126,15 @@ END_BREATH = 0.3     # lời đọc dứt trước màn kết chừng này giây
 
 
 def tail_len() -> float:
-    """Độ dài màn kết nối thêm nếu có tên kênh (để chừa chỗ trước, vd. bản ngắn ≤ 90 giây)."""
-    return renderer.OUTRO_DUR if config.brand_text("BRAND_NAME") else 0.0
+    """Độ dài màn kết nối thêm nếu có tên kênh (để chừa chỗ trước, vd. bản ngắn ≤ 90 giây). Kết lặp (1.13.0): 0."""
+    return renderer.OUTRO_DUR if config.brand_text("BRAND_NAME") and not renderer.loop_ending() else 0.0
 
 
 def card_len(out_dur: float) -> float:
     """Số giây cuối video có màn kết — nối thêm, hoặc đè lên cuối khi không nối thêm được (chạm trần độ dài). Renderer
     vẽ màn kết khi có tên kênh và video dài hơn 6 giây."""
+    if renderer.loop_ending():
+        return 0.0
     return renderer.OUTRO_DUR if config.brand_text("BRAND_NAME") and out_dur > 6 else 0.0
 
 
@@ -138,6 +142,9 @@ def speak_end(out_dur: float) -> float:
     """Giây lời đọc / phụ đề phải dứt: trước màn kết END_BREATH giây (bản 50). Codex PR #9: cả khi màn kết ĐÈ lên cuối
     video (không nối thêm được) — trước đây lời đọc chạy xuyên qua màn kết, âm hiệu chen vào câu."""
     card = card_len(out_dur)
+    if not card and renderer.loop_ending() and out_dur > 6:
+        # kết lặp (1.13.0): lời dứt trước khung cuối một nhịp thở — video quay vòng không cắt ngang chữ cuối
+        return round(out_dur - END_BREATH, 3)
     return round(out_dur - card - END_BREATH, 3) if card else out_dur
 
 

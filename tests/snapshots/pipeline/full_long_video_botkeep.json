@@ -128,7 +128,7 @@
    "job": {
     "approved": [],
     "cut_at": 0.0,
-    "error": "ℹ️ Lời đọc: 16 chữ, giọng phủ 4% video, 1 quãng lặng trên 4 giây, 0/4 câu kết «nha». ℹ️ Không tách giọng AI (video 130s > 120s): tắt tiếng nền lúc người gốc nói. ℹ️ Lời mới 100% khác lời gốc; 4 đoạn giọng, 2 điểm chuyển cảnh; lệch tối đa 0.0s. ℹ️ Đã che 1 dải chữ gốc và đặt phụ đề mới lên đó.",
+    "error": "ℹ️ Lời đọc: 16 chữ, giọng phủ 4% video, 1 quãng lặng trên 4 giây, 0/4 câu kết «nha». ℹ️ Không tách giọng AI (video 130s > 120s): tắt tiếng nền lúc người gốc nói. ℹ️ Lời mới 100% khác lời gốc; 4 đoạn giọng, 2 điểm chuyển cảnh; lệch tối đa 0.0s. ℹ️ Đã che mờ 1 dải chữ gốc và đặt phụ đề mới lên đó — chưa xoá bằng LaMa: LaMa chỉ chạy khi bóc lời + phân tích hình trên Kaggle; lần này phân tích trên Botkeep (KAGGLE_ANALYZE=0).",
     "final_segments": [
      {
       "end": 2.1,

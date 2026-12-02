@@ -55,9 +55,14 @@ def _fake_tiktok(calls: list, flags: dict) -> web.Application:
             if f["refresh_token"] == "bad":
                 return web.json_response({"error": "invalid_grant", "error_description": "Refresh token is invalid.",
                                           "log_id": "x"}, status=400)
+            # 1.13.1: open_id theo tài khoản của token (token xoay vòng R2-… vẫn cùng tài khoản; RT-new = mã c1)
+            base = f["refresh_token"]
+            while base.startswith("R2-"):
+                base = base[3:]
+            oid = flags.get("oid", "OID1") if base == "RT-new" else "OID-" + base
             return web.json_response({"access_token": "AT-" + f["refresh_token"], "expires_in": 86400,
                                       "refresh_token": "R2-" + f["refresh_token"], "refresh_expires_in": 31536000,
-                                      "open_id": "OID", "scope": "user.info.basic,video.upload", "token_type": "Bearer"})
+                                      "open_id": oid, "scope": "user.info.basic,video.upload", "token_type": "Bearer"})
         if f["code"] != "c1" or f["redirect_uri"] != "https://bot.example/tiktok/callback":
             return web.json_response({"error": "invalid_grant", "error_description": "bad code"}, status=400)
         return web.json_response({"access_token": "AT1", "expires_in": 86400, "refresh_token": "RT-new",

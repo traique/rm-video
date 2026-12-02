@@ -100,7 +100,7 @@
    "job": {
     "approved": [],
     "cut_at": 0.0,
-    "error": "⚠️ AI viết kịch bản lỗi (xem log), đang dùng kịch bản mẫu. Kiểm tra key/model trong Cài đặt. ℹ️ Đã che 1 dải chữ gốc và đặt phụ đề mới lên đó.",
+    "error": "⚠️ AI viết kịch bản lỗi (xem log), đang dùng kịch bản mẫu. Kiểm tra key/model trong Cài đặt. ℹ️ Đã che mờ 1 dải chữ gốc và đặt phụ đề mới lên đó — chưa xoá bằng LaMa: LaMa chỉ chạy khi bóc lời + phân tích hình trên Kaggle; lần này phân tích trên Botkeep (KAGGLE_ANALYZE=0).",
     "final_segments": [],
     "hook": "",
     "local": "",

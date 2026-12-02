@@ -20,6 +20,7 @@ def cfg(monkeypatch):
     for k, d in brand.OLD_DEFAULTS.items():      # như khi CHƯA đặt nhận diện kênh (mặc định bản 43: test_ban43.py)
         monkeypatch.setattr(config, k, d)
     monkeypatch.setattr(config, "QUALITY", "fast")
+    monkeypatch.setattr(config, "BRAND_ENDING", "card")   # màn kết + câu chốt như trước 1.13 (kết lặp: test_v1130.py)
     return monkeypatch
 
 

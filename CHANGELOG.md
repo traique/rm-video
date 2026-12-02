@@ -13,6 +13,82 @@ edge-tts, tách giọng, render) và các model offline thật.
    để biết chat id). Nếu trước đây đã sửa `OPENROUTER_BASE_URL` / `POT_SERVER` trên web: đặt lại bằng biến môi trường.
 4. Mở web, đăng nhập lại (mật khẩu cũ lưu trong trình duyệt được xoá).
 
+## 1.13.1 — 🔒 Kênh bếp và kênh bé không bao giờ đăng lẫn nhau; soát lại toàn bộ quy trình bếp (02/12/2026)
+
+Yêu cầu 02/12: «phần bếp thì đăng kênh YouTube riêng chứ không chung kênh bé; kiểm tra toàn bộ quy trình lại một lần nữa».
+Soát mã: mọi chỗ xếp video (tự đăng bếp, truyện bé, video tổng hợp tuần) đều gọi đúng kênh (`cook` / `kids`) với token
+riêng (`YT_REFRESH_TOKEN` / `KIDS_YT_REFRESH_TOKEN`). Chỗ còn hở là bấm kết nối mà chọn CÙNG một kênh YouTube cho cả hai
+(trước đây chỉ cảnh báo một lần lúc kết nối, rồi vẫn tải lên) — nay chặn hẳn:
+- **YouTube** (`youtube.same_channel`, `_verify_channel`): trước mỗi lần tải lên hỏi lại token của kênh (và của bên kia nếu
+  token vừa đổi) đang trỏ kênh YouTube nào (lưu `channels` kèm dấu token, hỏi lại sau 6 giờ). Hai bên cùng một kênh: không
+  tải lên cả hai, giữ video, báo admin ⛔ «… đang cùng kết nối một kênh YouTube «…»», dòng trạng thái hiện ⛔; kết nối lại
+  bên bị chọn nhầm (token đổi) là tự tải tiếp, mỗi video lên đúng kênh. «Thử YouTube» cũng báo lỗi khi trùng. Không hỏi
+  được kênh (mạng, token cũ) thì dùng thông tin đã lưu, không chặn nhầm.
+- **TikTok** (`tiktok.same_account`): như YouTube theo `open_id` (ghi cả khi TikTok xoay vòng refresh token); trong lúc
+  giữ, video mới đi theo gói đăng TikTok qua Telegram như khi kết nối dừng.
+- **Facebook**: `KIDS_FB_PAGE_ID` trùng `FB_PAGE_ID` thì truyện bé tự động không chạy (lý do hiện ở trạng thái).
+- **Ảnh bìa**: YouTube kênh bếp nay cũng đặt ảnh bìa riêng (trước chỉ kênh bé) và bài Fanpage bản ngắn lấy đúng
+  «Ảnh bìa Bản ngắn» (`youtube.cover_for`; không có thì ảnh bìa chính).
+- Chạy thử trọn một job bếp 47 giây (AI giả, ffmpeg thật, mặc định mới): chữ móc từ khung 0, logo suốt video, 24 khúc
+  đổi cỡ khung ~2 giây, hết video không màn kết (lặp liền), dựng 48 giây trên 4 nhân.
+- Test: sửa fixture tự đăng để cài đặt lưu trong test không lây sang test sau (`AUTO_PLATFORMS`, `AUTO_TIKTOK_SOURCES`:
+  3 test 1.13.0 lỗi khi chạy chung một tiến trình với `test_autopost.py`); TikTok giả trả `open_id` theo tài khoản.
+
+## 1.13.0 — 🍳 Video bếp học từ truyện bé: kết lặp, đổi khung nhanh gấp đôi mà ít RAM hơn, tự đăng không dừng vì lỗi mạng (02/12/2026)
+
+Yêu cầu 02/12: «làm phần video bếp giống với bé … sinh động hơn, đẹp và hay hơn bản gốc; phần Big LaMa chưa thấy áp dụng».
+- **Kết lặp** (`BRAND_ENDING`, mặc định `loop`; `card` = như trước): bỏ màn kết tên kênh + câu dưới tên, âm hiệu và câu chốt
+  đọc cuối (`BRAND_CLOSE` «…cả nhà nấu thử nha» báo «hết rồi», người xem vuốt đi trước khi video tự lặp). Video hết trên
+  cảnh món đẩy cận, lời dứt trước khung cuối 0,3 giây (`brand.speak_end`). Không nối thêm 2,2 giây màn kết nữa (bản ngắn
+  được thêm 2,2 giây nội dung). Logo vẫn ở góc.
+- **Chữ móc từ khung đầu**: không có đoạn mở đầu thì chữ hook hiện từ giây 0 (trước đây 0,3 giây đầu trống rồi mờ vào —
+  khung đầu là thứ người xem thấy khi lướt tới và hay thành ảnh bìa).
+- **Nhịp đổi khung nhanh** (`REMAKE_PACE`, mặc định `fast`; `normal` = như trước): `style.PACES` — mỗi cỡ khung 1,2-2,4
+  giây (trước 2,5-6), đổi ở chỗ ngắt câu cách ≥ 1,4 giây / chuyển cảnh cách ≥ 1 giây, chỗ chia dời về khoảng lặng gần
+  (≤ 0,72 giây); cỡ khung chênh nhau ≥ 6% (1.0 / 1.18 / 1.06 / 1.28; cảnh tĩnh tới 1.35) để trông như đổi máy chứ không
+  như máy giật. Cảnh cuối gộp các khúc ngắn thành một cú đẩy cận liền ≥ 3 giây. Quá trần số khúc (video rất dài) thì
+  quãng đó chia nhịp vừa. Bản ngắn cũng chia quãng dài theo nhịp này (trừ câu hook mở video và cảnh cuối).
+- **Dựng ít RAM** (`filtergraph.look_mode`): nhịp nhanh gấp đôi số khúc; đo 02/12 trên nguồn 1080×1920 ra 1080×1920 (khúc
+  cận phải phóng nên không dùng được cách «màu chung sau khi ghép» của bản 49): mỗi khúc một chuỗi màu = 30 khúc 1,1 GB,
+  60 khúc 2,2 GB RAM (Botkeep 2 GB: hệ thống giết ffmpeg). Từ 12 khúc chính (`PRE_COLOR_MIN`): khử nhiễu + màu chạy MỘT
+  lần trên hình gốc trước khi chia khúc, mỗi khúc chỉ cắt khung + đổi cỡ, viền tối + làm nét + hạt một lần sau khi ghép
+  → 0,36 / 0,61 GB, nhanh như cũ. Đoạn mở đầu và clip phụ (điểm danh, tóm tắt) chỉnh màu sẵn, chưa làm nét
+  (`look_chain(part="nosharp")`, `filtergraph.side_part`).
+- **Tự động đăng kênh bếp** (như truyện bé 1.12.2): job lỗi vì mạng / máy chủ bot (`kids_auto.net_error`) không tính vào
+  chuỗi lỗi, không trừ lượt video nguồn; chờ 15 / 30 / 60 phút rồi làm lại (`auto_now`: làm ngay; trạng thái ghi giờ làm
+  lại), 6 lần liền mới dừng. Dừng vì chuỗi lỗi mà sau đó một video bếp làm xong tốt (kể cả làm tay) → tự chạy lại và
+  báo admin; dừng từ bản trước (lý do «… lần cuối: job #N …») cũng tự chạy lại khi có job bếp tốt mã lớn hơn N. Dừng vì
+  Facebook (token / quyền / file quá lớn) vẫn phải `auto_resume`. Câu dừng luôn kèm cách chạy lại.
+- **LaMa (xoá chữ gốc)**: ghi chú cuối job luôn nói có xoá bằng LaMa hay chỉ che mờ, và vì sao (TEXT_INPAINT tắt; phân tích
+  chạy trên Botkeep + lý do; LaMa lỗi; Kaggle không trả video sạch; thiếu PUBLIC_URL). Sửa: phiên dựng Kaggle không lấy được
+  video sạch (thiếu PUBLIC_URL) thì che mờ mọi dải, nhưng ghi chú cuối job vẫn báo «Đã xoá chữ gốc … bằng LaMa».
+- Test: `tests/test_v1130.py` (12). Test cũ ghim `BRAND_ENDING=card`, `REMAKE_PACE=normal` (tests/conftest.py).
+
+## 1.12.2 — 🧸 Truyện bé: máy chủ bot quá tải / mất mạng không bỏ video Kaggle đã dựng, tự chạy lại sau một truyện tốt (02/12/2026)
+
+Tối 01/12 (bản 1.11.1, cùng lúc máy chủ Botkeep hỏng DNS): job #34, #35, #37 lỗi «Command ['ffprobe', … output.mp4] timed out
+after 60 seconds» — Kaggle đã dựng xong (#37: 29 phút GPU), video đã tải về máy, nhưng bước kiểm độ dài chỉ chờ ffprobe 60
+giây rồi coi cả kết quả là hỏng; job #36 lỗi «Không gọi được Kaggle (GetKernelSessionStatus) … NameResolution» vì mất DNS hơn
+2 phút lúc chờ phiên đang dựng. 3 lỗi liền -> «🧸 đang dừng vì lỗi: 3 truyện liên tiếp lỗi»; sáng 02/12 làm tay truyện #38 xong
+tốt nhưng `kids_tick` vẫn báo dừng (phải gõ `kids_resume` mà không có chỗ nào nhắc).
+- Kiểm video tải về (`kaggle_worker._probe_video`): chờ ffprobe 120 giây, thử 2 lần; quá giờ là máy chủ bot quá tải chứ
+  không phải video hỏng -> `kaggle_api.Transient` kèm tải CPU / RAM trống / tiến trình chiếm RAM nhất (log + câu lỗi, để biết
+  vì sao). Tải output đứt / thiếu cũng là `Transient`.
+- Truyện bé: Kaggle đã dựng xong mà tải / kiểm kết quả lỗi tạm (mạng, quá tải, hỏi danh sách file lỗi) -> **giữ chỗ** thay vì
+  bỏ (`_hold_for_later`): kết quả còn trên Kaggle (truyện mới không gửi lên notebook khi đang giữ chỗ), 5 phút sau
+  (`HOLD_RETRY`) bot tự tạo job thu lại. Job thu lại cách nhau 10 rồi 30 phút (`kids_auto.COLLECT_GAP`; trước đây thu lại
+  ngay lượt sau, 3 lần hết trong vài phút lúc máy chủ đang hỏng). Trạng thái ghi «lần thu trước lỗi tạm, thu lại từ HH:MM».
+- Chờ phiên Kaggle: mất mạng / Kaggle 5xx liên tục phải quá 10 phút (`WAIT_NET_MAX`, trước đây ~2 phút) mới bỏ; truyện bé
+  thì giữ chỗ (`Parked`), mạng lại bot tự thu kết quả.
+- Vòng tự động truyện bé: lỗi do mạng / máy chủ bot (`kids_auto.net_error`: DNS, không nối được, Kaggle 5xx, tải đứt, máy
+  chủ quá tải) **không tính vào chuỗi 3 lỗi**: chờ 15, 30, 60, 60… phút rồi làm truyện mới (`kids_tick` làm ngay), báo admin
+  một lần ở lần thứ 2; lỗi mạng liền 6 lần (~4 giờ) mới dừng. Lỗi thật (video không đạt, notebook lỗi) vẫn như cũ.
+- **Tự chạy lại**: dừng vì chuỗi lỗi mà sau đó có một truyện làm xong tốt (kể cả nút «Làm 1 truyện ngay» / `kids_now`) ->
+  lượt sau tự chạy lại, báo «▶️ Truyện bé tự chạy lại: truyện #38 vừa làm xong tốt». Trạng thái dừng từ bản cũ cũng vậy
+  (xét truyện có mã job lớn hơn job lỗi cuối): cập nhật xong bot tự chạy lại nhờ truyện #38. Dừng vì Facebook (token /
+  quyền) vẫn phải `kids_resume`. Câu «đang dừng vì lỗi» (kids_tick, trạng thái `kids`, web) nhắc cách chạy lại.
+- Test: `tests/test_v1122.py`.
+
 ## 1.12.1 — 🌐 TikTok: máy chủ bot mất mạng / DNS tạm lỗi không làm mất video (01/12/2026)
 
 Trạng thái 01/12 23:0x: «TikTok lỗi gần nhất (video #0): Cannot connect to host open.tiktokapis.com:443 ssl:default

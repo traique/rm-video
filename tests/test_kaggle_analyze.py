@@ -430,7 +430,9 @@ def test_pipeline_renders_from_clean_video(analyze_on, monkeypatch, tmp_path):
     job3 = Job(url="https://www.facebook.com/reel/1/", mode="cook", duration=0, voice="vieneu:Mỹ Duyên")
     (tmp_path / "w3").mkdir()
     asyncio.run(pipeline.process(job3, str(tmp_path / "w3")))
-    assert [tuple(b) for b in got["specs"][-1]["bands"]] == [(0.70, 0.76)] and "Chưa có PUBLIC_URL" in job3.error
+    assert [tuple(b) for b in got["specs"][-1]["bands"]] == [(0.70, 0.76)]
+    # 1.13.0: ghi chú cuối job nói đúng là che mờ và vì sao (trước đây vẫn báo «Đã xoá chữ gốc … bằng LaMa»)
+    assert "chưa xoá bằng LaMa: chưa có PUBLIC_URL" in job3.error and "Đã xoá chữ gốc" not in job3.error
 
 
 def test_pipeline_falls_back_when_kaggle_analysis_fails(analyze_on, monkeypatch, tmp_path):

@@ -36,6 +36,20 @@ ZOOMS = (1.0, 1.12, 1.0, 1.18)
 ZOOMS_STATIC = (1.0, 1.25, 1.1, 1.3)
 SHOT_MAX_STATIC = 4.0
 PUSH = 0.06
+# Nhịp đổi khung (REMAKE_PACE, 1.13.0). «fast» như truyện bé 1.12.0 (bài «3 nhà tù của Shorts»: video thoát mức 1k đổi
+# thứ trên màn hình ~13 lần / 10 giây, video kẹt ~4): mỗi cỡ khung 1,2-2,4 giây, cỡ cận chênh nhau rõ (≥ 10%: chênh ít
+# trông như máy giật chứ không như đổi máy). «normal» = các hằng số ở trên (như trước 1.13).
+PACES: dict[str, dict] = {
+    "normal": {"min": SHOT_MIN, "max": SHOT_MAX, "max_static": SHOT_MAX_STATIC, "sent": SHOT_MIN * 1.2, "cut": 1.5,
+               "zooms": ZOOMS, "zooms_static": ZOOMS_STATIC},
+    "fast": {"min": 1.2, "max": 2.4, "max_static": 2.0, "sent": 1.4, "cut": 1.0,
+             "zooms": (1.0, 1.18, 1.06, 1.28), "zooms_static": (1.0, 1.25, 1.1, 1.35)},
+}
+
+
+def pace() -> dict:
+    """Thông số nhịp đổi khung theo REMAKE_PACE (mặc định «fast»)."""
+    return PACES.get(str(getattr(config, "REMAKE_PACE", "fast") or "fast"), PACES["fast"])
 FPS = 2.0
 ACT_HOLD = 4.0        # sau câu có nguyên liệu / định lượng: giữ tốc độ thường chừng này giây rồi mới được tua / bỏ —
                       # người gốc nói "nêm nửa muỗng đường, nửa muỗng hạt nêm" xong mới múc (bản 46: phần múc gia vị
@@ -126,6 +140,7 @@ def plan_light(end: float, segs: list, cuts: list, mot: list[float], stretch: fl
     vals = sorted(mot) if mot else []
     lo = vals[int(len(vals) * 0.35)] if vals else None
     dead = vals[int(len(vals) * 0.15)] if vals else None
+    pc = pace()
     # 1. khoảng lặng bên trong (trước câu đầu cũng tính; sau câu cuối là cảnh món thành phẩm: giữ nguyên)
     gaps = []
     prev = 0.0
@@ -171,24 +186,36 @@ def plan_light(end: float, segs: list, cuts: list, mot: list[float], stretch: fl
             after_skip = True
             continue
         pts = [a]
-        cand = sorted({x for x in breaks + sent if a + SHOT_MIN <= x <= b - SHOT_MIN})
-        for x in cand:                    # chuyển cảnh thật: đổi ngay; ngắt câu: cách lần đổi trước ≥ 3 giây
-            if x - pts[-1] >= (1.5 if x in breaks else SHOT_MIN * 1.2):
+        cand = sorted({x for x in breaks + sent if a + pc["min"] <= x <= b - pc["min"]})
+        for x in cand:                    # chuyển cảnh thật: đổi ngay; ngắt câu: cách lần đổi trước ≥ pc["sent"] giây
+            if x - pts[-1] >= (pc["cut"] if x in breaks else pc["sent"]):
                 pts.append(x)
         pts.append(b)
         if len(pieces) + len(pts) < edl.MAX_PIECES - 25:     # chừa chỗ cho khúc tua / khúc phụ của lớp B
-            pts = _split_long(pts, sents, finer=lambda x, y: SHOT_MAX_STATIC if _static(mot, lo, x, y) else None)
+            split = _split_long(pts, sents, finer=lambda x, y: pc["max_static"] if _static(mot, lo, x, y) else None,
+                                pc=pc)
+            if len(pieces) + len(split) < edl.MAX_PIECES - 25:
+                pts = split
+            elif pc is not PACES["normal"]:   # nhịp nhanh vượt trần số khúc (video rất dài): quãng này chia nhịp vừa
+                pts = _split_long(pts, sents, finer=lambda x, y: SHOT_MAX_STATIC if _static(mot, lo, x, y) else None)
         for x, y in zip(pts, pts[1:]):
             if y - x < edl.MIN_PIECE and pieces and pieces[-1].tag != "skip":
                 p = pieces[-1]
                 pieces[-1] = edl.Piece(p.a, y, p.speed, p.zoom, p.push, p.fx, p.role, p.tag)
                 continue
-            zooms = ZOOMS_STATIC if _static(mot, lo, x, y) else ZOOMS
+            zooms = pc["zooms_static"] if _static(mot, lo, x, y) else pc["zooms"]
             pieces.append(edl.Piece(round(x, 3), round(y, 3), zoom=zooms[k_zoom % len(zooms)],
                                     fx="flash" if after_skip else ""))
             k_zoom += 1
             after_skip = False
-    # 4. đẩy cận chậm cảnh cuối (thường là món thành phẩm)
+    # 4. đẩy cận chậm cảnh cuối (thường là món thành phẩm). Nhịp nhanh: gộp các khúc ngắn cuối thành một cảnh liền ≥ 3
+    # giây — video kết (và lặp về đầu, BRAND_ENDING=loop) trên một cú đẩy cận món, không nhảy cỡ khung ở giây cuối
+    if pc is not PACES["normal"]:
+        while (len(pieces) >= 2 and "skip" not in (pieces[-1].tag, pieces[-2].tag) and pieces[-1].b - pieces[-1].a < 3.0
+               and abs(pieces[-2].b - pieces[-1].a) < 1e-3 and pieces[-2].speed == pieces[-1].speed
+               and pieces[-1].b - pieces[-2].a <= 5.0):
+            p, q = pieces[-2], pieces[-1]
+            pieces[-2:] = [edl.Piece(p.a, q.b, p.speed, p.zoom, p.push, p.fx, p.role, p.tag)]
     for i in range(len(pieces) - 1, -1, -1):
         p = pieces[i]
         if p.tag != "skip" and p.b - p.a >= 2.0 and p.a >= end * 0.7:
@@ -205,35 +232,38 @@ def _static(mot: list[float], lo: float | None, a: float, b: float) -> bool:
     return m is not None and lo is not None and m <= lo * 1.02 + 1e-9      # dung sai làm tròn số thực
 
 
-def _split_long(pts: list, sents: list | None = None, finer: Callable[[float, float], float | None] | None = None
-                ) -> list:
+def _split_long(pts: list, sents: list | None = None, finer: Callable[[float, float], float | None] | None = None,
+                pc: dict | None = None) -> list:
     """Chèn chỗ đổi cỡ khung vào quãng dài hơn SHOT_MAX: chia đều, mỗi chỗ dời về khoảng lặng giữa hai câu gần nhất
     (±1,5 giây). sents: [(a, b)] các câu lời gốc, theo thứ tự. finer(x, y): độ dài tối đa riêng của khúc [x, y] sau
     lượt chia đầu (cảnh tĩnh: SHOT_MAX_STATIC) hoặc None — xét từng khúc, không xét cả quãng nói liền (một quãng 60
-    giây nói liền vừa có cảnh động vừa có cảnh tĩnh thì cả quãng không «tĩnh»)."""
+    giây nói liền vừa có cảnh động vừa có cảnh tĩnh thì cả quãng không «tĩnh»). pc: nhịp (pace()); None = nhịp vừa."""
+    pc = pc or PACES["normal"]
+
     def cut(points: list, size: Callable[[float, float], float | None]) -> list:
         out = [points[0]]
         for x, y in zip(points, points[1:]):
             m = size(x, y)
             n = math.ceil((y - x) / m) if m and y - x > m else 1
             for i in range(1, n):
-                t = _calm_point(x + (y - x) * i / n, out[-1], y, sents or [])
+                t = _calm_point(x + (y - x) * i / n, out[-1], y, sents or [], pc["min"])
                 if t is not None:
                     out.append(t)
             out.append(y)
         return out
-    out = cut(pts, lambda x, y: SHOT_MAX)
+    out = cut(pts, lambda x, y: pc["max"])
     return cut(out, finer) if finer else out
 
 
-def _calm_point(t: float, lo: float, hi: float, sents: list) -> float | None:
+def _calm_point(t: float, lo: float, hi: float, sents: list, shot_min: float = SHOT_MIN) -> float | None:
     """Chỗ đổi khung gần t: khoảng lặng giữa hai câu nếu có (±1,5 giây); không thì giữ t nhưng KHÔNG đặt trong 0,6 giây
     cuối một câu — khúc phụ chèn ngay sau câu đó bị kéo lùi về ranh giới gần (< 0,5 giây, style_b._split_at) và cắt đôi
-    câu (video mực: khúc tóm tắt chen giữa câu 174,0s). Cách ranh giới hai bên ≥ SHOT_MIN; không được thì None."""
+    câu (video mực: khúc tóm tắt chen giữa câu 174,0s). Cách ranh giới hai bên ≥ shot_min; không được thì None."""
     def ok(p: float) -> bool:
-        return p - lo >= SHOT_MIN and hi - p >= SHOT_MIN
+        return p - lo >= shot_min and hi - p >= shot_min
     gaps: list[float] = [(b1 + a2) / 2 for (_, b1), (a2, _) in zip(sents, sents[1:]) if a2 - b1 >= 0.1]
-    near: list[float] = [g for g in gaps if abs(g - t) <= 1.5 and ok(g)]
+    reach = min(1.5, shot_min * 0.6)          # nhịp nhanh: dời ít thôi, không thì khúc dài / ngắn lệch nhau
+    near: list[float] = [g for g in gaps if abs(g - t) <= reach and ok(g)]
     if near:
         best = min(near, key=lambda g: abs(g - t))
         return round(best, 3)
