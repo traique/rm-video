@@ -152,7 +152,8 @@ def test_wait_tolerates_long_outage_then_parks_kids(monkeypatch):
 
 def test_recollect_is_spaced_out(monkeypatch, clean_parked):  # noqa: F811
     from state import queue
-    now = 10_000_000.0
+    now = time.time()
+    monkeypatch.delitem(queue.jobs, 9, raising=False)            # hàng đợi dùng chung: job #9 của test khác không được «bận»
     kids_auto.park_record({"job": 9, "slug": "rmvideo-kids", "token": "t9", "since": now - 3600, "expires_at": now + 9000,
                            "retry_at": now + 300})
     put = []
