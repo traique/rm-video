@@ -783,6 +783,7 @@ def kids_spec(job, brief: dict, music: dict | None = None, story: dict | None = 
                     "think": int(config.KIDS_LLM_THINK or 0)},
             "channel": __import__("kids_auto").channel(),          # tên, thế giới, tagline, hashtag, CTA cuối video (1.5.0)
             "music": music, "fx": config.KIDS_FX, "subs": str(getattr(config, "KIDS_SUBS", "1")) != "0",
+            "motion": str(getattr(config, "KIDS_MOTION", "key")),                 # 03/12: ảnh -> video LTX cho 2 cảnh
             "ending": "recap" if str(getattr(config, "KIDS_ENDING", "loop")) == "recap" else "loop",     # 1.12.0
             "kernel_sources": nbs, "dataset_sources": dss,
             "fetch_files": ["cover.jpg", "thumb.jpg", "story.json"]}

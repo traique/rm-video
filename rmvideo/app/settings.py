@@ -714,6 +714,10 @@ SCHEMA: tuple[Setting, ...] = (
       options=(("full", "Đầy đủ (mặc định): Ken Burns mạnh + nảy/rung khi có tiếng động, hạt bokeh, whoosh + ting"),
                ("motion", "Chỉ chuyển động + phụ đề bật lên (không hạt, không tiếng động)"),
                ("off", "Tắt: Ken Burns nhẹ như bản 1.1.0")), choices=("full", "motion", "off")),
+    S("KIDS_MOTION", "key", "kids", "Chuyển động thật (ảnh -> video) cho 2 cảnh then chốt",
+      help="LTX-Video trên Kaggle làm clip 5 giây cho clip móc và cảnh hé lộ đáp án (ước ~5-8 phút GPU thêm mỗi truyện); 6 cảnh "
+           "còn lại Ken Burns. Lỗi / quá chậm thì cảnh đó quay về Ken Burns. Đo riêng bằng lệnh console kids_motion_test.",
+      options=(("key", "Clip móc + cảnh hé lộ (mặc định)"), ("off", "Tắt: Ken Burns mọi cảnh")), choices=("key", "off")),
     S("KIDS_ENDING", "loop", "kids", "Cách kết video truyện bé",
       help="1.12.0 (bài «3 nhà tù của Shorts»: Short không cần «cảm ơn đã xem / đăng ký», báo trước «sắp hết» là người xem "
            "vuốt đi và video không tự lặp): «Kết lặp» — video hết ngay sau câu cuối (0,6 giây), không đọc «Hôm nay mình học… "
@@ -806,7 +810,7 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "KIDS_LLM_PROVIDER", "KIDS_GEMINI_MODEL", "KIDS_GEMINI_REVISE_MODEL", "KIDS_GEMINI_THINKING",
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",
     "KIDS_TAGLINE",
-    "KIDS_HASHTAGS", "KIDS_KEYWORDS", "KIDS_TITLE_TAG", "KIDS_CTA", "KIDS_ENDING", "KIDS_FX", "KIDS_SUBS", "KIDS_BGM_LINKS", "KIDS_BGM",
+    "KIDS_HASHTAGS", "KIDS_KEYWORDS", "KIDS_TITLE_TAG", "KIDS_CTA", "KIDS_MOTION", "KIDS_ENDING", "KIDS_FX", "KIDS_SUBS", "KIDS_BGM_LINKS", "KIDS_BGM",
     "EDU_GEMINI_MODEL", "EDU_VOICE", "EDU_IMAGE_MODEL", "EDU_CHANNEL_NAME", "EDU_TAGLINE", "EDU_HASHTAGS", "EDU_SUBS", "EDU_BGM",
     "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "GEMINI_ASR_MODEL", "OPENROUTER_MODEL", "GROQ_WHISPER_MODEL", "ASR_ORDER",
     "ASR_VOCAB",

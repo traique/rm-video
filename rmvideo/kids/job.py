@@ -119,9 +119,17 @@ async def _run(spec: dict, tmp: str, log: Log | None = None) -> dict:
     if lora:
         t["lora"] = istats.get("lora", False)
     t["images"] = round(time.time() - t0, 1)
+    notes: list[str] = []
+    videos: dict[int, str] = {}
+    if str(spec.get("motion") or "off") == "key":  # 03/12: clip móc + cảnh hé lộ ảnh -> video (LTX), 6 cảnh kia Ken Burns
+        from rmvideo.kids import motion
+        tg = motion.targets(st, imgs, hook_img, story_mod.hook_scene(st))
+        videos, mstats, mnotes = await asyncio.to_thread(motion.animate_scenes, tg, os.path.join(tmp, "motion"), log,
+                                                         str(spec.get("motion_dtype") or "fp16"))
+        notes += mnotes
+        t["motion"], t["motion_scenes"], t["motion_dtype"] = mstats["secs"], mstats["clips"], mstats["dtype"]
     import kaggle_job
     t0 = time.time()
-    notes: list[str] = []
     synth = kaggle_job.make_synth(spec, None)
     chan = spec.get("channel") or {}
     # 1.12.0: KIDS_ENDING=loop — không đọc câu ôn từ + lời kêu theo dõi (Short kết ngay, tự lặp; từ học + CTA nằm trong mô tả)
@@ -205,7 +213,7 @@ async def _run(spec: dict, tmp: str, log: Log | None = None) -> dict:
                               hook=(hook_clip, hook, st.get("hook_text") or "") if hook_clip.get("path") else None,
                               hook_scene=story_mod.hook_scene(st),
                               hook_image=images_mod.for_render([hook_img])[0] if hook_img else None,
-                              heads=heads, species=species, ending=ending)
+                              heads=heads, species=species, ending=ending, videos=videos or None)
     t["render"] = round(time.time() - t0, 1)
     sj = os.path.join(tmp, "story.json")
     with open(sj, "w", encoding="utf-8") as f:
@@ -216,6 +224,8 @@ async def _run(spec: dict, tmp: str, log: Log | None = None) -> dict:
         files[f"scene_{i:02d}.png"] = p
     if hook_img:
         files["hook.png"] = hook_img
+    for key, vp in videos.items():
+        files[os.path.basename(vp)] = vp
     import glob
     for p in sorted(glob.glob(os.path.join(tmp, "img", "raw_*_bad*.png"))):     # ảnh bộ kiểm loại: giữ để soát bộ kiểm
         files[os.path.basename(p).replace("raw_", "scene_")] = p

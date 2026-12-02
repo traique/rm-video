@@ -24,9 +24,15 @@ edge-tts, tách giọng, render) và các model offline thật.
   docs/KE_HOACH_SGK_VIDEO.md.
 - Ảnh minh hoạ video học đổi sang phong cách mô hình 3D voxel / diorama (theo mẫu video «làng nghề debug» đang được xem
   nhiều: hình khối che lỗi tay / mặt, đồng nhất giữa các cảnh). Chỉ đổi dòng mô tả phong cách, không thêm GPU.
-- 🧸 Lệnh `kids_motion_test [fp16|bf16]`: đo thử ảnh -> video 5 giây bằng LTX-Video (2B, mở) trên T4 cho 2 cảnh mẫu
-  (`rmvideo/kids/motion.py`): giây / clip, VRAM, ảnh đen do fp16; clip + report.json về `samples/kids_motion/` và tab
-  Output notebook. Có số liệu rồi mới nối vào truyện bé (cảnh móc + cảnh hé lộ) ở bản sau.
+- 🧸 Truyện bé có CHUYỂN ĐỘNG THẬT ở hai cảnh then chốt (`KIDS_MOTION=key`, mặc định): trên Kaggle, LTX-Video (2B, mở)
+  biến ảnh cận mặt của câu móc và ảnh cảnh hé lộ đáp án (`reveal_scene`) thành clip 5 giây 512×896 theo `action_en` của
+  cảnh (`rmvideo/kids/motion.py`); dựng chiếu chậm ≤ 1,6 lần rồi lặp cho vừa cảnh, bỏ cú cận ở cảnh đó, 6 cảnh còn lại
+  Ken Burns như cũ. fp16 ra ảnh đen (T4) thì tự nạp lại bf16; lỗi / quá 12 phút thì cảnh đó quay về Ken Burns, truyện
+  không hỏng (ghi chú + thời gian trong ghi chú job). Phong cách và LoRA nhân vật giữ nguyên. Tắt: `KIDS_MOTION=off`.
+- Lệnh `kids_motion_test [fp16|bf16]`: đo riêng bước này trên T4 (2 ảnh FLUX -> 2 clip; giây / clip, VRAM, ảnh đen); clip +
+  report.json về `samples/kids_motion/` và tab Output notebook `rmvideo-kids`.
+- Sửa: dựng truyện bé không có lớp chữ nào (không móc, không thẻ từ) để lại dấu phẩy thừa trước `subtitles` -> ffmpeg báo
+  «Filter not found».
 
 ## Cần làm khi cập nhật lên Botkeep
 

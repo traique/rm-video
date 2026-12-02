@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import random
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import align
@@ -335,22 +336,43 @@ def _close_xy(cx: float, cy: float) -> tuple[str, str]:
     return x, y
 
 
+VIDEO_SLOW_MAX = 1.6             # clip ảnh -> video (5 s) được chiếu chậm tối đa 1.6 lần cho vừa cảnh; vẫn thiếu thì lặp
+
+
+def video_fit(clip_dur: float, scene_len: float) -> tuple[float, int]:
+    """(hệ số chậm, số lần lặp thêm cho -stream_loop) để clip dài clip_dur phủ hết scene_len giây."""
+    if clip_dur <= 0:
+        return 1.0, 0
+    ratio = min(VIDEO_SLOW_MAX, max(1.0, scene_len / clip_dur))
+    eff = clip_dur * ratio
+    return round(ratio, 4), max(0, math.ceil(scene_len / eff - 1e-6) - 1)
+
+
 def video_graph(pl: dict, sizes: Sequence[tuple[int, int]], W: int, H: int, fps: int, avail: set,
                 hits: Sequence[float] = (), fx: str = "full", punches: dict | None = None,
-                hook_close: bool = False, shakes: Sequence[float] | None = None) -> str:
+                hook_close: bool = False, shakes: Sequence[float] | None = None,
+                videos: Mapping[int, float] | None = None) -> str:
     """[0..n-1:v] ảnh -> zoompan từng cảnh (Ken Burns + thở + nảy/rung theo tiếng động) -> xfade chuỗi -> [vx].
     punches (punch_plan): clip nào cắt làm hai cú máy (rộng -> cận mặt, cắt thẳng). hook_close: clip móc là ảnh cận mặt vẽ
-    riêng (chỉ đẩy nhẹ HOOK_ZOOM_CLOSE thay vì HOOK_ZOOM). shakes (1.12.0): mốc rung máy (tiếng động); None = như hits."""
+    riêng (chỉ đẩy nhẹ HOOK_ZOOM_CLOSE thay vì HOOK_ZOOM). shakes (1.12.0): mốc rung máy (tiếng động); None = như hits.
+    videos {j: hệ số chậm}: clip j là VIDEO (ảnh -> video LTX, rmvideo/kids/motion.py) đã lặp sẵn ở input: chiếu chậm theo
+    hệ số, cắt vừa cảnh, không zoompan / không cú cận."""
     parts = []
     bounds = _clip_bounds(pl)
     motion_on = fx != "off"
     clips = pl.get("clips") or pl["scenes"]
     punches = punches or {}
+    videos = videos or {}
 
     def breath(z: str, a: float) -> str:
         return f"({z})+{BREATH[0]}*sin(2*PI*({a:.4f}+on/{fps})/{BREATH[1]})" if motion_on else z
 
     for j, (a, b) in enumerate(bounds):
+        if j in videos:
+            parts.append(f"[{j}:v]scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},"
+                         f"setpts=PTS*{videos[j]:.4f},fps={fps},trim=duration={b - a:.4f},setpts=PTS-STARTPTS,"
+                         f"settb=1/{fps},setpts=N/{fps}/TB,format=yuv420p,setsar=1[c{j}]")
+            continue
         w, h = sizes[j]
         pulses = list(hits) if motion_on else []
         jolts = (list(hits) if shakes is None else list(shakes)) if motion_on else []
@@ -588,7 +610,7 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
                  fps: int = FPS, rnd: random.Random | None = None, recap: tuple[dict, str] | None = None,
                  fx: str = "full", hook: tuple[dict, str, str] | None = None, hook_scene: int | None = None,
                  subs: bool = True, hook_image: str | None = None, heads: Sequence | None = None,
-                 species: Sequence[str] = (), ending: str = "recap") -> dict:
+                 species: Sequence[str] = (), ending: str = "recap", videos: Mapping[int, str] | None = None) -> dict:
     """clips: [{"path": wav}] theo thứ tự cảnh (độ dài tiếng nói tự đo). recap: (clip, lời) câu ôn từ đọc trong màn
     kết. fx: full (chuyển động + hạt + tiếng động) | motion (chỉ chuyển động, phụ đề bật) | off (như 1.1.0).
     hook: (clip, câu móc đọc, chữ to) -> 3 giây đầu là ảnh cảnh hook_scene (mặc định cảnh 3) zoom chặt + câu móc + chữ to,
@@ -600,7 +622,9 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
     heads[i] / species[i]: khung đầu nhân vật của ảnh cảnh i + loài nhân vật chính cảnh đó -> cú cận mặt giữa cảnh
     (punch_plan; fx=off thì không cắt).
     ending (1.12.0, KIDS_ENDING): «recap» = màn kết đọc ôn từ + bảng «Hôm nay bé học» như cũ; «loop» = kết ngay sau câu cuối
-    (LOOP_TAIL giây), bỏ qua `recap`, không bảng kết — Short tự lặp lại thay vì báo «hết rồi»."""
+    (LOOP_TAIL giây), bỏ qua `recap`, không bảng kết — Short tự lặp lại thay vì báo «hết rồi».
+    videos (03/12): {-1: mp4 của clip móc, i: mp4 của cảnh i} — clip ảnh -> video (rmvideo/kids/motion.py) thay cho Ken Burns ở
+    cảnh đó; chiếu chậm ≤ VIDEO_SLOW_MAX rồi lặp cho vừa cảnh."""
     channel = channel or {}
     ending = ending if ending in ENDINGS else "recap"
     if ending == "loop":
@@ -663,14 +687,32 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
         if fx != "off":
             hits = sorted(set([0.05] + hits))           # nảy + whoosh ngay giây đầu
     punches = punch_plan(pl, words, heads, species) if fx != "off" else {}
+    off = 1 if hook else 0
+    vids: dict[int, str] = {}
+    for key, vp in (videos or {}).items():            # khoá -1 = clip móc; i = cảnh i -> chỉ số clip trong imgs_all
+        j = 0 if int(key) < 0 else int(key) + off
+        if (int(key) < 0 and not hook) or not (0 <= j < len(imgs_all)) or not (vp and os.path.isfile(vp)):
+            continue
+        vids[j] = vp
+    for j in vids:
+        punches.pop(j, None)                          # cảnh video: không cắt cú cận
     pl["punches"] = {str(k): v for k, v in punches.items()}
+    bounds = _clip_bounds(pl)
+    vfit: dict[int, float] = {}
+    vloops: dict[int, int] = {}
+    for j, vp in vids.items():
+        vd = await ff.probe_duration(vp)
+        vfit[j], vloops[j] = video_fit(vd, bounds[j][1] - bounds[j][0])
+        imgs_all[j] = vp
+        sizes[j] = await asyncio.to_thread(slideshow.image_size, vp)
+    pl["motion_clips"] = sorted(vids)
     fc = video_graph(pl, sizes, W, H, fps, avail, sorted(set(hits + keys)), fx, punches=punches, hook_close=close,
-                     shakes=hits)
+                     shakes=hits, videos=vfit)
     pace = round((sum(len(v.get("cuts") or [v["at"]]) for v in punches.values()) + len(pl["transitions"]) + len(hits)
                   + len(keys) + len(glosses)) / max(1.0, total) * 10, 1)    # số lần hình đổi / nảy / thẻ mới mỗi 10 giây
     inputs: list[str] = []
-    for p in imgs_all:
-        inputs += ["-i", p]
+    for j, p in enumerate(imgs_all):
+        inputs += (["-stream_loop", str(vloops[j])] if j in vids else []) + ["-i", p]
     voice_idx = len(imgs_all)
     inputs += ["-i", voice]
     next_idx = voice_idx + 1
@@ -700,10 +742,11 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
         pills.append((next_idx, at))
         next_idx += 1
     fc += ";" + card_graph(top, "[vc]", title_idx, end_idx, pl, W, H, pills)
-    fc += ";[vc]" + overlays(pl, title, brief.get("words", []), glosses, channel, W, H, work,
-                             hook[2] if hook else "").lstrip(",")
-    # không mờ từ đen / về đen: khung đầu là cảnh móc, khung cuối là bảng kết sáng (Reels lặp lại không lộ màn đen)
-    fc += (f",subtitles=filename={ass}:fontsdir={ff.ASSETS_DIR}" if subs else "") + ",format=yuv420p[v];"
+    ov = overlays(pl, title, brief.get("words", []), glosses, channel, W, H, work, hook[2] if hook else "").strip(",")
+    # không mờ từ đen / về đen: khung đầu là cảnh móc, khung cuối là bảng kết sáng (Reels lặp lại không lộ màn đen).
+    # Không có lớp chữ nào (ov rỗng) thì không để lại dấu phẩy thừa ("[vc],subtitles": ffmpeg báo «Filter not found»).
+    fc += ";[vc]" + ",".join(x for x in (ov, f"subtitles=filename={ass}:fontsdir={ff.ASSETS_DIR}" if subs else "",
+                                         "format=yuv420p") if x) + "[v];"
     events: dict[str, list[float]] = {}
     if fx == "full":                                   # whoosh lúc chuyển cảnh, ting lúc dạy từ
         sf = await sfx_files(work)
@@ -743,7 +786,7 @@ async def render(images: Sequence[str], clips: Sequence[dict], texts: Sequence[s
                          *renderer.encode_args(H, fps, quality="kids"), "-t", f"{total:.3f}", out)
     return {"length": total, "plan": pl, "srt": srt, "ass": ass, "music_gain_db": gain if music_idx is not None else None,
             "hits": hits, "sfx": {k: len(v) for k, v in events.items()}, "fx": fx, "subs": subs, "punches": len(punches),
-            "ending": ending, "keys": keys, "pace": pace,
+            "ending": ending, "keys": keys, "pace": pace, "motion": len(vids),
             "shots": sum(len(v.get("cuts") or [v["at"]]) + 1 for v in punches.values())}
 
 

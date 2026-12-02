@@ -1,8 +1,10 @@
-"""(Kaggle) Ảnh -> video 5 giây bằng model mở LTX-Video (Lightricks, 2B) cho vài cảnh then chốt của truyện bé.
+"""(Kaggle) Ảnh -> video 5 giây bằng model mở LTX-Video (Lightricks, 2B) cho HAI cảnh then chốt của truyện bé (03/12/2026):
+clip móc 3 giây đầu và cảnh hé lộ đáp án (reveal_scene). 6 cảnh còn lại vẫn Ken Burns (rmvideo/kids/render.py): người xem
+cảm nhận «video có chuyển động» chủ yếu ở 3 giây đầu và ở cú hé lộ; 8 cảnh ảnh -> video trên T4 tốn thêm 30-40 phút GPU
+mỗi truyện, quỹ 30 giờ / tuần không chịu nổi, và model video mở hay làm méo nhân vật (kênh bé cần 4 bạn luôn giống nhau).
 
-Bước 1 (03/12/2026): ĐO THỬ trên T4 — lệnh console `kids_motion_test` gửi một phiên: vẽ 2 ảnh FLUX như truyện thật, cho
-mỗi ảnh chạy LTX-Video 5 giây khung dọc, đo giây / clip, VRAM đỉnh, ảnh có đen (fp16 tràn số trên T4) không; trả clip về
-để xem bằng mắt. Có số liệu rồi mới nối vào truyện bé (cảnh móc + cảnh hé lộ) sau một cài đặt riêng."""
+KIDS_MOTION = key (mặc định) | off. Lỗi / quá chậm thì cảnh đó quay về Ken Burns, truyện không hỏng (ghi chú về Botkeep).
+Lệnh console `kids_motion_test` đo riêng: 2 ảnh FLUX -> 2 clip, giây / clip, VRAM, ảnh đen (fp16 tràn số trên T4 -> bf16)."""
 from __future__ import annotations
 
 import json
@@ -10,7 +12,7 @@ import logging
 import os
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 MODEL = "Lightricks/LTX-Video"
@@ -134,6 +136,92 @@ async def test_run(spec: dict, tmp: str, log: Log | None = None) -> dict:
     files["report.json"] = rj
     return {"ok": True, "kind": "kids_motion_test", "video": video, "report": rep, "files": files,
             "duration": SECONDS * len(clips), "timings": {"images": rep["images_secs"], "motion": rep["total_secs"]}}
+
+
+MOTION_MAX = 12 * 60             # tổng giây cho bước chuyển động trong một truyện: quá thì bỏ cảnh còn lại (giữ giờ GPU)
+HOOK_MOTION = ("the character reacts with surprise, blinks and turns the head slightly, ears and hair move gently, "
+               "soft slow camera push in, smooth natural motion")
+SCENE_MOTION = "gentle natural movement, characters breathe and blink, leaves and grass sway softly, slow camera push in"
+
+
+def targets(story: dict, imgs: Sequence[str], hook_img: str, hook_scene: int) -> list[tuple[int, str, str]]:
+    """[(khoá, ảnh, prompt chuyển động)]: khoá -1 = clip móc (ảnh cận mặt hook_img, không có thì ảnh cảnh móc), khoá i = cảnh
+    hé lộ đáp án (reveal_scene 1-based của truyện; không hợp lệ thì cảnh 6). Truyện không có câu móc: chỉ cảnh hé lộ."""
+    scenes = story.get("scenes") or []
+    n = min(len(scenes), len(imgs))
+    if n == 0:
+        return []
+    out: list[tuple[int, str, str]] = []
+    if (story.get("hook") or "").strip():
+        hs = min(max(0, int(hook_scene)), n - 1)
+        act = str(scenes[hs].get("action_en") or "").strip().rstrip(".")
+        out.append((-1, hook_img or imgs[hs], (HOOK_MOTION if hook_img else f"{act}, {SCENE_MOTION}" if act else SCENE_MOTION)))
+    rv = int(story.get("reveal_scene") or 0) - 1
+    if not 0 <= rv < n:
+        rv = max(0, n - 3)
+    act = str(scenes[rv].get("action_en") or "").strip().rstrip(".")
+    out.append((rv, imgs[rv], f"{act}, {SCENE_MOTION}" if act else SCENE_MOTION))
+    return out
+
+
+def animate_scenes(items: Sequence[tuple[int, str, str]], tmp: str, log: Log, dtype: str = "fp16",
+                   max_secs: float = MOTION_MAX, pipe_factory: Callable[[str, Log], Any] | None = None) -> tuple[dict, dict, list]:
+    """Chạy LTX cho từng mục của targets(). Trả ({khoá: mp4}, số đo {secs, dtype, vram_gb}, ghi chú). Clip đen với fp16 ->
+    nạp lại bf16 (chậm hơn nhưng đúng). Quá max_secs thì bỏ các cảnh còn lại. Lỗi một cảnh: ghi chú, cảnh đó Ken Burns."""
+    out: dict[int, str] = {}
+    notes: list[str] = []
+    stats: dict[str, Any] = {"secs": 0.0, "dtype": dtype, "vram_gb": 0.0, "clips": 0}
+    if not items:
+        return out, stats, notes
+    factory = pipe_factory or load
+    os.makedirs(tmp, exist_ok=True)
+    t0 = time.time()
+    pipe = None
+    try:
+        pipe = factory(dtype, log)
+        for key, img, prompt in items:
+            if time.time() - t0 > max_secs:
+                notes.append(f"chuyển động: quá {max_secs / 60:.0f} phút, cảnh {'móc' if key < 0 else key + 1} dùng Ken Burns")
+                break
+            name = "motion_hook.mp4" if key < 0 else f"motion_scene_{key + 1:02d}.mp4"
+            dst = os.path.join(tmp, name)
+            try:
+                r = animate(pipe, img, prompt, dst, seed=7 + key)
+                if r["dark"] and dtype == "fp16":
+                    log("clip chuyển động đen với fp16 -> nạp lại bf16")
+                    pipe = None
+                    _free()
+                    dtype = stats["dtype"] = "bf16"
+                    pipe = factory(dtype, log)
+                    r = animate(pipe, img, prompt, dst, seed=7 + key)
+                if r["dark"]:
+                    notes.append(f"chuyển động: clip {'móc' if key < 0 else 'cảnh ' + str(key + 1)} đen, dùng Ken Burns")
+                    continue
+                out[key] = dst
+                stats["clips"] += 1
+                stats["vram_gb"] = max(stats["vram_gb"], r["vram_gb"])
+                log(f"chuyển động {'móc' if key < 0 else 'cảnh ' + str(key + 1)}: {r['secs']:.0f}s ({dtype})")
+            except Exception as e:                  # hết VRAM, model lỗi: cảnh này Ken Burns
+                notes.append(f"chuyển động {'móc' if key < 0 else 'cảnh ' + str(key + 1)} lỗi ({str(e)[:100]}): dùng Ken Burns")
+                logging.warning("Truyện bé: %s", notes[-1])
+    except Exception as e:                          # không nạp được model: cả bước bỏ
+        notes.append(f"không nạp được LTX-Video ({str(e)[:120]}): mọi cảnh Ken Burns")
+        logging.warning("Truyện bé: %s", notes[-1])
+    finally:
+        pipe = None
+        _free()
+    stats["secs"] = round(time.time() - t0, 1)
+    return out, stats, notes
+
+
+def _free() -> None:
+    import gc
+    gc.collect()
+    try:
+        import torch
+        torch.cuda.empty_cache()
+    except Exception:
+        pass
 
 
 def report_text(rep: dict) -> str:

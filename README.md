@@ -334,14 +334,17 @@ Thành phần bên thứ ba: `rmvideo/media/bandit/` (mã Apache-2.0, trọng s�
 `rmvideo/media/rife.py` (MIT, hzwer — `rmvideo/media/RIFE-LICENSE-MIT.txt`), Real-ESRGAN (BSD-3-Clause, Xintao Wang); mã
 suy luận Bandit / RIFE lấy từ FreeVideo (Apache-2.0, FlashML-org).
 
-## 🧸 Thử chuyển động thật cho truyện bé (1.14.0, đang đo)
+## 🧸 Chuyển động thật cho hai cảnh then chốt của truyện bé (1.14.0)
 
-Hiện mọi cảnh truyện bé chuyển động bằng Ken Burns trên ảnh FLUX. Để cảnh móc và cảnh hé lộ «sống» hơn (nhân vật cử
-động, gió, lá bay) mà không đổi phong cách / LoRA nhân vật, bước đầu là **đo** model ảnh‑sang‑video mở LTX‑Video trên T4:
-lệnh console `kids_motion_test` (hoặc `kids_motion_test bf16`) gửi một phiên Kaggle vẽ 2 ảnh như truyện thật rồi tạo 2 clip
-5 giây 512×896, báo giây / clip, VRAM, có ảnh đen do fp16 không; clip về `samples/kids_motion/` trên máy bot và tab
-Output của notebook `rmvideo-kids`. Ước lượng: dưới 8 phút GPU thêm mỗi truyện (2 cảnh) thì nối vào; nặng hơn thì chỉ 1
-cảnh hoặc giảm bước.
+Mọi cảnh truyện bé vốn chuyển động bằng Ken Burns trên ảnh FLUX. Từ 1.14.0 (`KIDS_MOTION=key`, mặc định), **clip móc 3 giây
+đầu và cảnh hé lộ đáp án** được LTX‑Video (model ảnh‑sang‑video mở, 2B) trên Kaggle biến thành clip 5 giây có chuyển
+động thật (nhân vật chớp mắt, quay đầu, lá bay, máy đẩy vào) theo `action_en` của cảnh; 6 cảnh còn lại vẫn Ken Burns.
+Người xem cảm nhận «video có chuyển động» chủ yếu ở 3 giây đầu và ở cú hé lộ, nên 2 cảnh đủ khác hẳn mà không đội giờ
+GPU (ước 5–8 phút thêm mỗi truyện; 8 cảnh sẽ là 30–40 phút, quỹ 30 giờ / tuần không chịu nổi). Phong cách và LoRA nhân
+vật giữ nguyên. An toàn: fp16 ra ảnh đen trên T4 thì tự nạp lại bf16; lỗi, hết VRAM hay quá 12 phút thì cảnh đó quay về
+Ken Burns, truyện không hỏng, ghi chú job cho biết. Tắt bằng `KIDS_MOTION=off`. Đo riêng bước này: lệnh console
+`kids_motion_test` (hoặc `kids_motion_test bf16`) — 2 ảnh mẫu → 2 clip, báo giây / clip, VRAM, ảnh đen; clip về
+`samples/kids_motion/` và tab Output của notebook `rmvideo-kids`.
 
 ## 📚 Video học từ sách giáo khoa (1.14.0, bản mẫu)
 
