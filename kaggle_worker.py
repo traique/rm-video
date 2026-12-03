@@ -525,8 +525,13 @@ def usable(job, local_path: str | None = None) -> str:
 
 # ---------------- notebook ----------------
 
-def bundle_b64() -> str:
-    return kaggle_bundle.build_b64()
+def bundle_extras(spec: dict | None = None) -> tuple[str, ...]:
+    """Gói gửi kèm theo việc (kaggle_bundle.EXTRAS): rmvideo/cel chỉ cho việc hoạt hình cel (1.16.0)."""
+    return ("cel",) if spec and is_cel(spec) else ()
+
+
+def bundle_b64(spec: dict | None = None) -> str:
+    return kaggle_bundle.build_b64(extras=bundle_extras(spec))
 
 
 def _jobs(spec: dict) -> list:
@@ -576,7 +581,7 @@ if {bool(spec.get("need_gpu"))!r} and subprocess.run("nvidia-smi -L", shell=True
     print("rm-video:", _e)
     sys.exit(0)
 APP = "/tmp/rm_app"
-zipfile.ZipFile(io.BytesIO(base64.b64decode("{bundle_b64()}"))).extractall(APP)
+zipfile.ZipFile(io.BytesIO(base64.b64decode("{bundle_b64(spec)}"))).extractall(APP)
 r = subprocess.run({pip!r}, shell=True, capture_output=True, text=True)
 print(r.stdout[-1500:], r.stderr[-1500:])
 sys.path.insert(0, APP)

@@ -27,8 +27,8 @@ OLD_MANUAL = ["kaggle_job.py", "core_video.py", "config.py", "subs.py", "align.p
               "assets/BeVietnamPro-ExtraBold.ttf"]
 
 
-def _bundle_dir(tmp_path):
-    z = zipfile.ZipFile(io.BytesIO(base64.b64decode(kaggle_worker.bundle_b64())))
+def _bundle_dir(tmp_path, spec=None):
+    z = zipfile.ZipFile(io.BytesIO(base64.b64decode(kaggle_worker.bundle_b64(spec))))
     d = tmp_path / "bundle"
     z.extractall(d)
     return d, z.namelist()
@@ -94,6 +94,27 @@ def test_bundle_imports_in_clean_interpreter(tmp_path):
     assert r.returncode == 0 and r.stdout.strip().endswith("ok"), r.stderr[-2000:]
 
 
+def test_cel_package_only_ships_with_cel_jobs(tmp_path):
+    """1.16.0: rmvideo/cel (cast/, sets/ nạp bằng importlib) gửi CẢ thư mục nhưng chỉ cho việc kind «cel»; việc bếp / bé
+    không mang theo (notebook batch có gói giọng clone đã sát trần 1 MB). Gói cel tự đủ trong tiến trình cô lập."""
+    _d, names = _bundle_dir(tmp_path)
+    assert not [n for n in names if n.startswith("rmvideo/cel")]
+    assert len(kaggle_worker.bundle_b64()) < 700_000
+    spec = {"kind": "cel", "slug": "x", "jobs": []}
+    assert kaggle_worker.bundle_extras(spec) == ("cel",) and kaggle_worker.bundle_extras({"kind": "remake"}) == ()
+    d, names = _bundle_dir(tmp_path / "cel", spec)
+    for need in ("rmvideo/cel/job.py", "rmvideo/cel/tts.py", "rmvideo/cel/story.py", "rmvideo/cel/cast/dale.py",
+                 "rmvideo/cel/cast/human.py", "rmvideo/cel/sets/office.py", "rmvideo/cel/sets/room.py", "rmvideo/cel/data.json"):
+        assert need in names, need
+    mods = "kaggle_job,rmvideo.cel.job,rmvideo.cel.story,rmvideo.cel.tts,rmvideo.cel.cast.dale,rmvideo.cel.sets.office"
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH",)}
+    r = subprocess.run([sys.executable, "-I", "-c", ISOLATED, str(d), ROOT, mods], cwd=str(d),
+                       capture_output=True, text=True, env=env, timeout=180)
+    assert r.returncode == 0 and r.stdout.strip().endswith("ok"), r.stderr[-2000:]
+    text = kaggle_worker.kernel_text({**spec, "jobs": [{"kind": "cel", "story": {}}]})
+    assert "pip install -q kokoro" in text and len(text.encode()) < 990_000
+
+
 PY311_ONLY = ("asyncio.timeout(", "StrEnum", "TaskGroup(", "tomllib", "typing.Self", "datetime.UTC", "except*")
 
 
@@ -101,7 +122,7 @@ def test_bundle_runs_on_python_310():
     """Notebook Kaggle chạy Python của Kaggle (có thể còn 3.10): mã gửi đi không được dùng cú pháp / API chỉ có từ 3.11
     (lỗi là MỌI việc Kaggle hỏng rồi lặng lẽ lùi về Botkeep)."""
     bad = []
-    for rel in kaggle_bundle.files():
+    for rel in sorted(set(kaggle_bundle.files()) | set(kaggle_bundle.files(extras=("cel",)))):
         src = open(os.path.join(ROOT, rel), encoding="utf-8").read()
         ast.parse(src, rel, feature_version=(3, 10))
         bad += [(rel, tok) for tok in PY311_ONLY if tok in src]
