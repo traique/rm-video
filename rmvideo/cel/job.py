@@ -121,7 +121,7 @@ def run_sync(spec: dict, tmp: str, log: Log | None = None) -> dict:
     log = log or (lambda s: logging.info("Truyện cel: %s", s))
     os.makedirs(tmp, exist_ok=True)
     st = spec["story"]
-    errs = story_mod.problems(st)
+    errs = [e for e in story_mod.problems(st) if not story_mod.is_minor(e)]   # lỗi nhỏ Botkeep đã chấp nhận (1.17.2)
     if errs:
         return {"ok": False, "kind": "cel", "error": "kịch bản không đạt bộ kiểm: " + "; ".join(errs[:5])}
     preview = spec.get("preview") or {}

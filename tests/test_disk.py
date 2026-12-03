@@ -88,3 +88,37 @@ def test_ffmpeg_selftest_passes_and_reports_failure(monkeypatch):
     monkeypatch.setattr(core_video, "AOUT", "aresample=48000:ochl=khong_co_kenh_nay")
     ok, detail = core_video.selftest_sync()
     assert not ok and "ochl" in detail
+
+
+def test_ffmpeg_selftest_timeout_is_reported_not_raised(monkeypatch, caplog):
+    """1.17.2 (04/12 05:01 Botkeep): 1 giây video thử chạy quá 120 giây — trước đây văng TimeoutExpired thô («Task exception
+    was never retrieved») và health báo «thiếu bộ lọc». Giờ: lỗi có dấu quá giờ + tải máy; khởi động thì thử lại một lần."""
+    import asyncio
+    import subprocess
+
+    import pytest
+
+    import healthcheck
+    import main
+    from rmvideo.media import ff
+    real = subprocess.run
+
+    def slow(cmd, *a, **k):
+        if "-version" in cmd:
+            return real(cmd, *a, **k)
+        raise subprocess.TimeoutExpired(cmd, k.get("timeout"))
+    monkeypatch.setattr(ff.subprocess, "run", slow)
+    ok, detail = core_video.selftest_sync()
+    assert not ok and core_video.SELFTEST_SLOW in detail and "tải CPU" in detail and "-filter_complex" not in detail
+    with pytest.raises(RuntimeError) as e:
+        asyncio.run(healthcheck.check_ffmpeg())
+    assert str(e.value).startswith(core_video.SELFTEST_SLOW) and "bộ lọc" not in str(e.value)
+    monkeypatch.setattr(ff.subprocess, "run", real)
+
+    answers = [(False, "ffmpeg version x: " + core_video.SELFTEST_SLOW + " — …"), (True, "ffmpeg version x")]
+    monkeypatch.setattr(core_video, "selftest_sync", lambda: answers.pop(0))
+    monkeypatch.setattr(core_video, "render_speed", lambda: 1.0)
+    monkeypatch.setattr(main, "SELFTEST_RETRY", 0.0)
+    with caplog.at_level("INFO"):
+        asyncio.run(main._ffmpeg_selftest())
+    assert not answers and "lần hai: OK" in caplog.text and "ffmpeg tự kiểm tra: OK" in caplog.text

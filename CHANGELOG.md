@@ -5,6 +5,28 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.17.2 — Gemini nhận khuôn truyện hoạt hình; ffmpeg tự kiểm tra quá giờ báo rõ, thử lại (04/12/2026)
+
+Job #48 (04/12 06:01, sau khi 1.17.1 hết lỗi 404): Gemini từ chối schema truyện cel `400 INVALID_ARGUMENT «The specified schema
+produces a constraint that has too many states for serving»` rồi bot lùi về JSON thường (không ràng buộc enum, dễ phải viết
+lại). Schema có 18–34 cảnh, mỗi cảnh 1–3 nhân vật + 1–4 nhịp đều mang enum; mảng có giới hạn độ dài bị nhân bản theo từng độ dài.
+- `story.gemini_schema()` bỏ `minItems` / `maxItems` / `minimum` / `maximum` (`writer.gemini_schema(drop=…)`); giữ mọi enum.
+  Số câu, số cảnh, số nhân vật mỗi cảnh vẫn do bộ kiểm bằng mã và lời nhắc lo. Truyện bé không đổi.
+- Đối tượng lồng (cảnh, nhân vật, nhịp) có `propertyOrdering` theo đúng thứ tự viết (bối cảnh → cỡ cảnh → máy → nhân vật → nhịp).
+- Lời nhắc có sẵn **hình dạng JSON** (đúng tên khoá): ở JSON thường Gemini không thấy schema, lượt 1 của #48 trả 0 câu kể.
+- Câu 1 «có con số / ngày» nhận cả số viết bằng chữ, tháng, thứ, ngày lễ (#48 lượt 3: «Ninety-four dollars in pies» bị báo thiếu).
+- Sau lượt viết lại cuối, nếu chỉ còn câu lệch độ dài ≤ 2 từ (`LINE_SLACK`) thì nhận truyện, ghi lỗi nhỏ vào log và `minor`
+  (#48 bị bỏ cả truyện sau 3 lượt chỉ vì một câu 13 / 12 từ).
+
+ffmpeg:
+
+04/12 05:01 trên Botkeep, bài tự kiểm ffmpeg (1 giây video thử) chạy quá 120 giây hai lần liền — lúc khởi động và trong
+`health` — dù tối trước qua trong vài giây và mã ffmpeg không đổi từ 1.13.0 (máy chủ bot quá tải hoặc ffmpeg treo). Lỗi văng
+`TimeoutExpired` thô ra log («Task exception was never retrieved», nguyên câu lệnh ffmpeg) và `health` báo nhầm «thiếu bộ lọc».
+- `ff.selftest_sync`: quá giờ trả lỗi có dấu `SELFTEST_SLOW` + tải CPU, RAM; không văng ngoại lệ.
+- Lúc khởi động: quá giờ thì cảnh báo và thử lại một lần sau 5 phút (`main.SELFTEST_RETRY`); vẫn quá giờ mới báo lỗi.
+- `health`: «❌ ffmpeg: quá giờ — 1 giây video thử chạy quá 120 giây (… tải CPU …)» thay vì «thiếu/khác bộ lọc» + câu lệnh.
+
 ## 1.17.1 — Sửa: Gemini từ chối mọi lượt viết truyện hoạt hình cel (03/12/2026)
 
 Job #47 (03/12 22:05): `gemini-4-hydrogen` quá tải (503), rồi `gemini-3.5-flash-lite` và model mặc định đều báo
