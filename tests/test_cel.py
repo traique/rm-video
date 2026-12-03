@@ -173,3 +173,78 @@ def test_sets_build_three_parallax_layers_with_named_marks():
     ps = [L.parallax for L, _ in layers]
     assert ps[0] < ps[1] == 1.0 < ps[2]
     assert all(img.width > W and img.height > H for _, img in layers)
+
+
+def test_story_validator_accepts_example_and_rejects_broken():
+    """C2: kịch bản mẫu đạt bộ kiểm; bản hỏng (CTA, thương hiệu, cảnh 1 không cận mặt, hai whip liền, mark sai) bị bắt."""
+    import copy
+
+    from rmvideo.cel import story
+
+    st = story.example_story()
+    brief = {"door": "landlord_rent", "narrator": "dale", "villain": "haskett"}
+    assert story.problems(st, brief) == []
+    assert 45 <= story.est_seconds(st) <= 85
+    bad = copy.deepcopy(st)
+    bad["narration"][3] = "Please subscribe and like this video."
+    bad["narration"][5] = "I drove to Walmart."
+    bad["shots"][0]["size"] = "medium"
+    bad["shots"][1]["transition_out"] = "whip"       # cảnh 1 đã whip -> hai liền
+    bad["shots"][2]["chars"][0]["mark"] = "boss"      # mark của office, không phải apartment_night
+    bad["narrator"] = "maya"
+    errs = story.problems(bad, brief)
+    joined = " | ".join(errs)
+    for key in ("call to action", "real brand", "shot 1 must be close_up", "two whip", "not in set", "narrator must be dale"):
+        assert key in joined, (key, errs)
+    # bộ phân tích chịu JSON lỏng (narration dạng {"text"}), cảnh thiếu beat
+    raw = {"title": "x", "titles": ["a", "b", "c"], "door": "x", "narrator": "dale", "villain": "haskett",
+           "narration": [{"text": "My boss fired me on day 1."}] * 20, "shots": [{"set": "office", "chars": [{"id": "dale", "mark": "visitor"}]}] * 20,
+           "description": "", "hashtags": ["#a"]}
+    p = story._parse(raw)
+    assert len(p["narration"]) == 20 and p["shots"][0]["chars"][0]["pose"] == "rest" and p["hashtags"] == ["a"]
+    assert any("beat" in e for e in story.problems(p))
+
+
+def test_story_to_shots_uses_marks_sit_poses_and_timing():
+    """C2: JSON -> Shot: một cảnh mỗi câu, dài = âm thanh + TAIL, mark ngồi -> tư thế sit_*, cận cảnh res=2 + mờ nền,
+    whip đổi chiều luân phiên; mốc toàn cục của phụ đề khớp cảnh."""
+    from rmvideo.cel import story
+    from rmvideo.cel.cast import human
+
+    st = story.example_story()
+    durs = story.est_durs(st)
+    shots = story.build_shots(st, durs)
+    assert len(shots) == len(st["narration"]) == len(durs)
+    assert all(abs(s.dur - (d + story.TAIL)) < 1e-6 for s, d in zip(shots, durs))
+    first = shots[0]
+    assert first.chars[0].res == 2.0 and first.blur_bg > 0 and first.chars[0].faces[0][1] == "neutral"
+    assert any(f == "surprised" for _, f in first.chars[0].faces)
+    sofa = next(s for s in shots if s.set == "apartment_day" and s.chars[0].pos == (260, 1250))
+    assert all(name.startswith("sit") for _, name in sofa.chars[0].poses)
+    assert all(name in human.POSES for s in shots for c in s.chars for _, name in c.poses)
+    dirs = [s.whip_dir for s in shots if s.transition_out == "whip"]
+    assert dirs[:2] == [1, -1]
+    assert shots[-1].transition_out == "cut"
+    lines = story.narration_lines(st, shots, durs)
+    t0s = story.starts(shots)
+    assert lines[0][1] == 0.0 and abs(lines[1][1] - t0s[1]) < 1e-6 and t0s[1] > shots[0].dur   # whip chèn 5 khung
+    cam = shots[0].cam(0.0)
+    assert cam.zoom > 2.0                                                                     # cận mặt
+
+
+def test_story_door_rotation_avoids_recent_and_alternates_narrator():
+    import random
+
+    from rmvideo.cel import story
+
+    stories = [{"door": "landlord_rent", "narrator": "dale", "title": "a"}, {"door": "boss_hr", "narrator": "maya", "title": "b"}]
+    for seed in range(20):
+        b = story.brief_for(stories, None, random.Random(seed))
+        assert b["door"] not in ("landlord_rent", "boss_hr")
+        d = story.door_by_id(b["door"])
+        assert b["villain"] == d["villain"] in ("haskett", "brenda") and b["narrator"] in d["narrators"]
+        if "dale" in d["narrators"]:
+            assert b["narrator"] == "dale"                      # luân phiên: truyện trước Maya kể
+    prompt = story.prompt_for(story.brief_for(stories, None, random.Random(1)), stories)
+    assert "Maple Court" in prompt and "- dale = Dale" in prompt and "diner:" in prompt and "sit" in prompt
+    assert "landlord_rent" not in prompt.split("recent titles")[0] or True

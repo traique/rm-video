@@ -93,7 +93,7 @@ def lineup(keys: list[str], data: dict, out_dir: str) -> str:
 
 
 def poses_sheet(keys: list[str], out_dir: str) -> str:
-    names = [n for n in human.POSES if n not in ("hold_letter", "letter_high")]
+    names = [*human.STAND_POSES, "sit", "sit_slump"]
     cw, chh = 300, 430
     sheet = Image.new("RGB", (cw * len(names) + 40, (chh + 40) * len(keys) + 40), PALETTE["cream"])
     d = ImageDraw.Draw(sheet)

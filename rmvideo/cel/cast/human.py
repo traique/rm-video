@@ -643,3 +643,11 @@ POSES: dict[str, dict[str, float]] = {
 }
 POSES["hold_letter"] = POSES["hold_prop"]           # tên cũ (C0)
 POSES["letter_high"] = POSES["prop_high"]
+# C2: biến thể ngồi của mọi tư thế tay (sit_point, sit_facepalm…): chân như `sit`, tay / đầu / đạo cụ như tư thế gốc
+_SIT_LEGS = {k: v for k, v in POSES["sit"].items() if k.startswith("leg_")}
+SIT_OF = {n: f"sit_{n}" for n in list(POSES) if not n.startswith("sit") and n not in ("hold_letter", "letter_high")}
+for _n, _sn in SIT_OF.items():
+    POSES[_sn] = {**POSES[_n], **_SIT_LEGS}
+SIT_OF["sit"] = "sit"
+SIT_OF["sit_slump"] = "sit_slump"
+STAND_POSES = tuple(n for n in POSES if n not in ("hold_letter", "letter_high") and not n.startswith("sit"))
