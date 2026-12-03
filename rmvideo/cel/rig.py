@@ -9,8 +9,10 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-from PIL import Image
+if TYPE_CHECKING:          # Pillow chỉ nạp lúc dựng hình (Kaggle): Botkeep không cài mà vẫn import story / cel_auto
+    from PIL import Image
 
 Pt = tuple[float, float]
 Mat = tuple[float, float, float, float, float, float]      # (a, b, c, d, e, f): x' = a x + b y + c ; y' = d x + e y + f
@@ -115,9 +117,10 @@ class Character:
 
 
 def blit(canvas: Image.Image, img: Image.Image, m: Mat, silhouette: tuple | None = None,
-         resample: Image.Resampling = Image.Resampling.BICUBIC) -> None:
+         resample: Image.Resampling | None = None) -> None:
     """Affine `img` theo ma trận thuận `m` rồi ghép alpha lên `canvas`, chỉ trong hộp bao (nhanh hơn transform cả khung).
-    Bộ phận nhân vật: BICUBIC (nét sắc); lớp nền lớn: BILINEAR (nhanh gấp đôi, mắt không phân biệt được)."""
+    Bộ phận nhân vật: BICUBIC (nét sắc, mặc định); lớp nền lớn: BILINEAR (nhanh gấp đôi, mắt không phân biệt được)."""
+    from PIL import Image
     w, h = img.size
     xs, ys = zip(*(mat_apply(m, p) for p in ((0, 0), (w, 0), (0, h), (w, h))))
     x0, y0 = max(0, int(math.floor(min(xs)))), max(0, int(math.floor(min(ys))))
@@ -127,7 +130,8 @@ def blit(canvas: Image.Image, img: Image.Image, m: Mat, silhouette: tuple | None
     inv = mat_inv(m)
     a, b, c, d, e, f = inv
     data = (a, b, a * x0 + b * y0 + c, d, e, d * x0 + e * y0 + f)
-    piece = img.transform((x1 - x0, y1 - y0), Image.Transform.AFFINE, data, resample=resample)
+    piece = img.transform((x1 - x0, y1 - y0), Image.Transform.AFFINE, data,
+                          resample=Image.Resampling.BICUBIC if resample is None else resample)
     if silhouette is not None:
         solid = Image.new("RGBA", piece.size, (*silhouette[:3], 255))
         solid.putalpha(piece.getchannel("A"))
@@ -136,4 +140,5 @@ def blit(canvas: Image.Image, img: Image.Image, m: Mat, silhouette: tuple | None
 
 
 def blit_layer(canvas: Image.Image, img: Image.Image, m: Mat) -> None:
+    from PIL import Image
     blit(canvas, img, m, resample=Image.Resampling.BILINEAR)

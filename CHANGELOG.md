@@ -5,6 +5,18 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.16.1 — Sửa: bot không khởi động được trên Botkeep vì thiếu Pillow (03/12/2026)
+
+1.16.0 để `main.py` → `import cel_auto` → `rmvideo/cel/story.py` → `camera` → `rig` nạp `from PIL import Image` ngay đầu
+tệp. Botkeep cố ý không cài Pillow (chỉ Kaggle dựng hình mới cần, ổ 2GB), nên bot chết lúc khởi động với
+`ModuleNotFoundError: No module named 'PIL'`. CI cài Pillow nên test không bắt được.
+- `rmvideo/cel/rig.py`, `ink.py`, `shot.py`, `sets/__init__.py` chỉ nạp Pillow bên trong hàm vẽ (kiểu dữ liệu vẫn khai qua
+  `TYPE_CHECKING`); `blit(resample=None)` mặc định BICUBIC như cũ. Phía Botkeep (viết / kiểm truyện, xoay cửa, đọc mốc bối
+  cảnh, lịch tự động) chạy được không cần Pillow; dựng hình trên Kaggle không đổi.
+- `main.py`: lỗi nạp kênh hoạt hình chỉ ghi log, phần còn lại của bot vẫn chạy.
+- Test mới `tests/test_botkeep_no_pillow.py`: tiến trình riêng chặn PIL, nạp `main` cùng mọi module bot nạp lúc chạy, rồi đi
+  trọn đường viết truyện cel (schema, prompt, kiểm, `write` với Gemini giả) và `cel_auto.status_text()`.
+
 ## 1.16.0 — 🎞️ Kênh YouTube thứ ba: hoạt hình cel «Maple Court» cho khán giả Mỹ, tự động hoàn toàn (03/12/2026)
 
 Theo `docs/KE_HOACH_HOAT_HINH_CEL.md` (C1–C4 làm xong 03/12): truyện «trả đũa / đòi công bằng» kể ngôi thứ nhất bằng tiếng

@@ -6,8 +6,10 @@ from __future__ import annotations
 import math
 import random
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
-from PIL import Image, ImageDraw, ImageFilter
+if TYPE_CHECKING:          # Pillow chỉ nạp lúc dựng hình (Kaggle): Botkeep không cài mà vẫn import story / cel_auto
+    from PIL import Image
 
 from rmvideo.cel import INK, INK_W, SS
 
@@ -110,6 +112,7 @@ class Canvas:
     """Mặt vẽ RGBA ở SS×; `image()` thu về 1×. Thứ tự vẽ = thứ tự chồng (tô đặc, không trộn alpha)."""
 
     def __init__(self, w: int, h: int, ss: int = SS, bg: tuple = (0, 0, 0, 0)):
+        from PIL import Image, ImageDraw
         self.w, self.h, self.ss = int(w), int(h), ss
         self.im = Image.new("RGBA", (self.w * ss, self.h * ss), bg)
         self.d = ImageDraw.Draw(self.im)
@@ -140,6 +143,7 @@ class Canvas:
 
     def glow(self, cx: float, cy: float, r: float, color: tuple, blur: float = 30.0, alpha: int = 160) -> None:
         """Quầng sáng mềm (chỉ cho trăng / đèn — prompt cho phép gradient ở đây)."""
+        from PIL import Image, ImageDraw, ImageFilter
         s = self.ss
         pad = int((r + blur * 3) * s)
         layer = Image.new("RGBA", (pad * 2, pad * 2), (0, 0, 0, 0))
