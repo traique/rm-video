@@ -5,14 +5,16 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-
-from PIL import Image
+from typing import TYPE_CHECKING
 
 from rmvideo.cel import FPS, H, W
 from rmvideo.cel.anim import Blinker, bob, breathe, face_at, pose_at
 from rmvideo.cel.camera import Cam
 from rmvideo.cel.rig import Character, Mat, blit_layer, mat_mul
 from rmvideo.cel.sets import Layer
+
+if TYPE_CHECKING:          # Pillow chỉ nạp lúc dựng hình (Kaggle): Botkeep không cài mà vẫn import story / cel_auto
+    from PIL import Image
 
 Pt = tuple[float, float]
 
@@ -85,6 +87,7 @@ class Stage:
 
 def tint(img: Image.Image, f: tuple[float, float, float]) -> Image.Image:
     """Nhân RGB với hệ số ánh sáng (giữ alpha): bảng cơ sở không đổi, chỉ phủ lớp ánh sáng (prompt 5.2)."""
+    from PIL import Image
     r, g, b, a = img.split()
     out = Image.merge("RGB", (r.point(lambda v: min(255, int(v * f[0]))), g.point(lambda v: min(255, int(v * f[1]))),
                               b.point(lambda v: min(255, int(v * f[2])))))
@@ -99,6 +102,7 @@ def layer_matrix(cam: Cam, layer: Layer, img: Image.Image) -> Mat:
 def compose(shot: Shot, t: float, stage: Stage, static: bool = False, silhouette: tuple | None = None,
             no_set: bool = False) -> Image.Image:
     """Khung RGBA trước hậu kỳ tại giây t của cảnh. static: tắt thở / gật / chớp (đo nhấp nháy mực)."""
+    from PIL import Image
     cam = shot.cam(0.0 if static else t)
     frame = Image.new("RGBA", (W, H), (34, 38, 64, 255) if not silhouette else (236, 230, 220, 255))
     layers = [] if no_set or silhouette else stage.layers(shot.set, shot.blur_bg)

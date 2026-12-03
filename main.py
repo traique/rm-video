@@ -95,8 +95,11 @@ async def main():
     spawn(autopost.run_forever())                  # 🤖 tự động đăng Facebook (AUTO_POST=1 mới chạy)
     import kids_auto
     spawn(kids_auto.run_forever())                 # 🧸 truyện bé: 2 truyện/ngày lên Fanpage riêng (KIDS_AUTO=1 mới chạy)
-    import cel_auto
-    spawn(cel_auto.run_forever())                  # 🎞️ hoạt hình cel: truyện Mỹ lên kênh YouTube #3 theo giờ Mỹ (CEL_AUTO=1)
+    try:                                           # 1.16.1: lỗi nạp kênh phụ không được làm sập cả bot
+        import cel_auto
+        spawn(cel_auto.run_forever())              # 🎞️ hoạt hình cel: truyện Mỹ lên kênh YouTube #3 theo giờ Mỹ (CEL_AUTO=1)
+    except Exception:
+        logging.exception("🎞️ Hoạt hình cel: không nạp được, bỏ qua kênh này (phần còn lại của bot vẫn chạy)")
     from rmvideo.app import youtube
     spawn(youtube.run_forever())                   # ▶️ YouTube Shorts: tải video đã hẹn Fanpage lên kênh đã kết nối
     from rmvideo.app import yt_insights

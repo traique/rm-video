@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import importlib
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from PIL import Image, ImageFilter
+if TYPE_CHECKING:          # Pillow chỉ nạp lúc dựng hình (Kaggle): Botkeep không cài mà vẫn đọc info() cho kịch bản
+    from PIL import Image
 
 Color = tuple[int, int, int]
 
@@ -32,6 +33,7 @@ class Layer:
     def blurred(self, px: float) -> Image.Image:
         if px <= 0:
             return self.image
+        from PIL import Image, ImageFilter
         im = self.image.filter(ImageFilter.GaussianBlur(px))
         return Image.blend(im, Image.new("RGBA", im.size, (90, 95, 130, 255)), 0.12)    # giảm tương phản
 
