@@ -126,17 +126,15 @@ def head(look: Look, face: str, view: float, res: float = 1.0, ink: float = INK_
     n = len(outline)
     # ---- tóc phía sau (trước mặt)
     if look.hair == "ponytail":
-        tx = cx - rx * (0.96 - 0.18 * v)
+        tx = cx - rx * (1.10 - 0.30 * v)
         tail = rotate(capsule(tx, cy - 0.05 * ry, 44 * r, 150 * r), 10 - 6 * v, tx, cy - 0.7 * ry)
         cv.shape(tail, hc, k, sd + 30)
         cv.fill(scale(tail, 0.35, 0.8, tx - 8 * r, cy - 0.05 * ry), hl)
         cv.shape(rounded_rect(tx - 20 * r, cy - 0.66 * ry, tx + 20 * r, cy - 0.52 * ry, 5 * r), C["yellow"], k * 0.7, sd + 31)
         cv.fill(ellipse(cx - 0.06 * rx * v, cy - 0.15 * ry, rx * 1.07, ry * 0.95), hc)   # tóc ôm sau tai
     elif look.hair == "bob":
-        back = superellipse(cx - 0.06 * rx * v, cy + 0.04 * ry, rx * 1.2, ry * 1.0, p=2.0)
-        back = [(x, y + max(0.0, (y - cy)) * 0.08) for x, y in back]                      # loe nhẹ ở gáy
-        cv.shape(back, hc, k, sd + 30)
-        cv.fill(scale(back, 0.5, 0.35, cx - 0.06 * rx * v - rx * 0.5, cy - ry * 0.55), hl)
+        bx = cx - 0.08 * rx * v
+        cv.fill(ellipse(bx, cy - 0.20 * ry, rx * 1.12, ry * 0.78), hc)                   # tóc ôm sau đầu
     elif look.hair == "bun":
         bx, by = cx - rx * (0.55 + 0.35 * v), cy - ry * 0.75
         cv.shape(ellipse(bx, by, 48 * r, 44 * r), hc, k, sd + 30)
@@ -285,7 +283,7 @@ def head(look: Look, face: str, view: float, res: float = 1.0, ink: float = INK_
         elif look.hair == "messy":
             fr = wave(x_r, x_l, fringe_y + 8 * r, 17 * r, 5, phase=1.1)
         elif look.hair == "bob":
-            fr = wave(x_r, x_l, fringe_y + 4 * r, 4 * r, 3, phase=0.2)
+            fr = wave(x_r, x_l, fringe_y + 0.16 * ry, 5 * r, 3, phase=0.2)
         else:                                                                     # ponytail / bun: ngôi lệch
             fr = [(x_r, fringe_y + 10 * r), (x_r - 0.3 * (x_r - x_l), fringe_y - 14 * r), (x_l + 0.3 * (x_r - x_l), fringe_y + 6 * r),
                   (x_l, fringe_y - 4 * r)]
@@ -324,6 +322,26 @@ def head(look: Look, face: str, view: float, res: float = 1.0, ink: float = INK_
         cv.stroke([(cx + shift - 14 * r, gy + 2 * r), (cx + shift + 14 * r, gy + 2 * r)], k * 0.8, sd + 63)
     # ---- viền mặt (sau tóc để tóc đè trán nhưng viền cằm / má vẫn rõ)
     cv.stroke(outline, k * 1.05, sd, closed=True)
+    if look.hair == "bob":                                                                # hai mảng tóc ôm má, che tai
+        yt, yb = cy - 0.46 * ry, cy + 0.40 * ry
+        sh = -0.06 * rx * v
+        panels: list[list[Pt]] = []
+        p_out = ellipse(cx + sh, cy - 0.02 * ry, rx * 1.06, ry * 1.04, n=64, start=math.pi * 0.87, end=math.pi * 1.26)
+        x_in = cx + sh - rx * 0.70 + rx * 0.85 * v
+        p_in = bezier((x_in - 0.05 * rx, yb), (x_in + 0.02 * rx, yb - 0.3 * ry), (x_in - 0.03 * rx, cy - 0.1 * ry), (x_in, yt))
+        panels.append(list(reversed(p_out)) + [(p_out[0][0] + 0.05 * rx, yb + 0.01 * ry)] + p_in)
+        if v < 0.95:
+            p_out = ellipse(cx + sh, cy - 0.02 * ry, rx * 1.06, ry * 1.04, n=64, start=math.pi * 1.74, end=math.pi * 2.13)
+            x_in = p_out[-1][0] - rx * 0.44 * (1 - v)
+            p_in = bezier((x_in + 0.05 * rx, yb), (x_in - 0.02 * rx, yb - 0.3 * ry), (x_in + 0.03 * rx, cy - 0.1 * ry), (x_in, yt))
+            panels.append(p_out + [(p_out[-1][0] - 0.05 * rx, yb + 0.01 * ry)] + p_in)
+        for j, pn in enumerate(panels):
+            cv.fill(pn, hc)
+            cv.stroke(pn, k, sd + 70 + j)                                                   # hở mép trên (nằm trong mũ tóc)
+            cv.fill(scale(pn, 0.4, 0.5, pn[0][0] * 0.35 + pn[-1][0] * 0.65, cy - 0.15 * ry), hl)
+        if look.earrings:
+            for ex, ey in ears:
+                cv.shape(ellipse(ex, ey + 44 * r, 11 * r, 11 * r), C["yellow"], k * 0.6, sd + 3)
     pivot = (cx, cy + ry * 0.97)
     return Part(f"head_{face}", cv.image(), pivot, z=20)
 
@@ -423,6 +441,7 @@ def upper_arm(look: Look, side: str, res: float = 1.0, ink: float = INK_W) -> Pa
     sd = look.seed + (60 if side == "l" else 70)
     cx = W_ / 2
     cap = capsule(cx, 105 * r, 62 * r * wf, 190 * r)
+    cv.shape(ellipse(cx, 32 * r, 30 * r * wf, 30 * r * wf), look.sleeve, k * 0.8, sd + 2)       # đĩa khớp vai
     cv.shape(cap, look.sleeve, None)
     cv.fill(scale(cap, 0.38, 0.97, cx - 31 * r * wf, 105 * r), look.sleeve_dark)
     cv.stroke(cap, k, sd, closed=True)
@@ -434,12 +453,13 @@ def upper_arm(look: Look, side: str, res: float = 1.0, ink: float = INK_W) -> Pa
 def forearm(look: Look, side: str, res: float = 1.0, ink: float = INK_W) -> Part:
     r = res
     wf = look.width ** 0.5
-    W_ = int(90 * r * wf)
+    W_ = int(96 * r * wf)
     cv = Canvas(W_, int(200 * r))
     k = ink * r
     sd = look.seed + (62 if side == "l" else 72)
     cx = W_ / 2
     cap = capsule(cx, 100 * r, 54 * r * wf, 180 * r)
+    cv.shape(ellipse(cx, 30 * r, 34 * r * wf, 34 * r * wf), look.sleeve, k * 0.8, sd + 2)       # đĩa khớp khuỷu
     cv.shape(cap, look.sleeve, None)
     cv.fill(scale(cap, 0.36, 0.97, cx - 27 * r * wf, 100 * r), look.sleeve_dark)
     cv.stroke(cap, k, sd, closed=True)
@@ -472,25 +492,48 @@ def hand(look: Look, side: str, res: float = 1.0, ink: float = INK_W) -> Part:
     return p
 
 
-def leg(look: Look, side: str, res: float = 1.0, ink: float = INK_W) -> Part:
+def thigh(look: Look, side: str, res: float = 1.0, ink: float = INK_W) -> Part:
     r = res
     wf = look.width ** 0.5
     hg = look.height
-    W_, H_ = int(130 * r * wf), int(360 * r * hg)
+    W_, H_ = int(130 * r * wf), int(220 * hg * r)
     cv = Canvas(W_, H_)
     k = ink * r
     sd = look.seed + (80 if side == "l" else 90)
-    cx = W_ / 2 + 10 * r
-    shoe = superellipse(cx, (322 * hg) * r, 50 * r, 24 * r, p=3.2)
-    cv.shape(shoe, look.shoes, k, sd + 2)
-    cv.fill([(cx - 48 * r, (332 * hg) * r), (cx + 48 * r, (332 * hg) * r), (cx + 48 * r, (342 * hg) * r), (cx - 48 * r, (342 * hg) * r)],
-            look.shoes_light)
-    cap = capsule(cx - 10 * r, (160 * hg) * r, 78 * r * wf, (300 * hg) * r)
+    cx = W_ / 2
+    L = 150 * hg * r
+    cap = capsule(cx, 28 * r + L / 2, 78 * r * wf, L + 60 * r)
     cv.shape(cap, look.pants, None)
-    cv.fill(scale(cap, 0.34, 0.98, cx - 10 * r - 39 * r * wf, (160 * hg) * r), look.pants_dark)
+    cv.fill(scale(cap, 0.34, 0.98, cx - 39 * r * wf, 28 * r + L / 2), look.pants_dark)
     cv.stroke(cap, k, sd, closed=True)
-    cv.stroke([(cx - 10 * r, 60 * r), (cx - 6 * r, (150 * hg) * r), (cx - 12 * r, (240 * hg) * r)], k * 0.35, sd + 3, color=INK_SOFT)
-    return Part(f"leg_{side}", cv.image(), (cx - 10 * r, 28 * r), z=1 if side == "l" else 2)
+    cv.stroke([(cx, 50 * r), (cx + 4 * r, 28 * r + L * 0.55), (cx - 2 * r, 28 * r + L * 0.95)], k * 0.35, sd + 3, color=INK_SOFT)
+    p = Part(f"leg_{side}_up", cv.image(), (cx, 28 * r), z=1 if side == "l" else 2)
+    p.attach = {"knee": (cx, 28 * r + L)}
+    return p
+
+
+def shin(look: Look, side: str, res: float = 1.0, ink: float = INK_W) -> Part:
+    r = res
+    wf = look.width ** 0.5
+    hg = look.height
+    L = 140 * hg * r
+    W_, H_ = int(130 * r * wf), int(28 * r + L + 60 * r)
+    cv = Canvas(W_, H_)
+    k = ink * r
+    sd = look.seed + (82 if side == "l" else 92)
+    cx = W_ / 2
+    foot_y = 28 * r + L + 18 * r
+    shoe = superellipse(cx + 10 * r, foot_y, 50 * r, 24 * r, p=3.2)
+    cv.shape(shoe, look.shoes, k, sd + 2)
+    cv.fill([(cx - 38 * r, foot_y + 10 * r), (cx + 58 * r, foot_y + 10 * r), (cx + 58 * r, foot_y + 20 * r), (cx - 38 * r, foot_y + 20 * r)],
+            look.shoes_light)
+    cap = capsule(cx, 28 * r + L / 2 - 6 * r, 70 * r * wf, L + 44 * r)
+    cv.shape(ellipse(cx, 28 * r, 36 * r * wf, 36 * r * wf), look.pants, k * 0.8, sd + 4)       # đĩa khớp gối
+    cv.shape(cap, look.pants, None)
+    cv.fill(scale(cap, 0.34, 0.98, cx - 35 * r * wf, 28 * r + L / 2), look.pants_dark)
+    cv.stroke(cap, k, sd, closed=True)
+    p = Part(f"leg_{side}_lo", cv.image(), (cx, 28 * r), z=1 if side == "l" else 2)
+    return p
 
 
 # ----------------------------------------------------------------------------------------------------------- đạo cụ
@@ -558,25 +601,28 @@ def build(look: Look, view: str = "front", res: float = 1.0, ink: float = INK_W,
         ch.add(f"arm_{side}_up", upper_arm(look, side, res, ink), parent="torso", at=f"shoulder_{side}")
         ch.add(f"arm_{side}_lo", forearm(look, side, res, ink), parent=f"arm_{side}_up", at="elbow")
         ch.add(f"hand_{side}", hand(look, side, res, ink), parent=f"arm_{side}_lo", at="wrist")
-        ch.add(f"leg_{side}", leg(look, side, res, ink), parent="torso", at=f"hip_{side}")
+        ch.add(f"leg_{side}_up", thigh(look, side, res, ink), parent="torso", at=f"hip_{side}")
+        ch.add(f"leg_{side}_lo", shin(look, side, res, ink), parent=f"leg_{side}_up", at="knee")
     if prop and look.prop:
         ch.add("prop", PROPS[look.prop](look.seed, res, ink), parent="hand_r", at="grip")
     return ch
 
 
 # Kho tư thế dùng chung (deg quanh pivot; chưa có = 0). Tay phải ở trước thân; `prop` gắn tay phải.
-_LEGS = {"leg_l": 2, "leg_r": -2}
+_LEGS = {"leg_l_up": 2, "leg_r_up": -2}
 POSES: dict[str, dict[str, float]] = {
     "rest":        {"arm_l_up": 9, "arm_l_lo": 5, "arm_r_up": -9, "arm_r_lo": -5, **_LEGS},
     "hold_prop":   {"arm_l_up": 12, "arm_l_lo": 18, "arm_r_up": -4, "arm_r_lo": 118, "hand_r": 6, "prop": -8, **_LEGS},
     "prop_high":   {"arm_l_up": 14, "arm_l_lo": 22, "arm_r_up": -40, "arm_r_lo": 142, "hand_r": 4, "prop": -14, **_LEGS},
     "crumple":     {"arm_l_up": -8, "arm_l_lo": -128, "hand_l": -6, "arm_r_up": -10, "arm_r_lo": 140, "hand_r": 10, "prop": -20,
                     **_LEGS},
-    "arms_out":    {"arm_l_up": 52, "arm_l_lo": 44, "arm_r_up": -50, "arm_r_lo": -42, "prop": 30, "leg_l": 4, "leg_r": -4},
+    "arms_out":    {"arm_l_up": 52, "arm_l_lo": 44, "arm_r_up": -50, "arm_r_lo": -42, "prop": 30, "leg_l_up": 4, "leg_r_up": -4},
     "point":       {"arm_l_up": 10, "arm_l_lo": 6, "arm_r_up": -96, "arm_r_lo": -8, "prop": 70, **_LEGS},
     "fist_up":     {"arm_l_up": 10, "arm_l_lo": 6, "arm_r_up": -150, "arm_r_lo": -40, "hand_r": -10, "prop": 120, **_LEGS},
-    "walk_a":      {"arm_l_up": -18, "arm_l_lo": 10, "arm_r_up": 18, "arm_r_lo": -12, "leg_l": 16, "leg_r": -14, "prop": 60},
-    "walk_b":      {"arm_l_up": 18, "arm_l_lo": 6, "arm_r_up": -18, "arm_r_lo": -8, "leg_l": -14, "leg_r": 16, "prop": 60},
+    "walk_a":      {"arm_l_up": -18, "arm_l_lo": 10, "arm_r_up": 18, "arm_r_lo": -12, "prop": 60,
+                    "leg_l_up": 22, "leg_l_lo": -30, "leg_r_up": -16, "leg_r_lo": 4},
+    "walk_b":      {"arm_l_up": 18, "arm_l_lo": 6, "arm_r_up": -18, "arm_r_lo": -8, "prop": 60,
+                    "leg_l_up": -16, "leg_l_lo": 4, "leg_r_up": 22, "leg_r_lo": -30},
     "cross_arms":  {"arm_l_up": -25, "arm_l_lo": -75, "hand_l": -30, "arm_r_up": 25, "arm_r_lo": 75, "hand_r": 30, "prop": 90,
                     **_LEGS},
     "facepalm":    {"arm_l_up": 10, "arm_l_lo": 6, "arm_r_up": -150, "arm_r_lo": -101, "hand_r": -30, "prop": 120, **_LEGS},
@@ -589,6 +635,11 @@ POSES: dict[str, dict[str, float]] = {
                     **_LEGS},
     "think":       {"arm_l_up": 12, "arm_l_lo": -80, "hand_l": -30, "arm_r_up": -20, "arm_r_lo": 167, "hand_r": -20, "prop": 60,
                     **_LEGS},
+    # ngồi (ghế / bàn / xe): đùi đưa ra trước (sang phải, hướng mặt), cẳng chân thả xuống; tay đặt lên bàn
+    "sit":         {"arm_l_up": 14, "arm_l_lo": -70, "hand_l": -20, "arm_r_up": -14, "arm_r_lo": 70, "hand_r": 20, "prop": 60,
+                    "leg_l_up": -78, "leg_l_lo": 76, "leg_r_up": -84, "leg_r_lo": 82},
+    "sit_slump":   {"arm_l_up": 10, "arm_l_lo": -40, "arm_r_up": -10, "arm_r_lo": 40, "head": 10, "prop": 60,
+                    "leg_l_up": -78, "leg_l_lo": 76, "leg_r_up": -84, "leg_r_lo": 82},
 }
 POSES["hold_letter"] = POSES["hold_prop"]           # tên cũ (C0)
 POSES["letter_high"] = POSES["prop_high"]
