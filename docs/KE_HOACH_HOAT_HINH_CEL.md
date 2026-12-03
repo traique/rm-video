@@ -200,10 +200,10 @@ Thư viện: Pillow + NumPy + FFmpeg (đã có); Kokoro (`pip install kokoro sou
 | **C0 — dựng thử** (xong — `scripts/cel_demo.py`, kết quả trong `samples/cel/`) | `ink`, `shapes`, `rig`, `camera`, `anim`, `post`, `subtitle`, `render`, `check`; 1 nhân vật (3 góc, 5 biểu cảm), 1 bối cảnh đêm 3 lớp, 10 giây, phụ đề Anh, chưa tiếng | `samples/cel/`: bảng nhân vật, khung mẫu, contact sheet, MP4, report.md | 1 ngày |
 | **Bạn duyệt C0** | nét / silhouette / màu / nhịp đạt? | «OK» hoặc sửa | — |
 | C1 — dàn nhân vật (xong 03/12: 5 người, rig `human`, `data.json`) + bối cảnh (xong 03/12: 9 bối cảnh, bộ dựng `sets/room.py`) | 4–6 nhân vật, 6–8 bối cảnh (căn hộ, văn phòng, nhà hàng, sân trước nhà, xe, cửa hàng, phòng họp), kho tư thế 12+; bảng duyệt một lần | PNG duyệt | 3–5 ngày (làm tay) |
-| C2 — truyện | `pitch`, `story`, `prompts`, bộ kiểm; Gemini viết Anh; 20 truyện mẫu chạy qua bộ kiểm | JSON mẫu, test | 1–2 ngày |
-| C3 — Kaggle CPU | `job.py`, `audio.py` (Kokoro), `cel_spec`, notebook `rmvideo-cel`, đo giây / khung thật | video đầu tiên có tiếng | 1–2 ngày |
-| C4 — kênh YouTube #3 + tự động | `CHANNELS["cel"]`, `cel_auto.py`, cài đặt nhóm 🎞, web, lệnh console, `yt_insights` theo cảnh | bật `CEL_AUTO=1` | 1–2 ngày |
-| C5 — đo và sửa | 2 tuần số liệu; sửa theo 3 nhà tù | báo cáo tuần | liên tục |
+| C2 — truyện (xong 03/12: `story.py` — prompt + schema + bộ kiểm + xoay cửa + JSON → cảnh; truyện mẫu `example_story`) | `pitch`, `story`, `prompts`, bộ kiểm; Gemini viết Anh; 20 truyện mẫu chạy qua bộ kiểm | JSON mẫu, test | 1–2 ngày |
+| C3 — Kaggle CPU (xong 03/12: `job.py`, `tts.py` Kokoro, `kaggle_worker.cel_spec`; đo 71 s / 2.133 khung = 12,7 phút trên 4 nhân, bản ra 21 MB) | `job.py`, `audio.py` (Kokoro), `cel_spec`, notebook `rmvideo-cel`, đo giây / khung thật | video đầu tiên có tiếng | 1–2 ngày |
+| C4 — kênh YouTube #3 + tự động (xong 03/12: `CHANNELS["cel"]`, `cel_auto.py`, `flow/cel.py`, nhóm cài đặt 🎞️, web, lệnh; học theo cửa bằng lượt xem 24 h trong `cel_auto.door_scores` thay vì `yt_insights`) | `CHANNELS["cel"]`, `cel_auto.py`, cài đặt nhóm 🎞, web, lệnh console, `yt_insights` theo cảnh | bật `CEL_AUTO=1` | 1–2 ngày |
+| C5 — đo và sửa (bắt đầu khi kênh có video thật) | 2 tuần số liệu; sửa theo 3 nhà tù; đọc % xem / đường giữ chân qua `yt_insights` cho kênh cel (chưa làm — hiện chỉ lượt xem 24 h) | báo cáo tuần | liên tục |
 
 ## 10. Rủi ro — nói thẳng
 
