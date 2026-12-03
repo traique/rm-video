@@ -3,6 +3,9 @@
 nhân vật ghép đúng và cận cảnh res=2 không đổi kích thước thế giới. Không dựng MP4 (ffmpeg) để CI nhanh."""
 from __future__ import annotations
 
+import json
+import os
+
 import numpy as np
 from PIL import Image
 
@@ -248,3 +251,48 @@ def test_story_door_rotation_avoids_recent_and_alternates_narrator():
     prompt = story.prompt_for(story.brief_for(stories, None, random.Random(1)), stories)
     assert "Maple Court" in prompt and "- dale = Dale" in prompt and "diner:" in prompt and "sit" in prompt
     assert "landlord_rent" not in prompt.split("recent titles")[0] or True
+
+
+def test_tts_helpers_silent_engine_and_track_assembly(tmp_path):
+    """C3: engine im lặng dài theo số từ; WAV đi-về nguyên vẹn; ghép câu đúng mốc; cắt im lặng giữ mép."""
+    from rmvideo.cel import tts
+    assert tts.normalize("Rent’s due — 9 a.m. “sharp”") == 'Rent\'s due , 9 AM "sharp"'
+    a = tts.synth_silent("one two three four five six")          # 6 từ / 2.75 = 2.18 s
+    assert abs(len(a) / tts.SR - 6 / tts.WORDS_PER_SEC) < 0.01
+    clips = tts.synth_lines(["I paid rent.", "He said no."], "nobody", str(tmp_path / "t"), engine="silent", log=lambda s: None)
+    assert [c[1] >= 1.0 for c in clips] == [True, True] and all(os.path.exists(c[0]) for c in clips)
+    tone = np.sin(np.arange(tts.SR) * 2 * np.pi * 440 / tts.SR).astype(np.float32) * 0.5
+    padded = np.concatenate([np.zeros(tts.SR // 2, np.float32), tone, np.zeros(tts.SR, np.float32)])
+    trimmed = tts.trim_silence(padded)
+    assert abs(len(trimmed) - (tts.SR + 2 * int(0.06 * tts.SR))) <= 2
+    p = str(tmp_path / "tone.wav")
+    assert abs(tts.write_wav(p, tone) - 1.0) < 1e-6
+    back, sr = tts.read_wav(p)
+    assert sr == tts.SR and len(back) == len(tone) and np.abs(back - tone).max() < 1e-3
+    track = tts.assemble([(p, 1.0), (p, 1.0)], [0.0, 2.0], 3.5, str(tmp_path / "track.wav"))
+    t, _ = tts.read_wav(track)
+    assert abs(len(t) / tts.SR - 3.5) < 1e-3
+    loud = lambda a, b: np.abs(t[int(a * tts.SR):int(b * tts.SR)]).max()        # noqa: E731
+    assert loud(0.4, 0.6) > 0.3 and loud(1.2, 1.9) < 1e-3 and loud(2.4, 2.6) > 0.3
+
+
+def test_cel_job_preview_renders_video_with_audio_and_report(tmp_path):
+    """C3: run_sync với engine im lặng, 2 cảnh, 6 fps -> mp4 có tiếng 48 kHz, cover/contact/report/story, kiểm chạy."""
+    from rmvideo.cel import job, story
+    st = story.example_story()
+    spec = {"kind": "cel", "story": st, "preview": {"fps": 6, "shots": 2}, "tts": "silent", "procs": 1}
+    logs: list[str] = []
+    res = job.run_sync(spec, str(tmp_path / "job"), logs.append)
+    assert res["kind"] == "cel" and os.path.exists(res["video"]), res
+    for name in ("cover.jpg", "story.json", "report.json", "contact.jpg"):
+        assert os.path.exists(res["files"][name]), name
+    probe = job._probe(res["video"])
+    assert probe["audio"] and probe["dur"] > 2.0 and abs(probe["dur"] - res["qa"]["dur"]) < 0.5
+    rep = json.load(open(res["files"]["report.json"], encoding="utf-8"))
+    assert rep["fps"] == 6 and len(rep["durs"]) == 2 and len(rep["shots"]) == 2
+    assert not [p for p in rep["problems"] if p.startswith("dài")]         # bản xem thử cố ý ngắn: không bắt lỗi thời lượng
+    assert res["qa"]["motion"] >= job.MOTION_MIN, res["qa"]
+    assert res["title"] == st["title"] and len(res["titles"]) == 3
+    assert "s/khung" in job.summary(res)
+    bad = job.run_sync({"story": {**st, "narration": st["narration"][:3]}, "tts": "silent"}, str(tmp_path / "bad"), logs.append)
+    assert not bad["ok"] and "không đạt bộ kiểm" in bad["error"]

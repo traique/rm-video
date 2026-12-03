@@ -56,6 +56,15 @@ def cards_for(lines: list[tuple[str, float, float]], max_words: int = SUB_WORDS_
             d = max(SUB_MIN, min(SUB_MAX, d))
             out.append(Card(p, t, min(t + d, t1) if i < len(parts) - 1 else t + d))
             t += d
+    # thẻ nào vẫn ngắn hơn SUB_MIN (câu đọc nhanh): kéo dài tới SUB_MIN, các thẻ sau dồn theo — lệch lời vài phần mười giây
+    # còn hơn thẻ nháy (prompt 7); thẻ không bao giờ chồng nhau
+    for i, c in enumerate(out):
+        if c.t1 - c.t0 < SUB_MIN:
+            c.t1 = c.t0 + SUB_MIN
+        if i + 1 < len(out) and out[i + 1].t0 < c.t1:
+            nxt = out[i + 1]
+            nxt.t1 = max(nxt.t1, c.t1 + (nxt.t1 - nxt.t0))
+            nxt.t0 = c.t1
     return out
 
 

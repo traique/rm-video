@@ -396,15 +396,18 @@ def recent_lines(stories: Sequence[dict], n: int = 14) -> list[str]:
     return out
 
 
-def pick_door(stories: Sequence[dict], insights: dict | None = None, rnd: random.Random | None = None) -> dict:
-    """Cửa kế tiếp: không trùng DOOR_RECENT cửa vừa dùng, cộng điểm số liệu kênh (door_bonus), còn lại ngẫu nhiên."""
-    from rmvideo.app import yt_insights
+Bonus = Callable[[str], float]
+
+
+def pick_door(stories: Sequence[dict], bonus: Bonus | None = None, rnd: random.Random | None = None) -> dict:
+    """Cửa kế tiếp: không trùng DOOR_RECENT cửa vừa dùng, cộng điểm số liệu kênh (bonus(cửa) — Botkeep đưa
+    yt_insights.door_bonus vào; tệp này chạy cả trên Kaggle nên không import yt_insights), còn lại ngẫu nhiên."""
     rnd = rnd or random.Random()
     used = recent_doors(stories)
     pool = available_doors()
     best, best_pts = pool[0], -1e9
     for d in pool:
-        pts = yt_insights.door_bonus(d["id"], insights) + rnd.random()
+        pts = (bonus(d["id"]) if bonus else 0.0) + rnd.random()
         if d["id"] in used:
             pts -= 3.0 * (DOOR_RECENT - used.index(d["id"]))
         if pts > best_pts:
@@ -412,11 +415,11 @@ def pick_door(stories: Sequence[dict], insights: dict | None = None, rnd: random
     return best
 
 
-def brief_for(stories: Sequence[dict], insights: dict | None = None, rnd: random.Random | None = None,
+def brief_for(stories: Sequence[dict], bonus: Bonus | None = None, rnd: random.Random | None = None,
               door: str = "") -> dict:
     """{"door", "narrator", "villain", "door_en"}: cửa xoay vòng, người kể luân phiên trong cửa đó, kẻ xấu theo cửa."""
     rnd = rnd or random.Random()
-    d = door_by_id(door) if door else pick_door(stories, insights, rnd)
+    d = door_by_id(door) if door else pick_door(stories, bonus, rnd)
     last = next((s.get("narrator") for s in reversed(list(stories)) if s.get("narrator")), None)
     cands = [n for n in d["narrators"] if n != last] or list(d["narrators"])
     return {"door": d["id"], "door_en": d["en"], "narrator": rnd.choice(cands), "villain": d["villain"]}

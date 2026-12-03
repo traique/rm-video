@@ -36,6 +36,7 @@ SLUG_LORA_TRAIN = "rmvideo-lora-train"   # notebook train LoRA 4 nhân vật (đ
 SLUG_KIDS_LORA = "rmvideo-kids-lora"     # dataset riêng tư giữ bản LoRA đang dùng (train lại không xoá mất)
 _LORA_OK: dict[str, tuple[bool, float]] = {}
 SLUG_KIDS_MODELS = "rmvideo-kids-models"  # chạy một lần (kids_setup): llama.cpp đã biên dịch + FLUX.1-schnell 4-bit
+SLUG_CEL = "rmvideo-cel"                 # 🎞 hoạt hình cel: notebook CPU riêng (không tốn giờ GPU, không đè phiên khác)
 # mã gửi kèm notebook: tính tự động từ import thật của kaggle_job.py (rmvideo/services/kaggle_bundle.py)
 BUNDLE = list(kaggle_bundle.files())
 PIP = ("pip install -q --no-deps vieneu sea-g2p && pip install -q onnxruntime kaldi-native-fbank soxr "
@@ -51,6 +52,7 @@ PIP_ANALYZE = ("pip install -q faster-whisper yt-dlp edge-tts && (pip uninstall 
 # đi kèm gói); cài lỗi thì chỉ mất RoFormer, tách bằng Kim_Vocal_2 như cũ. audioread: 0.48.0 import mà không khai báo
 PIP_ROFORMER = "; pip install -q audio-separator==0.48.0 audioread"
 # truyện bé: giọng VieNeu + diffusers (FLUX 4-bit) + huggingface_hub (tải GGUF); llama-server là file đã biên dịch gắn vào
+PIP_CEL = "pip install -q kokoro soundfile"           # 🎞 cel: Kokoro-82M (torch có sẵn trên Kaggle), chạy CPU
 PIP_KIDS = PIP + " && pip install -q 'diffusers>=0.36' accelerate bitsandbytes sentencepiece protobuf peft 'huggingface_hub<1.0'"  # hub<1.0: transformers 4.57.6 đòi (đo 18/11: hub 2.4 làm diffusers không import được)
 KIDS_TIMEOUT = 125 * 60          # truyện bé: chờ máy (đo 18/11: 16-60 phút, giờ cao điểm) + cài + tải GGUF 20GB + 3 model + viết + vẽ + dựng
 KIDS_RUN_RESERVE = 50 * 60       # giờ chạy cần cho một truyện (đo 18/11: ~20 phút, nạp FLUX từ ổ gắn 7-8 phút): chưa được cấp máy khi chỉ còn ngần này thì bỏ
@@ -540,6 +542,10 @@ def is_kids(spec: dict) -> bool:
     return any(j.get("kind") in ("kids", "kids_motion_test") for j in _jobs(spec))
 
 
+def is_cel(spec: dict) -> bool:
+    return any(j.get("kind") == "cel" for j in _jobs(spec))
+
+
 def needs_gpu(spec: dict) -> bool:
     return needs_vieneu(spec) or is_kids(spec) or any(j.get("kind") == "analyze" for j in _jobs(spec))
 
@@ -548,6 +554,8 @@ def pip_for(spec: dict) -> str:
     qa = PIP_QA if config.VOICE_QA != "0" else ""
     if is_kids(spec):
         return PIP_KIDS + qa
+    if is_cel(spec):
+        return PIP_CEL
     if any(j.get("kind") == "analyze" for j in _jobs(spec)):
         return PIP_ANALYZE + (PIP_ROFORMER if config.VOICE_SEP_MODEL == "auto" else "")
     return PIP + qa if needs_vieneu(spec) else PIP_LIGHT
@@ -781,6 +789,17 @@ def kids_spec(job, brief: dict, music: dict | None = None, story: dict | None = 
     if story:
         spec["story"] = story
         spec["attempts"] = list(attempts or [])
+    spec = _common(spec)
+    spec.pop("logo_b64", None)
+    spec.pop("sting_b64", None)
+    return spec
+
+
+def cel_spec(job, story: dict, voice: str = "", channel: dict | None = None) -> dict:
+    """Việc hoạt hình cel (1.16.0): kịch bản JSON đã viết + kiểm trên Botkeep (rmvideo/cel/story.py) -> Kaggle CPU đọc giọng
+    Kokoro, vẽ, dựng, kiểm (rmvideo/cel/job.py). Không GPU, không notebook model, không logo / âm hiệu kênh bếp."""
+    spec = {"kind": "cel", "slug": SLUG_CEL, "title": "rmvideo cel", "job": job.id, "story": story, "voice": voice,
+            "channel": channel or {}, "fetch_files": ["cover.jpg", "story.json", "report.json", "contact.jpg"]}
     spec = _common(spec)
     spec.pop("logo_b64", None)
     spec.pop("sting_b64", None)
