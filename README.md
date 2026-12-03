@@ -346,41 +346,6 @@ Ken Burns, truyện không hỏng, ghi chú job cho biết. Tắt bằng `KIDS_M
 `kids_motion_test` (hoặc `kids_motion_test bf16`) — 2 ảnh mẫu → 2 clip, báo giây / clip, VRAM, ảnh đen; clip về
 `samples/kids_motion/` và tab Output của notebook `rmvideo-kids`.
 
-## 📚 Video học từ sách giáo khoa (1.14.0, bản mẫu)
-
-Kênh thứ ba: video dọc 60–85 giây giải thích **một ý trong một bài sách giáo khoa** (đầu tiên: Khoa học 5 – Kết nối tri
-thức), bám sát sách, giọng miền Nam như kênh bé. Kế hoạch và lý do từng lựa chọn: `docs/KE_HOACH_SGK_VIDEO.md`.
-
-**Cách làm một video mẫu (web → mục 📚 Video học):**
-
-1. **Tải PDF sách** lên (tối đa 150MB, đặt tên sách; trang web gửi từng khúc <1MB nên không vướng giới hạn 413 của nginx),
-   hoặc **dán link Google Drive** của file (chia sẻ «Bất kỳ ai có đường liên kết») rồi bấm **🔗 Thêm từ Drive**: bot tự
-   tải nền, tiến độ hiện ở ô trạng thái. Sách có lớp chữ: bot tự tìm «Bài n» làm mục lục. Sách scan: bấm
-   **Quét mục lục** để Gemini đọc các trang mục lục (đầu + cuối sách) và dò lệch số trang in / trang PDF.
-2. Chọn **bài**, bấm **Đọc bài → ý video**: Gemini đọc ảnh các trang của bài (4–10 trang) thành `lesson.json` (mục, sự
-   kiện, hình, thuật ngữ, câu hỏi, số liệu, 2–4 **ý video**); kết quả cache theo sách + bài (`cache/edu/`).
-3. Chọn ý (hoặc để bot chọn ý chưa làm) rồi **📚 Làm 1 video ngay** → job `edu` trong hàng đợi như job thường (không tự
-   đăng). Lệnh tương đương: `edu`, `edu_now <sách> <bài> [ý]`, `edu_scan <sách>`.
-
-**Bot làm gì:** Gemini (`EDU_GEMINI_MODEL`, mặc định gemini-3.5-flash-lite) viết kịch bản 5–9 cảnh, mỗi cảnh là một **mẫu**
-trong kho 11 mẫu (hook, hình minh hoạ, sơ đồ, các bước, danh sách, so sánh, biểu đồ, thuật ngữ, đố vui, con số nổi bật,
-kết) kèm dữ liệu cho mẫu và trang nguồn. **Bộ kiểm bám sách** (`rmvideo/edu/ground.py`): mọi con số trong lời / chữ trên
-hình phải có trong bài, trang nguồn phải thuộc bài, không kêu gọi đăng ký, dữ liệu từng mẫu đủ và đúng, lời 6–60 chữ mỗi
-cảnh; sai thì viết lại tối đa 2 lượt, còn lỗi chặn thì job lỗi (không ra video sai sách). Rồi **một phiên Kaggle**
-(notebook `rmvideo-edu`): FLUX schnell vẽ ảnh phong cách minh hoạ phẳng cho cảnh hook / hình / sơ đồ (không vẽ chữ, không
-dùng hình trong sách), VieNeu đọc (`EDU_VOICE`), Chromium chụp từng khung của mẫu cảnh HTML (`rmvideo/edu/scene.html`,
-1080×1920, 30 fps, mọi chuyển động tính theo thời gian nên khung nào cũng đúng), FFmpeg ghép giọng + nhạc nền + phụ đề
-kiểu CapCut (cảnh hook không phụ đề). Botkeep tải về, kiểm độ dài / khung / tiếng, viết bài đăng 3 nền tảng kèm dòng
-**«Nội dung bám theo SGK …, bài n»**, ảnh bìa = khung đầu, kịch bản + bảng truy nguồn (cảnh → trang) trong phần kịch bản của job.
-
-**Cài đặt** (nhóm 📚 Video học): `EDU_IMAGE_MODEL` schnell | off (off = chỉ đồ hoạ, không cần notebook model truyện bé),
-`EDU_CHANNEL_NAME`, `EDU_TAGLINE`, `EDU_HASHTAGS`, `EDU_SUBS`, `EDU_BGM` (files: chép nhạc được phép dùng vào
-`assets/edu_bgm/`, cần `PUBLIC_URL`). Cần: key Gemini, Kaggle (GPU) và — nếu bật ảnh — đã chạy `kids_setup` một lần. Ước
-tính mỗi video 6–12 phút GPU Kaggle (chờ máy chưa tính) + 1–2 phút Gemini.
-
-**Chưa có (làm sau khi mẫu đạt):** tự động theo lịch + đăng **kênh riêng** (token Fanpage / YouTube / TikTok riêng như kênh
-bé), duyệt / sửa lời trên web, bản đồ nền cho Địa lí, bản 16:9 cả bài.
-
 ## 🧸 Truyện bé «Kể Bé Nghe» (1.1.0)
 
 Kênh thứ hai, Fanpage RIÊNG: truyện 45–60 giây (1.7.0; trước 60–90) cho bé 3–8 tuổi ở thế giới **Đồi Cỏ Non** (Thỏ Trắng, Gấu

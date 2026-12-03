@@ -418,9 +418,6 @@ async def run_one(spec: dict, tmp: str) -> dict:
     if kind == "kids_motion_test":                      # đo thử ảnh -> video LTX cho truyện bé (rmvideo/kids/motion.py)
         from rmvideo.kids import motion
         return await motion.test_run(spec, tmp)
-    if kind == "edu":                                   # 📚 video học: ảnh -> giọng -> chụp khung HTML -> dựng (rmvideo/edu/job.py)
-        from rmvideo.edu import job as edu_job
-        return await edu_job.run(spec, tmp)
     if kind == "photo":
         import slideshow
         images = [await fetch(r, tmp, f"img{k}") for k, r in enumerate(spec["images"])]

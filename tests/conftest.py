@@ -14,9 +14,6 @@ os.environ.setdefault("RECENT_LOOKS", os.path.join(_TMP, "recent_looks.json"))  
 os.environ.setdefault("RENDER_SPEED_FILE", os.path.join(_TMP, "render_speed.json"))   # tốc độ dựng đo được
 os.environ.setdefault("AUTOPOST_STATE", os.path.join(_TMP, "autopost.json"))   # trạng thái tự động đăng
 os.environ.setdefault("KIDS_STATE", os.path.join(_TMP, "kids_auto.json"))      # 🧸 truyện bé: truyện đã làm, lịch (1.1.0)
-os.environ.setdefault("EDU_STATE", os.path.join(_TMP, "edu_auto.json"))        # 📚 video học: video đã làm (1.14.0)
-os.environ.setdefault("EDU_BOOKS", os.path.join(_TMP, "edu_books"))
-os.environ.setdefault("EDU_CACHE", os.path.join(_TMP, "edu_cache"))
 os.environ.setdefault("KIDS_WEEKLY_STATE", os.path.join(_TMP, "kids_weekly.json"))   # 📼 video tổng hợp tuần (1.6.0)
 os.environ.setdefault("KIDS_LIBRARY_DIR", os.path.join(_TMP, "kids_library"))
 os.environ.setdefault("YT_STATE", os.path.join(_TMP, "youtube.json"))         # ▶️ YouTube: hàng chờ tải lên (1.2.0)

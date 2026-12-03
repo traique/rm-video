@@ -5,6 +5,17 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.15.0 — 🗑 Bỏ hẳn 📚 Video học từ sách giáo khoa; mở hướng 🎞 hoạt hình cel cho khán giả Mỹ (03/12/2026)
+
+Quyết định 03/12: «xoá hoàn toàn phần edu, thay bằng hoạt hình cel vẽ bằng code, chỉ đăng YouTube cho người xem Mỹ, tự động
+hoàn toàn như kênh bé, chạy trên CPU Kaggle».
+- Gỡ toàn bộ chế độ `edu` (1.14.0–1.14.1): `rmvideo/edu/`, `edu_auto.py`, `rmvideo/app/flow/edu.py`, `routes_edu.py`,
+  `Mode.EDU`, nhóm cài đặt 📚 (`EDU_*`), mục 📚 Video học trên web, lệnh console `edu` / `edu_now` / `edu_scan`, notebook
+  `rmvideo-edu`, thư viện `pymupdf`, `docs/KE_HOACH_SGK_VIDEO.md`. Sách PDF đã tải lên (`edu_books/`), `cache/edu/`,
+  `edu_auto.json` không còn được đọc: xoá tay nếu muốn lấy lại chỗ. Mã vẫn nằm trong lịch sử git (commit 1.14.x) nếu cần
+  lấy lại. `vi_text` đọc km² / số La Mã giữ nguyên (vô hại).
+- Kế hoạch kênh mới: `docs/KE_HOACH_HOAT_HINH_CEL.md`. Bản dựng thử 10 giây: `rmvideo/cel/` (xem tài liệu).
+
 ## 1.14.1 — 📚 Tải sách lớn lên được (02/12/2026)
 
 - Sửa lỗi «413 Request Entity Too Large» (nginx trước bot trên Botkeep chặn body lớn) khi tải PDF sách scan ~50MB ở mục
