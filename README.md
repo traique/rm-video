@@ -527,6 +527,10 @@ giờ GPU, không model riêng). Kế hoạch, lý do, «3 nhà tù của Shorts
   «▶️ Kết nối YouTube kênh hoạt hình» (chọn kênh YouTube RIÊNG) → «🎞️ Làm 1 truyện ngay» (hoặc lệnh `cel_now`, thêm tên cửa
   để ép, vd `cel_now landlord_rent`) soát vài video → `CEL_AUTO=1`. Giờ đăng `CEL_TIMES` theo múi `CEL_TZ` (mặc định 06:30 và
   17:30 New York). Lệnh: `cel` (trạng thái), `cel_tick`, `cel_resume`, `youtube cel`.
+- **Tài khoản Kaggle riêng** (1.17.0, tuỳ chọn): điền `CEL_KAGGLE_API_TOKEN` (+ `CEL_KAGGLE_USERNAME` dự phòng) ở nhóm 🔑 —
+  phiên CPU của kênh đi bằng tài khoản Kaggle thứ hai, không chiếm chỗ và không chịu hàng chờ / giờ nghỉ GPU của tài khoản
+  chính (mọi lời gọi của job — gửi, chờ, huỷ, tải — trong `kaggle_api.account("cel")`). Tài khoản phải xác minh số điện
+  thoại (notebook cần Internet để tải Kokoro), không cần GPU. Trống = dùng chung. `kaggle_test` báo cả hai tài khoản.
 - **Tự học**: `CEL_LEARN=1` đọc lượt xem 24 h từng Short (youtube.json), đủ 4 video thì cửa xem nhiều được chọn nhiều hơn và
   vài dòng số liệu vào lời nhắc viết truyện.
 - Thử ở máy thường không cần model giọng: `python scripts/cel_story_demo.py --tts silent --fps 30` (truyện mẫu 22 câu →

@@ -10,6 +10,7 @@ import os
 import shutil
 
 import config
+import kaggle_api
 import kaggle_worker
 import prompt_engine
 from queue_manager import Job
@@ -48,6 +49,14 @@ async def process_cel(job: Job, tmp: str) -> str:
     if not job.brief:
         job.brief = cel_auto.new_brief(job)
     brief = job.brief
+    # 1.17.0: kênh có thể dùng tài khoản Kaggle RIÊNG (CEL_KAGGLE_API_TOKEN); chưa điền thì dùng chung tài khoản chính.
+    # Mọi lời gọi Kaggle của job (gửi, chờ, huỷ, tải) trong khối này đi bằng tài khoản ấy.
+    with kaggle_api.account("cel"):
+        return await _process(job, tmp, brief)
+
+
+async def _process(job: Job, tmp: str, brief: dict) -> str:
+    import cel_auto
     why = kaggle_worker.enabled()
     if why:
         raise RuntimeError(f"Hoạt hình cel cần Kaggle (CPU): {why}")
@@ -60,7 +69,8 @@ async def process_cel(job: Job, tmp: str) -> str:
              f"ước {story.get('est_secs', 0):.0f}s. ")
     voice = cel_auto.voice_for(brief)
     spec = kaggle_worker.cel_spec(job, story, voice=voice, channel=cel_auto.channel(), speed=cel_auto.speed())
-    job.step = (f"Hoạt hình cel: gửi Kaggle CPU (Kokoro {voice} đọc {len(story['narration'])} câu, dựng "
+    acct = " tài khoản riêng" if kaggle_api.active() else ""
+    job.step = (f"Hoạt hình cel: gửi Kaggle CPU{acct} (Kokoro {voice} đọc {len(story['narration'])} câu, dựng "
                 f"{len(story['shots'])} cảnh) — {cel_auto.describe(brief)}")
     res = await kaggle_worker.produce(spec, tmp, on_step=lambda s: setattr(job, "step", s))
     return await asyncio.to_thread(finish_cel, job, brief, story, res)

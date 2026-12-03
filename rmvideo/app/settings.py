@@ -312,6 +312,15 @@ SCHEMA: tuple[Setting, ...] = (
       help="Kaggle → Settings → API → Generate New Token. Cho phép tách giọng, bóc lời, đọc giọng VieNeu và dựng trên "
            "GPU miễn phí (30 giờ/tuần). Thiếu thì mọi thứ chạy trên Botkeep (chậm hơn nhiều).",
       link="https://www.kaggle.com/settings", need="should", secret=True, reauth=True, live=True),
+    S("CEL_KAGGLE_USERNAME", "", "api", "Kaggle riêng kênh hoạt hình · tên tài khoản",
+      help="Tuỳ chọn (1.17.0): tài khoản Kaggle THỨ HAI chỉ cho hoạt hình cel — phiên CPU của kênh không chiếm chỗ và không "
+           "chịu hàng chờ / giờ nghỉ của tài khoản chính. Trống = dùng chung tài khoản ở trên. Tên bot tự lấy theo token, ô "
+           "này chỉ dự phòng.", link="https://www.kaggle.com/settings", need="optional", validate=_kaggle_user, reauth=True,
+      live=True),
+    S("CEL_KAGGLE_API_TOKEN", "", "api", "Kaggle riêng kênh hoạt hình · token",
+      help="Token của tài khoản thứ hai (Kaggle → Settings → API Tokens). Tài khoản phải xác minh số điện thoại (notebook cần "
+           "Internet để tải Kokoro); không cần GPU. Trống = dùng KAGGLE_API_TOKEN. Điền - để xoá.",
+      link="https://www.kaggle.com/settings", need="optional", secret=True, reauth=True, live=True),
     S("CAPCUT_VOICE_FEMALE", "multi_female_yangguangnv_uranus_bigtts", "voice", "Giọng nữ CapCut",
       validate=_regex(r"[\w.\-]{1,80}", "CAPCUT_VOICE_FEMALE là mã giọng CapCut (chữ, số, _ . -)")),
     S("CAPCUT_VOICE_MALE", "multi_male_felipe_uranus_bigtts", "voice", "Giọng nam CapCut",
@@ -833,7 +842,7 @@ GROUPS: list[tuple[str, str, str]] = [
 
 # Thứ tự hiện trên web (trong mỗi nhóm theo thứ tự này).
 DISPLAY_ORDER: tuple[str, ...] = (
-    "GEMINI_API_KEY", "KAGGLE_USERNAME", "KAGGLE_API_TOKEN", "PUBLIC_URL", "FB_PAGE_ID", "FB_PAGE_TOKEN", "YT_CLIENT_ID", "YT_CLIENT_SECRET",
+    "GEMINI_API_KEY", "KAGGLE_USERNAME", "KAGGLE_API_TOKEN", "CEL_KAGGLE_USERNAME", "CEL_KAGGLE_API_TOKEN", "PUBLIC_URL", "FB_PAGE_ID", "FB_PAGE_TOKEN", "YT_CLIENT_ID", "YT_CLIENT_SECRET",
     "YT_REFRESH_TOKEN", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "TIKTOK_VERIFY", "TIKTOK_POST", "TIKTOK_REFRESH_TOKEN",
     "GROQ_API_KEY",
     "OPENROUTER_API_KEY", "YTDLP_COOKIES", "YTDLP_PROXY", "ZOOM_CLIENT_ID", "ZOOM_CLIENT_SECRET", "ZOOM_BOT_JID",

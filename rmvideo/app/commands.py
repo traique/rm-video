@@ -528,6 +528,8 @@ async def _kaggle_test(args: str, ctx: Ctx) -> str:
     typed = kaggle_api.clean_user(config.KAGGLE_USERNAME)
     if who and typed and typed != who:
         out += f"\nℹ️ KAGGLE_USERNAME đang điền «{typed}» nhưng token là của «{who}» — bot tự dùng «{who}»"
+    for line in await asyncio.to_thread(kaggle_api.profiles_report):   # 1.17.0: tài khoản riêng của kênh (hoạt hình cel)
+        out += "\n" + line
     return out
 
 
