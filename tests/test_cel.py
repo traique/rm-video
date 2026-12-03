@@ -124,3 +124,32 @@ def test_canvas_supersample_reduces_to_requested_size():
     im = cv.image()
     assert im.size == (100, 80) and im.mode == "RGBA"
     assert im.getpixel((50, 40))[3] == 255
+
+
+def test_cast_builds_on_shared_rig_with_shared_poses():
+    """C1: cả dàn dựng từ rig `human`, 3 góc × 5 biểu cảm, cùng kho tư thế ≥ 12; hồ sơ data.json khớp mã."""
+    import importlib
+    import json
+    from pathlib import Path
+
+    from rmvideo.cel.cast import FACES, VIEWS, human
+
+    data = json.loads(Path("rmvideo/cel/data.json").read_text(encoding="utf-8"))
+    keys = list(data["characters"])
+    assert keys == ["dale", "maya", "haskett", "brenda", "sam"]
+    assert len([n for n in human.POSES if n not in ("hold_letter", "letter_high")]) >= 12
+    door_ids = {d["id"] for d in data["doors"]}
+    for key in keys:
+        info = data["characters"][key]
+        mod = importlib.import_module(f"rmvideo.cel.cast.{key}")
+        assert mod.LOOK.key == key and mod.LOOK.prop == info["prop"] and mod.POSES is human.POSES
+        assert set(info["doors"]) <= door_ids
+        for v in VIEWS:
+            ch = mod.build(v, prop=False)
+            assert {p.name for p in ch.slots["head"]} == {f"head_{f}" for f in FACES}
+            assert "prop" not in ch.slots
+        ch = mod.build("three_quarter")
+        assert ("prop" in ch.slots) == bool(info["prop"])
+    for d in data["doors"]:
+        assert d["villain"] in ("haskett", "brenda", "guest")
+        assert all(n in ("dale", "maya") for n in d["narrators"])

@@ -118,10 +118,26 @@ qua app; thừa kế và họ hàng; bị cảnh sát chặn xe; hoá đơn bệ
 sân bay / TSA; DMV; mua xe cũ; sửa nhà / thợ; cửa hàng trả hàng. Mỗi truyện chạm **đúng một** cửa; 3 truyện gần nhất bị
 trừ điểm (bài 3 nhà tù: cửa dùng lặp thành tường).
 
-**Nhân vật (dàn cố định, 4–6 người, thiết kế một lần):** người kể (nam / nữ, 30 tuổi, mặt mệt, dễ thương), kẻ xấu kiểu
-sếp (béo, cằm xệ, bọng mắt), kẻ xấu kiểu Karen (tóc ngắn, kính), đồng minh (bạn thân / luật sư), người thân (mẹ, vợ / chồng),
-trẻ con. Tuổi bằng cằm xệ / bọng mắt / nếp nhăn như prompt. Mỗi nhân vật: 3 góc × 5 biểu cảm + kho tư thế dùng chung
-(đứng, ngồi, chỉ tay, khoanh tay, ôm đầu, giơ giấy, cầm điện thoại, nhún vai, bước đi, đập bàn).
+**Nhân vật — dàn cố định, chốt 03/12 (`rmvideo/cel/data.json`, giống `kids/data.json`): thế giới Maple Court, một thị trấn
+Mỹ nhỏ ai cũng đụng mặt nhau.** Người kể và kẻ xấu đều là người trong dàn, xoay vai theo truyện; mỗi kẻ xấu *sở hữu* một nhóm
+cửa (bảng `doors`, mỗi cửa ghi `villain` + `narrators`), nên xoay vòng cửa và điểm học từ YouTube áp thẳng lên nhân vật.
+
+| Vai | Tên | Dáng nhận ra từ xa | Giọng Kokoro |
+| --- | --- | --- | --- |
+| Người kể 1 | Dale, 32 | vest lam, cà vạt đỏ, chỏm tóc nâu, mặt mệt dễ thương, luôn cầm thư | am_michael |
+| Người kể 2 | Maya, 29 | cardigan vàng, đuôi ngựa đen, kính tròn, điện thoại | af_heart |
+| Kẻ xấu sếp / chủ nhà | Mr. Haskett, 58 | béo, cằm xệ, bọng mắt, tóc bạc vuốt che hói, gi-lê nâu, cà vạt vàng | am_adam |
+| Kẻ xấu Karen | Brenda, 45 | bob vàng, kính râm cài đầu, blazer hồng, giày đỏ, giơ điện thoại quay | af_bella |
+| Đồng minh | Sam, 30 | cao, tóc rối, râu, hoodie xám, cốc cà phê | bm_george |
+
+Đợt sau (C1b): Linda (mẹ chồng), Ellie (cháu 7 tuổi); vai phụ (cảnh sát, TSA, DMV, thợ) là biến thể đồng phục của cùng rig.
+Mỗi người có hồ sơ: tính cách, muốn, sợ, tật nói, cử chỉ quen, giọng, cửa sở hữu — lời nhắc Gemini bắt buộc chọn từ dàn.
+
+**Mã:** một rig người tham số hoá `cast/human.py` (`Look`: dáng đầu, cằm xệ, bọng mắt, nếp nhăn, tóc 6 kiểu, kính, râu, bề
+ngang, bụng, eo, 5 kiểu áo, màu, đạo cụ) thay vì vẽ tay từng người; mỗi nhân vật là một `Look` + cùng kho tư thế `POSES` (16:
+rest, hold_prop, prop_high, crumple, arms_out, point, fist_up, walk_a/b, cross_arms, facepalm, shrug, phone_ear, slam,
+hands_hips, think). Bảng duyệt: `scripts/cel_cast_sheet.py` → `samples/cel/cast/` (từng người 3 góc × 5 biểu cảm, lineup,
+poses, two-shot).
 
 ## 6. Ba nhà tù của Shorts → luật bằng mã (bài @CelticMatheus 30/11, đã áp cho kênh bé 1.12.0)
 
@@ -173,7 +189,7 @@ Thư viện: Pillow + NumPy + FFmpeg (đã có); Kokoro (`pip install kokoro sou
 | --- | --- | --- | --- |
 | **C0 — dựng thử** (xong — `scripts/cel_demo.py`, kết quả trong `samples/cel/`) | `ink`, `shapes`, `rig`, `camera`, `anim`, `post`, `subtitle`, `render`, `check`; 1 nhân vật (3 góc, 5 biểu cảm), 1 bối cảnh đêm 3 lớp, 10 giây, phụ đề Anh, chưa tiếng | `samples/cel/`: bảng nhân vật, khung mẫu, contact sheet, MP4, report.md | 1 ngày |
 | **Bạn duyệt C0** | nét / silhouette / màu / nhịp đạt? | «OK» hoặc sửa | — |
-| C1 — dàn nhân vật + bối cảnh | 4–6 nhân vật, 6–8 bối cảnh (căn hộ, văn phòng, nhà hàng, sân trước nhà, xe, cửa hàng, phòng họp), kho tư thế 12+; bảng duyệt một lần | PNG duyệt | 3–5 ngày (làm tay) |
+| C1 — dàn nhân vật (xong 03/12: 5 người, rig `human`, `data.json`) + bối cảnh (chưa) | 4–6 nhân vật, 6–8 bối cảnh (căn hộ, văn phòng, nhà hàng, sân trước nhà, xe, cửa hàng, phòng họp), kho tư thế 12+; bảng duyệt một lần | PNG duyệt | 3–5 ngày (làm tay) |
 | C2 — truyện | `pitch`, `story`, `prompts`, bộ kiểm; Gemini viết Anh; 20 truyện mẫu chạy qua bộ kiểm | JSON mẫu, test | 1–2 ngày |
 | C3 — Kaggle CPU | `job.py`, `audio.py` (Kokoro), `cel_spec`, notebook `rmvideo-cel`, đo giây / khung thật | video đầu tiên có tiếng | 1–2 ngày |
 | C4 — kênh YouTube #3 + tự động | `CHANNELS["cel"]`, `cel_auto.py`, cài đặt nhóm 🎞, web, lệnh console, `yt_insights` theo cảnh | bật `CEL_AUTO=1` | 1–2 ngày |

@@ -32,6 +32,13 @@ PALETTE = {
     "yellow_dark": (170, 125, 30),
     "hair": (58, 31, 18),          # tóc: bậc tối của mực nâu
     "hair_light": (92, 54, 32),
+    # màu riêng của dàn nhân vật (C1): mỗi người một màu nhận diện, vẫn tô phẳng + 2 bậc
+    "pink": (226, 120, 150), "pink_dark": (168, 78, 110),        # Brenda
+    "gray": (128, 132, 140), "gray_dark": (84, 88, 98),          # Sam
+    "silver": (196, 192, 186), "silver_light": (228, 224, 216),  # Haskett (tóc)
+    "blond": (206, 158, 62), "blond_light": (236, 200, 110),    # Brenda (tóc)
+    "black": (44, 28, 24), "black_light": (90, 66, 60),          # Maya / Sam (tóc)
+    "slate": (70, 64, 78), "slate_dark": (46, 42, 52),           # Sam (quần)
 }
 
 # Giao diện (prompt 7)
