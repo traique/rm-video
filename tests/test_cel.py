@@ -365,3 +365,47 @@ def test_gemini_schema_has_no_array_bounds_but_keeps_enums():
                 walk(v)
     walk(sch)
     assert "minItems" in _json.dumps(story.schema())         # schema gốc (bộ kiểm / tài liệu) vẫn giữ giới hạn
+
+
+def test_line1_numbers_minor_length_and_json_shape(monkeypatch):
+    """1.17.2 (job #48): câu 1 «Ninety-four dollars…» bị báo thiếu con số; truyện bị bỏ sau 3 lượt chỉ vì một câu 13 / 12 từ
+    — lỗi ấy giờ nhận ở lượt cuối (và job Kaggle không từ chối lại); lời nhắc có hình dạng JSON cho chế độ JSON thường."""
+    import asyncio
+    import copy as _copy
+    import json as _json
+
+    import prompt_engine
+    from rmvideo.cel import job as cel_job
+    from rmvideo.cel import story
+    ex = story.example_story()
+    for first in ("Ninety-four dollars in pies, gone in one week.", "My landlord came back on a Monday with a new fee.",
+                  "Three weeks before Christmas my boss cut my hours."):
+        st = _copy.deepcopy(ex)
+        st["narration"][0] = first
+        assert not [e for e in story.problems(st) if e.startswith("line 1 must contain")], first
+    st = _copy.deepcopy(ex)
+    st["narration"][0] = "My landlord said the rent was going up again soon."
+    assert "line 1 must contain a number, date or dollar amount" in story.problems(st)
+
+    long = _copy.deepcopy(ex)                                   # câu 9 dài 13 từ (giới hạn 12): lỗi nhỏ
+    long["narration"][8] = " ".join(["word"] * 13)
+    errs = story.problems(long)
+    assert errs and all(story.is_minor(e) for e in errs), errs
+    worse = _copy.deepcopy(ex)
+    worse["narration"][8] = " ".join(["word"] * 16)
+    assert not all(story.is_minor(e) for e in story.problems(worse))
+
+    sent = []
+
+    async def call_gemini(prompt, schema=None, **kw):
+        sent.append(prompt)
+        return _json.dumps(long)
+    monkeypatch.setattr(prompt_engine, "call_gemini", call_gemini)
+    brief = dict(story.brief_for([], door=ex["door"]), narrator=ex["narrator"], villain=ex["villain"])
+    logs: list[str] = []
+    got = asyncio.run(story.write(brief, models=("m",), log=logs.append))
+    assert len(sent) == story.REWRITES + 1 and got["minor"] and any("lỗi nhỏ" in s for s in logs)
+    assert '"narration": ["line 1"' in sent[0] and '"door": "' + ex["door"] + '"' in sent[0]
+    import inspect                                               # job Kaggle lọc đúng loại lỗi nhỏ trước khi từ chối
+    assert "story_mod.is_minor(e)" in inspect.getsource(cel_job.run_sync)
+    assert [e for e in story.problems(got) if not story.is_minor(e)] == []

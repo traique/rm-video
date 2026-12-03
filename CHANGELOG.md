@@ -13,6 +13,10 @@ lại). Schema có 18–34 cảnh, mỗi cảnh 1–3 nhân vật + 1–4 nhịp
 - `story.gemini_schema()` bỏ `minItems` / `maxItems` / `minimum` / `maximum` (`writer.gemini_schema(drop=…)`); giữ mọi enum.
   Số câu, số cảnh, số nhân vật mỗi cảnh vẫn do bộ kiểm bằng mã và lời nhắc lo. Truyện bé không đổi.
 - Đối tượng lồng (cảnh, nhân vật, nhịp) có `propertyOrdering` theo đúng thứ tự viết (bối cảnh → cỡ cảnh → máy → nhân vật → nhịp).
+- Lời nhắc có sẵn **hình dạng JSON** (đúng tên khoá): ở JSON thường Gemini không thấy schema, lượt 1 của #48 trả 0 câu kể.
+- Câu 1 «có con số / ngày» nhận cả số viết bằng chữ, tháng, thứ, ngày lễ (#48 lượt 3: «Ninety-four dollars in pies» bị báo thiếu).
+- Sau lượt viết lại cuối, nếu chỉ còn câu lệch độ dài ≤ 2 từ (`LINE_SLACK`) thì nhận truyện, ghi lỗi nhỏ vào log và `minor`
+  (#48 bị bỏ cả truyện sau 3 lượt chỉ vì một câu 13 / 12 từ).
 
 ffmpeg:
 

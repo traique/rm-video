@@ -33,6 +33,13 @@ MIN_WORDS, MAX_WORDS = 120, 240      # ≈ 45–85 giây
 LINE_WORDS = (3, 12)
 DOOR_RECENT = 4
 REWRITES = 2
+LINE_SLACK = 2                       # sau lượt viết lại cuối: câu lệch độ dài ≤ chừng này từ vẫn nhận (1.17.2, job #48)
+# Câu 1 «có con số / ngày»: chữ số, $, số viết bằng chữ, tháng, thứ (1.17.2: job #48 «Ninety-four dollars in pies» bị báo thiếu)
+NUM_RE = re.compile(r"\d|\$|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
+                    r"sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|"
+                    r"thousand|million|dozen|half|first|second|third|fourth|fifth|tenth|"
+                    r"january|february|march|april|june|july|august|september|october|november|december|"
+                    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|christmas|thanksgiving|halloween)\b", re.I)
 TIMEOUT = 150.0
 TAIL = 0.25                          # giây nghỉ sau mỗi câu (cảnh dài hơn âm thanh chừng này)
 WHIP_N = 5
@@ -138,6 +145,15 @@ SHOT RULES (checked by code):
 - every character in a shot stands/sits on a mark of THAT set; two characters never share a mark
 - the villain should appear in ≥ 1/3 of the shots; vary sizes (roughly 40% close_up, 40% medium, 20% wide)
 - titles: 3 options, ≤ 12 words, in the shape "X — so I Y" or "How ... " or "... until ..."
+
+JSON SHAPE (exact keys; "narration" holds the spoken lines, "shots" one object per line in the same order):
+{{"title": "...", "titles": ["...", "...", "..."], "door": "{door}", "narrator": "{narrator}", "villain": "{villain}",
+ "narration": ["line 1", "line 2", "..."],
+ "shots": [{{"no": 1, "set": "<set>", "size": "close_up|medium|wide", "move": "<move>",
+   "chars": [{{"id": "<cast id>", "mark": "<mark of that set>", "pose": "<pose>", "face": "<face>"}}],
+   "beats": [{{"at": 0.5, "char": "<cast id>", "pose": "<pose, optional>", "face": "<face, optional>"}}],
+   "transition_out": "cut|whip|match"}}],
+ "description": "...", "hashtags": ["...", "..."]}}
 
 Return ONLY JSON matching the schema. Field "door" must be "{door}", "narrator" "{narrator}", "villain" "{villain}"."""
 
@@ -265,7 +281,7 @@ def problems(st: dict, brief: dict | None = None) -> list[str]:
             if br in low:
                 out.append(f"line {i + 1} names a real brand ({br}); use a generic word")
     if lines:
-        if not re.search(r"\d|\$", lines[0]):
+        if not NUM_RE.search(lines[0]):
             out.append("line 1 must contain a number, date or dollar amount")
         if re.match(r"^(so|okay|ok|hi|hey|hello|story time|this happened)\b", lines[0].strip(), re.I):
             out.append("line 1 must drop into the crisis, no greeting or 'so'")
@@ -472,6 +488,15 @@ async def _ask(prompt: str, models: Sequence[str], log: Callable[[str], None]) -
     raise last or RuntimeError("không có model")
 
 
+_LEN_ERR = re.compile(r"^line \d+ must be \d+-\d+ words \(got (\d+)\)")
+
+
+def is_minor(err: str) -> bool:
+    """Lỗi nhỏ chấp nhận được ở lượt cuối: một câu dài / ngắn hơn giới hạn tối đa LINE_SLACK từ (job #48: 13 / 12 từ)."""
+    m = _LEN_ERR.match(err)
+    return m is not None and LINE_WORDS[0] - LINE_SLACK <= int(m.group(1)) <= LINE_WORDS[1] + LINE_SLACK
+
+
 async def write(brief: dict, models: Sequence[str] = ("",), stories: Sequence[dict] = (), hints: Sequence[str] = (),
                 log: Callable[[str], None] = logging.info) -> dict:
     """Viết + kiểm + viết lại ≤ REWRITES lượt. Trả kịch bản đã đạt (dict), ném RuntimeError kèm lỗi nếu vẫn không đạt."""
@@ -491,6 +516,10 @@ async def write(brief: dict, models: Sequence[str] = ("",), stories: Sequence[di
             break
         prompt = base + "\n\n" + "PREVIOUS ATTEMPT:\n" + json.dumps(st, ensure_ascii=False) + "\n\n" \
             + REWRITE.format(problems="\n".join(f"- {e}" for e in errs[:25]))
+    if errs and all(is_minor(e) for e in errs):            # chỉ còn câu lệch độ dài 1–2 từ: nhận, không bỏ cả truyện
+        log(f"Truyện cel: nhận bản lượt {REWRITES + 1} dù còn {len(errs)} lỗi nhỏ: {'; '.join(errs[:3])}")
+        st["minor"] = errs
+        errs = []
     if errs:
         raise RuntimeError("kịch bản không đạt sau viết lại: " + "; ".join(errs[:6]))
     st["premise"] = st["narration"][0] if st["narration"] else ""
