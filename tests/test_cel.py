@@ -296,3 +296,47 @@ def test_cel_job_preview_renders_video_with_audio_and_report(tmp_path):
     assert "s/khung" in job.summary(res)
     bad = job.run_sync({"story": {**st, "narration": st["narration"][:3]}, "tts": "silent"}, str(tmp_path / "bad"), logs.append)
     assert not bad["ok"] and "không đạt bộ kiểm" in bad["error"]
+
+
+def test_gemini_schema_ordering_matches_cel_fields(monkeypatch):
+    """1.17.1 (job #47): schema gửi Gemini mang `propertyOrdering` của truyện bé (hook, answer_vi, scenes…) mà truyện cel không
+    có -> Gemini 404 «Requested entity was not found» ở mọi model. Bắt schema đúng chỗ gửi đi (call_gemini) trên đường
+    story.write; schema truyện bé cũng không được nhắc trường không có."""
+    import json as _json
+
+    import asyncio
+
+    import prompt_engine
+    from rmvideo.cel import story
+    from rmvideo.kids import prompts as kprompts
+    from rmvideo.kids import story as kstory
+    from rmvideo.kids import writer
+    sent = []
+    ex = story.example_story()
+
+    async def call_gemini(prompt, schema=None, **kw):
+        sent.append((kw.get("model"), schema))
+        return _json.dumps(ex)
+    monkeypatch.setattr(prompt_engine, "call_gemini", call_gemini)
+    brief = dict(story.brief_for([], door=ex["door"]), narrator=ex["narrator"], villain=ex["villain"])
+    asyncio.run(story.write(brief, models=("m1",), log=lambda s: None))
+    (model, sch), = sent
+    props = list(sch["properties"])
+    assert model == "m1" and sch["propertyOrdering"] == props == list(story.schema()["properties"])
+    kids = writer.gemini_schema(kprompts.schema(kstory.load()))
+    assert set(kids["propertyOrdering"]) <= set(kids["properties"])
+    assert writer.gemini_schema({"type": "object", "properties": {"b": {}, "a": {}}}, order=("a", "zz"))["propertyOrdering"] == ["a", "b"]
+
+
+def test_cel_models_are_unique(monkeypatch):
+    import config
+    from rmvideo.app.flow import cel as flow_cel
+    monkeypatch.setattr(config, "CEL_GEMINI_MODEL", "")
+    monkeypatch.setattr(config, "CEL_GEMINI_REVISE_MODEL", "")
+    monkeypatch.setattr(config, "KIDS_GEMINI_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setattr(config, "KIDS_GEMINI_REVISE_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setattr(config, "GEMINI_MODEL", "gemini-3.5-flash-lite")
+    assert flow_cel.models() == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+    monkeypatch.setattr(config, "CEL_GEMINI_MODEL", "x")
+    monkeypatch.setattr(config, "GEMINI_MODEL", "y")
+    assert flow_cel.models() == ["x", "gemini-3.5-flash-lite", "y"]

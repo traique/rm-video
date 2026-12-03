@@ -13,6 +13,7 @@ import asyncio
 import copy
 import json
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 import config
@@ -45,8 +46,15 @@ def model_busy(e: BaseException) -> bool:
     return isinstance(e, (asyncio.TimeoutError, TimeoutError)) or prompt_engine._overloaded(str(e))
 
 
-def gemini_schema(schema: dict) -> dict:
-    """Schema JSON của prompts.schema() -> dạng Gemini nhận (bỏ các khoá không hỗ trợ, đệ quy)."""
+# 1.8.0: đáp án + cảnh lộ đáp án đứng TRƯỚC các cảnh — model định đáp án rồi mới viết (giữ bí mật tới đúng cảnh đó)
+KIDS_ORDER = ("title", "hook", "hook_text", "answer_vi", "reveal_scene", "prop_vi", "prop_en", "scenes", "description", "hashtags")
+
+
+def gemini_schema(schema: dict, order: Sequence[str] = KIDS_ORDER) -> dict:
+    """Schema JSON -> dạng Gemini nhận (bỏ các khoá không hỗ trợ, đệ quy) + `propertyOrdering` theo `order` (mặc định: truyện
+    bé). 1.17.1: thứ tự CHỈ gồm trường có trong `properties`, trường thiếu trong `order` xếp sau — trước đây luôn ghi thứ tự
+    truyện bé, schema truyện cel (rmvideo/cel/story.py) không có các trường ấy nên Gemini từ chối mọi lượt viết bằng 404
+    «Requested entity was not found» (job #47, 03/12)."""
     def clean(node: Any) -> Any:
         if isinstance(node, dict):
             return {k: clean(v) for k, v in node.items() if k not in _DROP}
@@ -54,9 +62,8 @@ def gemini_schema(schema: dict) -> dict:
             return [clean(x) for x in node]
         return node
     out = clean(copy.deepcopy(schema))
-    # 1.8.0: đáp án + cảnh lộ đáp án đứng TRƯỚC các cảnh — model định đáp án rồi mới viết (giữ bí mật tới đúng cảnh đó)
-    out["propertyOrdering"] = ["title", "hook", "hook_text", "answer_vi", "reveal_scene", "prop_vi", "prop_en", "scenes",
-                               "description", "hashtags"]
+    props = list(out.get("properties") or {})
+    out["propertyOrdering"] = [k for k in order if k in props] + [k for k in props if k not in order]
     return out
 
 

@@ -24,9 +24,11 @@ def _log(s: str) -> None:
 
 
 def models() -> list[str]:
-    """Model Gemini theo thứ tự thử: CEL_GEMINI_MODEL (trống = model nháp truyện bé), model dự phòng, rồi GEMINI_MODEL."""
-    return [config.CEL_GEMINI_MODEL or config.KIDS_GEMINI_MODEL, config.CEL_GEMINI_REVISE_MODEL or config.KIDS_GEMINI_REVISE_MODEL,
-            ""]
+    """Model Gemini theo thứ tự thử: CEL_GEMINI_MODEL (trống = model nháp truyện bé), model dự phòng, rồi GEMINI_MODEL —
+    không trùng (1.17.1: log job #47 gọi gemini-3.5-flash-lite hai lần, lần hai dưới tên «model mặc định»)."""
+    order = [config.CEL_GEMINI_MODEL or config.KIDS_GEMINI_MODEL,
+             config.CEL_GEMINI_REVISE_MODEL or config.KIDS_GEMINI_REVISE_MODEL, config.GEMINI_MODEL]
+    return list(dict.fromkeys(m.strip() for m in order if (m or "").strip())) or [""]
 
 
 def post_pack(story: dict, channel: dict) -> tuple[str, str, str, str]:

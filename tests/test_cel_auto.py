@@ -236,7 +236,8 @@ def test_flow_finish_cel_builds_post_and_remembers(monkeypatch, tmp_path):
     assert rec["job"] == job.id and rec["title"] == st["title"] and rec["secs"] == 71.1 and rec["done_at"]
     with pytest.raises(RuntimeError, match="không đạt"):
         cel_flow.finish_cel(job, job.brief, st, {"ok": False, "error": "dài 120s"})
-    assert cel_flow.models()[0] == config.KIDS_GEMINI_MODEL and cel_flow.models()[-1] == ""
+    ms = cel_flow.models()                               # 1.17.1: GEMINI_MODEL ghi tên thật, không trùng
+    assert ms[0] == config.KIDS_GEMINI_MODEL and config.GEMINI_MODEL in ms and len(ms) == len(set(ms))
 
 
 def test_commands_and_settings_for_cel(monkeypatch):
