@@ -130,11 +130,25 @@ async def main():
     logging.info("Nhận tín hiệu dừng, thoát.")
 
 
+SELFTEST_RETRY = 300.0          # giây: tự kiểm ffmpeg quá giờ lúc khởi động (máy đang quá tải) thì thử lại một lần sau ngần này
+
+
 async def _ffmpeg_selftest():
     """Lúc khởi động: thử bản ffmpeg trên máy với đủ bộ lọc bot dùng; hỏng thì báo NGAY trong log (trước đây lỗi
-    tương thích FFmpeg 8 trên Botkeep chỉ lộ ra khi đang làm video)."""
+    tương thích FFmpeg 8 trên Botkeep chỉ lộ ra khi đang làm video). 1.17.2: quá giờ (máy quá tải lúc khởi động) thì
+    thử lại một lần sau SELFTEST_RETRY giây rồi mới báo lỗi."""
     import core_video
     ok, detail = await asyncio.to_thread(core_video.selftest_sync)
+    if not ok and core_video.SELFTEST_SLOW in detail:
+        logging.warning("ffmpeg tự kiểm tra: %s — thử lại sau %.0f phút", detail, SELFTEST_RETRY / 60)
+        await asyncio.sleep(SELFTEST_RETRY)
+        ok, detail = await asyncio.to_thread(core_video.selftest_sync)
+        if ok:
+            logging.info("ffmpeg tự kiểm tra lần hai: OK — lần đầu chậm vì máy chủ bot quá tải lúc khởi động")
+        elif core_video.SELFTEST_SLOW in detail:
+            logging.error("ffmpeg tự kiểm tra vẫn %s sau khi chờ: %s. Video sẽ dựng rất chậm hoặc treo (lệnh treo bot tự "
+                          "dừng và chạy lại) — gõ health để kiểm lại, xem tải máy trong log", core_video.SELFTEST_SLOW, detail)
+            return
     if ok:
         logging.info("ffmpeg tự kiểm tra: OK (%s)", detail[:60])
     else:

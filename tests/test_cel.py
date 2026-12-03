@@ -340,3 +340,28 @@ def test_cel_models_are_unique(monkeypatch):
     monkeypatch.setattr(config, "CEL_GEMINI_MODEL", "x")
     monkeypatch.setattr(config, "GEMINI_MODEL", "y")
     assert flow_cel.models() == ["x", "gemini-3.5-flash-lite", "y"]
+
+
+def test_gemini_schema_has_no_array_bounds_but_keeps_enums():
+    """1.17.2 (job #48): Gemini 400 «schema produces a constraint that has too many states» — mảng có giới hạn độ dài lồng
+    nhau. Schema gửi đi không còn minItems/maxItems ở đâu cả, vẫn giữ enum; đối tượng lồng có thứ tự trường hợp lệ."""
+    import json as _json
+
+    from rmvideo.cel import story
+    sch = story.gemini_schema()
+    dumped = _json.dumps(sch)
+    assert not any(k in dumped for k in ('"minItems"', '"maxItems"', '"minimum"', '"maximum"'))
+    shot = sch["properties"]["shots"]["items"]
+    assert shot["properties"]["set"]["enum"] and shot["properties"]["chars"]["items"]["properties"]["pose"]["enum"]
+
+    def walk(node):
+        if isinstance(node, dict):
+            if "propertyOrdering" in node:
+                assert node["propertyOrdering"] == list(node["properties"]), node["propertyOrdering"]
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(sch)
+    assert "minItems" in _json.dumps(story.schema())         # schema gốc (bộ kiểm / tài liệu) vẫn giữ giới hạn

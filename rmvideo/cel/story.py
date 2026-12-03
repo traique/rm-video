@@ -154,13 +154,13 @@ def schema() -> dict:
         "mark": {"type": "string", "enum": marks},
         "pose": {"type": "string", "enum": list(stand_poses())},
         "face": {"type": "string", "enum": [f for f in FACES if f != "blink"]},
-    }, "required": ["id", "mark", "pose", "face"]}
+    }, "required": ["id", "mark", "pose", "face"], "propertyOrdering": ["id", "mark", "pose", "face"]}
     beat = {"type": "object", "properties": {
         "at": {"type": "number"},
         "char": {"type": "string", "enum": chars},
         "pose": {"type": "string", "enum": list(stand_poses())},
         "face": {"type": "string", "enum": [f for f in FACES if f != "blink"]},
-    }, "required": ["at", "char"]}
+    }, "required": ["at", "char"], "propertyOrdering": ["at", "char", "pose", "face"]}
     shot = {"type": "object", "properties": {
         "no": {"type": "integer"},
         "set": {"type": "string", "enum": list(SETS)},
@@ -169,7 +169,8 @@ def schema() -> dict:
         "chars": {"type": "array", "items": char, "minItems": 1, "maxItems": 3},
         "beats": {"type": "array", "items": beat, "minItems": 1, "maxItems": 4},
         "transition_out": {"type": "string", "enum": list(TRANSITIONS)},
-    }, "required": ["no", "set", "size", "move", "chars", "beats", "transition_out"]}
+    }, "required": ["no", "set", "size", "move", "chars", "beats", "transition_out"],
+        "propertyOrdering": ["no", "set", "size", "move", "chars", "beats", "transition_out"]}
     return {"type": "object", "properties": {
         "title": {"type": "string"},
         "titles": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 3},
@@ -437,12 +438,18 @@ def prompt_for(brief: dict, stories: Sequence[dict] = (), hints: Sequence[str] =
                          moves=" | ".join(MOVES))
 
 
+GEMINI_DROP = ("minItems", "maxItems", "minimum", "maximum")
+
+
 def gemini_schema() -> dict:
     """Schema gửi Gemini: `schema()` đã lọc khoá Gemini không nhận, thứ tự trường đúng như khai trong schema (tên truyện,
-    tiêu đề, cửa, người kể, kẻ xấu, lời kể, cảnh, mô tả, hashtag)."""
+    tiêu đề, cửa, người kể, kẻ xấu, lời kể, cảnh, mô tả, hashtag). 1.17.2: bỏ giới hạn độ dài mảng (GEMINI_DROP) — job #48
+    (04/12) Gemini từ chối «The specified schema produces a constraint that has too many states»: 18–34 cảnh, mỗi cảnh 1–3
+    nhân vật + 1–4 nhịp đều có enum, mảng có giới hạn bị nhân bản theo từng độ dài. Số câu / cảnh / nhân vật vẫn do
+    `problems` kiểm và lời nhắc nêu rõ."""
     from rmvideo.kids import writer
     sch = schema()
-    return writer.gemini_schema(sch, order=tuple(sch["properties"]))
+    return writer.gemini_schema(sch, order=tuple(sch["properties"]), drop=GEMINI_DROP)
 
 
 async def _ask(prompt: str, models: Sequence[str], log: Callable[[str], None]) -> str:

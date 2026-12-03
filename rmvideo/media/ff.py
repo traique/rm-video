@@ -145,8 +145,21 @@ SELFTEST_AUDIO = (
     "atrim=duration=1.2[a]")
 
 
+SELFTEST_TIMEOUT = 120
+SELFTEST_SLOW = "quá giờ"      # trong lời lỗi: ffmpeg chạy quá SELFTEST_TIMEOUT (máy quá tải / ffmpeg treo), KHÔNG phải lỗi bộ lọc
+
+
+def machine_load() -> str:
+    try:
+        return "tải CPU %.1f/%.1f/%.1f" % os.getloadavg()
+    except OSError:
+        return "không đọc được tải CPU"
+
+
 def selftest_sync() -> tuple:
-    """(True, "phiên bản") hoặc (False, đuôi lỗi ffmpeg). Chạy đồng bộ (~1 giây)."""
+    """(True, "phiên bản") hoặc (False, đuôi lỗi ffmpeg). Chạy đồng bộ (~1 giây). Quá SELFTEST_TIMEOUT: (False, lời có
+    SELFTEST_SLOW + tải máy) — 04/12 05:01 trên Botkeep 1 giây video thử chạy quá 120 giây hai lần liền (tối trước qua trong
+    vài giây), trước đây văng TimeoutExpired thô ra log («Task exception was never retrieved») và health báo «thiếu bộ lọc»."""
     import tempfile
     try:
         ver = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, timeout=30).stdout.split("\n")[0]
@@ -159,11 +172,15 @@ def selftest_sync() -> tuple:
         subs_mod.write_ass([(0.0, 0.5, "Xin"), (0.5, 1.0, "chào")], ass)
         fc = (SELFTEST_VIDEO.format(font=FONT_PATH, txt=txt, ass=ass, fonts=ASSETS_DIR) + ";"
               + SELFTEST_AUDIO.replace("{loudnorm}", filtergraph.LOUDNORM).replace("{aout}", filtergraph.AOUT))
-        r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-f", "lavfi", "-i", "testsrc2=s=480x854:r=30:d=1",
-                            "-f", "lavfi", "-i", "sine=f=300:d=1", "-f", "lavfi", "-i", "anoisesrc=d=1.2:a=0.05",
-                            "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset",
-                            "ultrafast", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-f", "null", "-"],
-                           capture_output=True, text=True, timeout=120)
+        try:
+            r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-f", "lavfi", "-i", "testsrc2=s=480x854:r=30:d=1",
+                                "-f", "lavfi", "-i", "sine=f=300:d=1", "-f", "lavfi", "-i", "anoisesrc=d=1.2:a=0.05",
+                                "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset",
+                                "ultrafast", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-f", "null", "-"],
+                               capture_output=True, text=True, timeout=SELFTEST_TIMEOUT)
+        except subprocess.TimeoutExpired:            # run() đã giết ffmpeg
+            return False, (f"{ver}: {SELFTEST_SLOW} — 1 giây video thử chạy quá {SELFTEST_TIMEOUT} giây (máy chủ bot quá "
+                           f"tải hoặc ffmpeg treo; {machine_load()}, {mem_report()})")
     if r.returncode != 0:
         err = [ln for ln in r.stderr.splitlines() if ln.strip()]
         return False, f"{ver}: " + " | ".join(err[-6:])[-600:]

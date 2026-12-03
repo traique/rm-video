@@ -28,6 +28,8 @@ async def check_ffmpeg():
     import core_video
     ok, detail = await asyncio.to_thread(core_video.selftest_sync)      # đủ bộ lọc + bộ mã hoá bot dùng
     if not ok:
+        if core_video.SELFTEST_SLOW in detail:                          # máy quá tải / ffmpeg treo, không phải thiếu bộ lọc
+            raise RuntimeError(detail.split(": ", 1)[-1][:300])
         raise RuntimeError("ffmpeg thiếu/khác bộ lọc: " + detail[-300:])
     return detail.replace("ffmpeg version ", "")[:40]
 
