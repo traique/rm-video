@@ -171,7 +171,7 @@ Thư viện: Pillow + NumPy + FFmpeg (đã có); Kokoro (`pip install kokoro sou
 
 | Giai đoạn | Việc | Bàn giao | Ước |
 | --- | --- | --- | --- |
-| **C0 — dựng thử** (đang làm) | `ink`, `shapes`, `rig`, `camera`, `anim`, `post`, `subtitle`, `render`, `check`; 1 nhân vật (3 góc, 5 biểu cảm), 1 bối cảnh đêm 3 lớp, 10 giây, phụ đề Anh, chưa tiếng | `samples/cel/`: bảng nhân vật, khung mẫu, contact sheet, MP4, report.md | 1 ngày |
+| **C0 — dựng thử** (xong — `scripts/cel_demo.py`, kết quả trong `samples/cel/`) | `ink`, `shapes`, `rig`, `camera`, `anim`, `post`, `subtitle`, `render`, `check`; 1 nhân vật (3 góc, 5 biểu cảm), 1 bối cảnh đêm 3 lớp, 10 giây, phụ đề Anh, chưa tiếng | `samples/cel/`: bảng nhân vật, khung mẫu, contact sheet, MP4, report.md | 1 ngày |
 | **Bạn duyệt C0** | nét / silhouette / màu / nhịp đạt? | «OK» hoặc sửa | — |
 | C1 — dàn nhân vật + bối cảnh | 4–6 nhân vật, 6–8 bối cảnh (căn hộ, văn phòng, nhà hàng, sân trước nhà, xe, cửa hàng, phòng họp), kho tư thế 12+; bảng duyệt một lần | PNG duyệt | 3–5 ngày (làm tay) |
 | C2 — truyện | `pitch`, `story`, `prompts`, bộ kiểm; Gemini viết Anh; 20 truyện mẫu chạy qua bộ kiểm | JSON mẫu, test | 1–2 ngày |
