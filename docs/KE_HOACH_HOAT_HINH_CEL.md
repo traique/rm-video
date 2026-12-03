@@ -136,8 +136,18 @@ Mỗi người có hồ sơ: tính cách, muốn, sợ, tật nói, cử chỉ q
 **Mã:** một rig người tham số hoá `cast/human.py` (`Look`: dáng đầu, cằm xệ, bọng mắt, nếp nhăn, tóc 6 kiểu, kính, râu, bề
 ngang, bụng, eo, 5 kiểu áo, màu, đạo cụ) thay vì vẽ tay từng người; mỗi nhân vật là một `Look` + cùng kho tư thế `POSES` (16:
 rest, hold_prop, prop_high, crumple, arms_out, point, fist_up, walk_a/b, cross_arms, facepalm, shrug, phone_ear, slam,
-hands_hips, think). Bảng duyệt: `scripts/cel_cast_sheet.py` → `samples/cel/cast/` (từng người 3 góc × 5 biểu cảm, lineup,
-poses, two-shot).
+hands_hips, think, sit, sit_slump; chân hai đoạn có gối). Bảng duyệt: `scripts/cel_cast_sheet.py` → `samples/cel/cast/`
+(từng người 3 góc × 5 biểu cảm, lineup, poses, two-shot).
+
+**Bối cảnh (C1b, xong 03/12):** bộ dựng phòng tham số `sets/room.py` — một bối cảnh = `Room` (tường / sàn 6 kiểu / ánh sáng
+nhân / trời) + bảng kê đạo cụ cho 3 lớp (kho ~45 đạo cụ: cửa sổ 4 cảnh, rèm, cửa, khung ảnh, poster, đồng hồ, kệ, bảng
+hiệu, rào, nhà, cây, hộp thư, biển cỏ, bàn, ghế xoay, ghế, sofa, đèn cây, cây cảnh, bình nước, tủ hồ sơ, quầy, ghế xoay quán,
+ghế băng, máy tính tiền, tủ bánh, cột dây, bảng số, kệ hàng, túi, bảng trắng, bàn dài, bàn cà phê, táp-lô, kính xe, ghế xe,
+TV, bếp, tủ lạnh, vỉa hè, mặt tiền). 9 bối cảnh: `apartment_night`, `apartment_day`, `office`, `diner`, `hoa_yard`,
+`store_counter`, `dmv`, `car_interior`, `meeting_room`; mỗi tệp khai `DESC_EN`, `LIGHT` (phủ lên nhân vật) và `MARKS`
+(điểm đứng / ngồi có tên: `Mark(x, y, sit, view, flip, pose)`) để kịch bản gọi bằng tên thay vì toạ độ; quầy / bàn ngay sau
+nhân vật đặt ở lớp gần với parallax 1,04 (vẽ sau nhân vật, che chân, gần như không lệch). Bảng duyệt:
+`scripts/cel_sets_sheet.py` → `samples/cel/sets/` (từng bối cảnh có nhân vật + contact.png).
 
 ## 6. Ba nhà tù của Shorts → luật bằng mã (bài @CelticMatheus 30/11, đã áp cho kênh bé 1.12.0)
 
@@ -189,7 +199,7 @@ Thư viện: Pillow + NumPy + FFmpeg (đã có); Kokoro (`pip install kokoro sou
 | --- | --- | --- | --- |
 | **C0 — dựng thử** (xong — `scripts/cel_demo.py`, kết quả trong `samples/cel/`) | `ink`, `shapes`, `rig`, `camera`, `anim`, `post`, `subtitle`, `render`, `check`; 1 nhân vật (3 góc, 5 biểu cảm), 1 bối cảnh đêm 3 lớp, 10 giây, phụ đề Anh, chưa tiếng | `samples/cel/`: bảng nhân vật, khung mẫu, contact sheet, MP4, report.md | 1 ngày |
 | **Bạn duyệt C0** | nét / silhouette / màu / nhịp đạt? | «OK» hoặc sửa | — |
-| C1 — dàn nhân vật (xong 03/12: 5 người, rig `human`, `data.json`) + bối cảnh (chưa) | 4–6 nhân vật, 6–8 bối cảnh (căn hộ, văn phòng, nhà hàng, sân trước nhà, xe, cửa hàng, phòng họp), kho tư thế 12+; bảng duyệt một lần | PNG duyệt | 3–5 ngày (làm tay) |
+| C1 — dàn nhân vật (xong 03/12: 5 người, rig `human`, `data.json`) + bối cảnh (xong 03/12: 9 bối cảnh, bộ dựng `sets/room.py`) | 4–6 nhân vật, 6–8 bối cảnh (căn hộ, văn phòng, nhà hàng, sân trước nhà, xe, cửa hàng, phòng họp), kho tư thế 12+; bảng duyệt một lần | PNG duyệt | 3–5 ngày (làm tay) |
 | C2 — truyện | `pitch`, `story`, `prompts`, bộ kiểm; Gemini viết Anh; 20 truyện mẫu chạy qua bộ kiểm | JSON mẫu, test | 1–2 ngày |
 | C3 — Kaggle CPU | `job.py`, `audio.py` (Kokoro), `cel_spec`, notebook `rmvideo-cel`, đo giây / khung thật | video đầu tiên có tiếng | 1–2 ngày |
 | C4 — kênh YouTube #3 + tự động | `CHANNELS["cel"]`, `cel_auto.py`, cài đặt nhóm 🎞, web, lệnh console, `yt_insights` theo cảnh | bật `CEL_AUTO=1` | 1–2 ngày |

@@ -153,3 +153,23 @@ def test_cast_builds_on_shared_rig_with_shared_poses():
     for d in data["doors"]:
         assert d["villain"] in ("haskett", "brenda", "guest")
         assert all(n in ("dale", "maya") for n in d["narrators"])
+
+
+def test_sets_build_three_parallax_layers_with_named_marks():
+    """C1b: mọi bối cảnh dựng được 3 lớp xa/giữa/gần (parallax tăng dần), có DESC_EN / LIGHT / MARKS; điểm đứng nằm trong khung."""
+    from rmvideo.cel.sets import SETS, info
+    from rmvideo.cel.sets.room import Mark
+
+    assert len(SETS) >= 8
+    for name in SETS:
+        si = info(name)
+        assert si.desc_en and len(si.light) == 3 and si.marks
+        for m in si.marks.values():
+            assert isinstance(m, Mark) and 0 <= m.x <= W and 900 <= m.y <= 1300
+            assert m.default_pose in ("sit", "rest")
+    stage = Stage()
+    layers = stage.layers("diner")
+    assert [L.name for L, _ in layers] == ["far", "mid", "near"]
+    ps = [L.parallax for L, _ in layers]
+    assert ps[0] < ps[1] == 1.0 < ps[2]
+    assert all(img.width > W and img.height > H for _, img in layers)

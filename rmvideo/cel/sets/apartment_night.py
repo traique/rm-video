@@ -6,9 +6,17 @@ from __future__ import annotations
 from rmvideo.cel import INK_W, PALETTE as C
 from rmvideo.cel.ink import Canvas
 from rmvideo.cel.sets import LAMP, NIGHT, Layer, mul
+from rmvideo.cel.sets.room import Mark
 from rmvideo.cel.shapes import ellipse, rounded_rect
 
 SEED = 3100
+DESC_EN = "Dale's apartment at night: lamp on, moon and city lights through the window, blue sofa, coffee table with a letter"
+LIGHT = (0.97, 0.84, 0.80)                      # ánh đèn đêm phủ lên nhân vật
+MARKS = {
+    "left": Mark(300, 1200),
+    "right": Mark(800, 1190, flip=True),
+    "sofa": Mark(260, 1250, sit=True),
+}
 
 
 def far(res: float = 1.0, ink: float = INK_W) -> Layer:
