@@ -345,7 +345,7 @@ def test_web_connect_needs_password_and_callback(monkeypatch, yt, tmp_path):
             r = await c.post("/api/login", json={"password": "pw-123"})
             assert r.status == 200
             j = await (await c.get("/api/youtube")).json()
-            assert set(j) == {"cook", "kids"} and "chưa kết nối" in j["cook"][0]
+            assert set(j) == {"cook", "kids", "cel"} and "chưa kết nối" in j["cook"][0]      # 1.16.0: kênh hoạt hình cel
             r = await c.post("/api/youtube/cook/connect", json={})                 # phiên đăng nhập chưa đủ
             assert r.status == 403 and (await r.json())["need_password"]
             r = await c.post("/api/youtube/cook/connect", json={"_password": "sai"})

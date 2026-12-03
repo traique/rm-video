@@ -51,6 +51,7 @@ voice_bank.json.tmp
 zoom_targets.json
 .version_announced.json
 kids_auto.json
+cel_auto.json
 hooks.json
 brand_state.json
 assets/bgm_kaggle.json

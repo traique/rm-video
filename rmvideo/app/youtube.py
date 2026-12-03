@@ -52,10 +52,15 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 STATE_FILE = os.environ.get("YT_STATE") or os.path.join(_ROOT, "youtube.json")
 VN = timezone(timedelta(hours=7))
 # 26 = Howto & Style (nấu ăn), 1 = Film & Animation (truyện hoạt hình). mfk: khoá cài đặt «dành cho trẻ em» ("" = luôn không)
+# lang: ngôn ngữ khai cho video (defaultLanguage / defaultAudioLanguage). 1.16.0: kênh thứ ba «cel» — hoạt hình vẽ bằng mã
+# cho khán giả Mỹ (cel_auto.py): tiếng Anh, Film & Animation, KHÔNG BAO GIỜ khai «dành cho trẻ em» (mất bình luận + đề xuất).
 CHANNELS: dict[str, dict[str, Any]] = {
-    "cook": {"key": "YT_REFRESH_TOKEN", "vi": "kênh bếp", "category": "26", "mfk": ""},
-    "kids": {"key": "KIDS_YT_REFRESH_TOKEN", "vi": "kênh truyện bé", "category": "1", "mfk": "KIDS_YT_MADE_FOR_KIDS"},
+    "cook": {"key": "YT_REFRESH_TOKEN", "vi": "kênh bếp", "category": "26", "mfk": "", "lang": "vi"},
+    "kids": {"key": "KIDS_YT_REFRESH_TOKEN", "vi": "kênh truyện bé", "category": "1", "mfk": "KIDS_YT_MADE_FOR_KIDS",
+             "lang": "vi"},
+    "cel": {"key": "CEL_YT_REFRESH_TOKEN", "vi": "kênh hoạt hình", "category": "1", "mfk": "", "lang": "en"},
 }
+SHORT = {"cook": "kênh bếp", "kids": "kênh bé", "cel": "kênh hoạt hình"}     # tên ngắn trên nút «▶️ Kết nối YouTube …»
 TITLE_MAX = 100                # YouTube: tiêu đề ≤ 100 ký tự, không có < >
 DESC_MAX_BYTES = 4900          # YouTube: mô tả ≤ 5000 byte (tiếng Việt 2-3 byte / chữ có dấu)
 MIN_LEAD = 15 * 60             # giờ hẹn gần hơn chừng này (tải lên mất vài phút): công khai ngay thay vì publishAt
@@ -233,6 +238,8 @@ def video_tags(ch: str, desc: str) -> list[str]:
     if ch == "kids":                  # 1.6.1: cụm từ khoá có dấu (ba mẹ gõ tìm) trước hashtag không dấu — hết chỗ thì bỏ thẻ cuối
         kw = [k.strip() for k in str(getattr(config, "KIDS_KEYWORDS", "") or "").split(",") if k.strip()]
         raw = kw + raw + [str(getattr(config, "KIDS_CHANNEL_NAME", "") or "").strip()]
+    elif ch == "cel":                 # 1.16.0: tên kênh hoạt hình + vài từ khoá người Mỹ hay tìm
+        raw = raw + [str(getattr(config, "CEL_CHANNEL_NAME", "") or "").strip(), "animated story", "petty revenge story"]
     out: list[str] = []
     total = 0
     for t in raw:
@@ -287,8 +294,9 @@ def video_body(ch: str, title: str, desc: str, when: float | None, now: float, t
     status: dict[str, Any] = {"privacyStatus": "public", "selfDeclaredMadeForKids": made_for_kids(ch), "embeddable": True}
     if scheduled(when, now):
         status.update(privacyStatus="private", publishAt=_iso(float(when or 0)))
+    lang = str(c.get("lang") or "vi")
     snippet: dict[str, Any] = {"title": clean_title(title), "description": clean_desc(desc), "categoryId": c["category"],
-                               "defaultLanguage": "vi", "defaultAudioLanguage": "vi"}
+                               "defaultLanguage": lang, "defaultAudioLanguage": lang}
     if tags:
         snippet["tags"] = [str(t) for t in tags][:60]
     return {"snippet": snippet, "status": status}
@@ -498,32 +506,36 @@ def start(ch: str, now: float | None = None) -> str:
     return AUTH_URL + "?" + urllib.parse.urlencode(q)
 
 
-def _other(ch: str) -> str:
-    return next(c for c in CHANNELS if c != ch)
+def _others(ch: str) -> list[str]:
+    return [c for c in CHANNELS if c != ch]
 
 
 def _short(ch: str) -> str:
-    return "kênh bếp" if ch == "cook" else "kênh bé"
+    return SHORT.get(ch, CHANNELS[ch]["vi"])
 
 
 def same_channel(ch: str, st: dict | None = None) -> str:
-    """Lý do không được tải lên kênh `ch` vì hai kết nối (bếp / bé) đang trỏ CÙNG một kênh YouTube ("" = không trùng)."""
+    """Lý do không được tải lên kênh `ch` vì kết nối của nó và của một kênh khác (bếp / bé / hoạt hình, 1.16.0: xét từng
+    cặp) đang trỏ CÙNG một kênh YouTube ("" = không trùng)."""
     st = st or load_state()
-    o = _other(ch)
-    a, b = st["channels"].get(ch) or {}, st["channels"].get(o) or {}
+    a = st["channels"].get(ch) or {}
     # chỉ tin thông tin hỏi bằng token hiện tại (dán token khác tay thì lần tải sau hỏi lại)
-    if not (refresh_token(ch) and refresh_token(o) and a.get("id") and a.get("id") == b.get("id")
-            and a.get("fp") == key_fp(ch) and b.get("fp") == key_fp(o)):
+    if not (refresh_token(ch) and a.get("id") and a.get("fp") == key_fp(ch)):
         return ""
-    return (f"{CHANNELS[ch]['vi']} và {CHANNELS[o]['vi']} đang cùng kết nối một kênh YouTube «{a.get('title') or a['id']}» "
-            "— bot không tải lên để video bếp không lẫn sang kênh bé (và ngược lại). Bấm «▶️ Kết nối YouTube "
-            f"{_short(ch)}» hoặc «▶️ Kết nối YouTube {_short(o)}» (bên bị chọn nhầm) và chọn đúng kênh ở trang Google")
+    for o in _others(ch):
+        b = st["channels"].get(o) or {}
+        if not (refresh_token(o) and a["id"] == b.get("id") and b.get("fp") == key_fp(o)):
+            continue
+        return (f"{CHANNELS[ch]['vi']} và {CHANNELS[o]['vi']} đang cùng kết nối một kênh YouTube «{a.get('title') or a['id']}» "
+                f"— bot không tải lên để video {_short(ch)} không lẫn sang {_short(o)} (và ngược lại). Bấm «▶️ Kết nối YouTube "
+                f"{_short(ch)}» hoặc «▶️ Kết nối YouTube {_short(o)}» (bên bị chọn nhầm) và chọn đúng kênh ở trang Google")
+    return ""
 
 
 async def _verify_channel(ch: str, s: aiohttp.ClientSession, now: float) -> None:
     """Trước khi tải lên: hỏi lại token của kênh đang trỏ kênh YouTube nào (lưu vào youtube.json), trùng kênh của bên kia
     thì ném YTError(fatal, reason="sameChannel"). Hỏi lỗi (mạng, token cũ thiếu quyền đọc): dùng thông tin đã lưu."""
-    for c in (ch, _other(ch)):                      # bên kia đổi token mà chưa hỏi lại: hỏi luôn
+    for c in (ch, *_others(ch)):                    # bên kia đổi token mà chưa hỏi lại: hỏi luôn
         info = load_state()["channels"].get(c) or {}
         if c != ch and (not refresh_token(c) or info.get("fp") == key_fp(c)):
             continue
@@ -580,9 +592,10 @@ async def finish(state: str, code: str, session: aiohttp.ClientSession | None = 
     st["channels"][ch] = {"id": yt_id, "title": title, "at": now, "fp": key_fp(ch), "checked": now}
     st["paused"].pop(ch, None)
     save_state(st)
-    o = _other(ch)
     warn = ""
-    if same_channel(ch, st):
+    same = same_channel(ch, st)
+    if same:
+        o = next((c for c in _others(ch) if CHANNELS[c]["vi"] in same), _others(ch)[0])
         warn = (f"⚠️ Kênh «{title}» đang dùng cho cả {CHANNELS[o]['vi']}: bot KHÔNG tải video lên cả hai kênh tới khi "
                 f"mỗi bên là một kênh YouTube riêng. Bấm lại «▶️ Kết nối YouTube» ở bên bị chọn nhầm và chọn đúng kênh.")
     logging.info("YouTube: đã kết nối %s với kênh «%s» (%s)", CHANNELS[ch]["vi"], title, yt_id)

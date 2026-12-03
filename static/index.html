@@ -257,6 +257,22 @@ dialog.reauth h3{margin:0 0 6px;font-size:1.05rem}
     </div>
   </details>
 </section>
+<section class="card">
+  <details id="cel_box">
+    <summary><h2>🎞️ Hoạt hình cel</h2> <span class="mut">(kênh YouTube Shorts cho khán giả Mỹ: Gemini viết truyện «trả đũa» kể ngôi thứ nhất, Kaggle CPU đọc giọng Kokoro + vẽ hoạt hình bằng mã, bot hẹn YouTube theo giờ Mỹ; cài đặt ở Cài đặt → 🎞️ Hoạt hình cel)</span></summary>
+    <pre id="cel_status" class="pre" role="status" aria-live="polite"></pre>
+    <div class="actions">
+      <button type="button" id="cel_now" class="btn">🎞️ Làm 1 truyện ngay</button>
+      <button type="button" id="cel_tick" class="btn btn-2">Chạy một lượt tự động</button>
+      <button type="button" id="cel_resume" class="btn btn-2">↺ Chạy lại sau lỗi</button>
+    </div>
+    <div class="actions">
+      <button type="button" id="yt_cel_connect" class="btn btn-2">▶️ Kết nối YouTube kênh hoạt hình</button>
+      <button type="button" id="yt_cel_test" class="btn btn-2">Thử YouTube</button>
+      <button type="button" id="yt_cel_off" class="btn btn-2">Ngắt YouTube</button>
+    </div>
+  </details>
+</section>
 <section class="card" aria-labelledby="h-dl">
   <h2 id="h-dl">⬇️ Trình tải video (YouTube / TikTok / Facebook)</h2>
   <label for="dl_url">Dán link rồi bấm Xem định dạng, hoặc tải thẳng chất lượng tốt nhất</label>
@@ -526,11 +542,23 @@ $('kids_test').onclick=()=>kidsCall('test');
 $('kids_setup').onclick=()=>{if(confirm('Gửi notebook chuẩn bị model lên Kaggle? (biên dịch llama.cpp + lượng tử FLUX, ~45–60 phút GPU, chỉ cần một lần)'))kidsCall('setup')};
 $('kids_setup_status').onclick=()=>kidsCall('setup_status');
 $('kids_resume').onclick=()=>kidsCall('resume');
+// 🎞️ Hoạt hình cel (1.16.0): như truyện bé nhưng chỉ YouTube, giờ Mỹ
+async function celCall(act){
+  try{
+    const r=await fetch('/api/cel'+(act?'/'+act:''),{method:act?'POST':'GET',headers:hdr(),body:act?'{}':undefined});
+    const d=r.ok?await r.json():{text:'❌ '+await r.text()};
+    $('cel_status').textContent=(act?d.text+'\n\n':'')+(d.status||d.text||'');
+  }catch(e){$('cel_status').textContent='❌ '+e}
+}
+$('cel_box').addEventListener('toggle',()=>{if($('cel_box').open)celCall('')});
+$('cel_now').onclick=()=>{if(confirm('Tạo một truyện hoạt hình mới ngay? (Gemini viết truyện, Kaggle CPU đọc giọng + dựng ~2.000 khung; ~20–30 phút, không tốn giờ GPU)'))celCall('now')};
+$('cel_tick').onclick=()=>celCall('tick');
+$('cel_resume').onclick=()=>celCall('resume');
 // ▶️ YouTube (1.2.0): kết nối mở trang Google chọn kênh, Google chuyển về /youtube/callback
 // 🎵 TikTok (1.10.0): cùng kiểu, trang TikTok chuyển về /tiktok/callback
 async function ytCall(ch,act,plat){
   plat=plat||'youtube';
-  const out=$(ch=='kids'?'kids_status':'auto_status');
+  const out=$(ch=='kids'?'kids_status':ch=='cel'?'cel_status':'auto_status');
   const post=b=>fetch('/api/'+plat+'/'+ch+'/'+act,{method:'POST',headers:hdr(),body:JSON.stringify(b||{})});
   const read=async r=>{const t=await r.text();try{return JSON.parse(t)}catch(e){return {text:'❌ '+t}}};
   try{
@@ -545,10 +573,11 @@ async function ytCall(ch,act,plat){
     out.textContent=d.text+'\n\n'+(d.status||[]).join('\n');
   }catch(e){out.textContent='❌ '+e}
 }
-for(const ch of ['cook','kids']){
+for(const ch of ['cook','kids','cel']){
   $('yt_'+ch+'_connect').onclick=()=>ytCall(ch,'connect');
   $('yt_'+ch+'_test').onclick=()=>ytCall(ch,'test');
   $('yt_'+ch+'_off').onclick=()=>{if(confirm('Ngắt YouTube? Video chưa tải lên sẽ chờ tới khi kết nối lại.'))ytCall(ch,'disconnect')};
+  if(!$('tt_'+ch+'_connect'))continue;   // kênh hoạt hình cel: không TikTok
   $('tt_'+ch+'_connect').onclick=()=>ytCall(ch,'connect','tiktok');
   $('tt_'+ch+'_test').onclick=()=>ytCall(ch,'test','tiktok');
   $('tt_'+ch+'_send').onclick=()=>{if(confirm('Gửi ngay video mới nhất của kênh vào hộp thư nháp TikTok? (để thử / quay video demo; bạn tự bấm Đăng hoặc xoá nháp trong TikTok)'))ytCall(ch,'send_test','tiktok')};

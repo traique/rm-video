@@ -795,11 +795,13 @@ def kids_spec(job, brief: dict, music: dict | None = None, story: dict | None = 
     return spec
 
 
-def cel_spec(job, story: dict, voice: str = "", channel: dict | None = None) -> dict:
+def cel_spec(job, story: dict, voice: str = "", channel: dict | None = None, speed: float = 1.0) -> dict:
     """Việc hoạt hình cel (1.16.0): kịch bản JSON đã viết + kiểm trên Botkeep (rmvideo/cel/story.py) -> Kaggle CPU đọc giọng
-    Kokoro, vẽ, dựng, kiểm (rmvideo/cel/job.py). Không GPU, không notebook model, không logo / âm hiệu kênh bếp."""
+    Kokoro (voice: tên giọng Kokoro, trống = giọng của người kể trong data.json; speed: tốc độ đọc), vẽ, dựng, kiểm
+    (rmvideo/cel/job.py). Không GPU, không notebook model, không logo / âm hiệu kênh bếp."""
     spec = {"kind": "cel", "slug": SLUG_CEL, "title": "rmvideo cel", "job": job.id, "story": story, "voice": voice,
-            "channel": channel or {}, "fetch_files": ["cover.jpg", "story.json", "report.json", "contact.jpg"]}
+            "speed": float(speed or 1.0), "channel": channel or {},
+            "fetch_files": ["cover.jpg", "story.json", "report.json", "contact.jpg"]}
     spec = _common(spec)
     spec.pop("logo_b64", None)
     spec.pop("sting_b64", None)

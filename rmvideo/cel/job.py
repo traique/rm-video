@@ -69,8 +69,10 @@ def _render_shot(idx: int) -> dict:
 
 
 def _mux(video: str, track: str, out: str) -> None:
+    """Ghép tiếng (−14 LUFS, 48 kHz stereo) và nén bản ra cuối (render.FINAL: medium, crf 23, tune animation, ≤ 12 Mb/s):
+    đoạn trung gian ghi veryfast gần như không mất gì; bản 71 s đo 03/12: 21 MB (89 s nén trên 4 nhân) thay vì 408 MB."""
     cmd = [render.FFMPEG, "-y", "-loglevel", "error", "-i", video, "-i", track, "-filter_complex",
-           f"[1:a]{LOUDNORM},aresample=48000:ochl=stereo[a]", "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac",
+           f"[1:a]{LOUDNORM},aresample=48000:ochl=stereo[a]", "-map", "0:v", "-map", "[a]", *render.FINAL, "-c:a", "aac",
            "-b:a", "160k", "-shortest", "-movflags", "+faststart", out]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:

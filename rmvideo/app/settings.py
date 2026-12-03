@@ -129,6 +129,28 @@ def _per_day(v: str) -> str:
 WEEKDAYS_VI = ("T2", "T3", "T4", "T5", "T6", "T7", "CN")      # thứ Hai = 0 … Chủ nhật = 6 (datetime.weekday)
 
 
+def _tz(v: str) -> str:
+    from zoneinfo import ZoneInfo
+    v = (v or "").strip()
+    try:
+        ZoneInfo(v)
+    except Exception:
+        raise ValueError("CEL_TZ phải là tên múi giờ IANA, vd America/New_York, America/Los_Angeles") from None
+    return v
+
+
+def _float_range(key: str, lo: float, hi: float) -> Validator:
+    def check(v: str) -> str:
+        try:
+            x = float(v)
+        except ValueError:
+            raise ValueError(f"{key} là số từ {lo:g} đến {hi:g}") from None
+        if not lo <= x <= hi:
+            raise ValueError(f"{key} là số từ {lo:g} đến {hi:g}")
+        return f"{x:g}"
+    return check
+
+
 def _weekly(v: str) -> str:
     """«CN 08:00» / «t7 19:30» -> «CN 08:00»; 0 / off / tắt / trống -> «0» (1.6.0, video tổng hợp tuần)."""
     s = " ".join(v.split()).upper()
@@ -610,6 +632,50 @@ SCHEMA: tuple[Setting, ...] = (
       help="3-30. Mặc định 14 = cả tuần với 2 truyện mỗi ngày (khoảng 18 phút); 10 = khoảng 13 phút, truyện dư dồn sang "
            "tuần sau. Dưới 3 truyện (YouTube cần ít nhất 3 chương) thì tuần đó không ghép, dồn sang tuần sau.",
       validate=_int_range("KIDS_WEEKLY_MAX", 3, 30), live=True),
+    # ----- 🎞️ hoạt hình cel (kênh YouTube #3 cho khán giả Mỹ, docs/KE_HOACH_HOAT_HINH_CEL.md, 1.16.0) -----
+    S("CEL_AUTO", "0", "cel", "Tự động làm + đăng hoạt hình cel",
+      options=(("0", "Tắt (làm tay bằng nút «🎞️ Làm 1 truyện ngay», soát vài video đầu)"),
+               ("1", "Bật: làm trước cho các khung giờ Mỹ trong 36 giờ tới, hẹn YouTube kênh hoạt hình")),
+      choices=ON_OFF, live=True),
+    S("CEL_TIMES", "06:30,17:30", "cel", "Giờ đăng YouTube (giờ Mỹ)",
+      help="Theo múi giờ ở ô dưới (mặc định New York), cách nhau dấu phẩy; mỗi giờ là một video / ngày. Ứng viên: 06:30 "
+           "(sáng dậy, bờ Tây còn 03:30 nhưng Shorts chạy nhóm thử vài giờ), 12:00 (nghỉ trưa), 17:30 (tan làm, bờ Tây 14:30), "
+           "21:00 (trước ngủ, bờ Tây 18:00). Bắt đầu 2 video / ngày; kênh ổn mới thêm khung.",
+      validate=_regex(r"\s*([01]\d|2[0-3]):[0-5]\d(\s*,\s*([01]\d|2[0-3]):[0-5]\d)*\s*",
+                      "CEL_TIMES dạng 06:30,17:30 (giờ Mỹ theo CEL_TZ)"), live=True),
+    S("CEL_TZ", "America/New_York", "cel", "Múi giờ của khán giả",
+      help="Tên múi giờ IANA. America/New_York (bờ Đông, tự đổi giờ mùa hè) phủ cả nước Mỹ tốt nhất; America/Chicago nếu "
+           "muốn giờ «giữa».", validate=_tz, live=True),
+    S("CEL_CHANNEL_NAME", "Maple Court Stories", "cel", "Tên kênh hoạt hình",
+      help="Vào thẻ tìm kiếm YouTube; tiêu đề / mô tả video do Gemini viết bằng tiếng Anh.",
+      validate=_max_len("CEL_CHANNEL_NAME", 60), live=True),
+    S("CEL_HASHTAGS", "#shorts,#storytime,#animation,#pettyrevenge,#aita,#karen,#justice,#storytelling,#cartoon,#reddit",
+      "cel", "Hashtag cố định (tiếng Anh)",
+      help="Cách nhau dấu phẩy, quan trọng xếp trước; đứng trước các thẻ Gemini gợi ý theo truyện (tối đa 6). YouTube lấy "
+           "12 thẻ đầu và bỏ qua HẾT hashtag khi một video có hơn 15.",
+      validate=_max_len("CEL_HASHTAGS", 400), live=True),
+    S("CEL_VOICE", "", "cel", "Giọng Kokoro",
+      help="Trống = theo người kể (Dale: am_michael, Maya: af_heart — data.json). Chọn một giọng thì mọi truyện đọc giọng đó.",
+      options=(("", "Theo người kể (mặc định)"), ("am_michael", "am_michael — nam Mỹ, trầm ấm"),
+               ("am_adam", "am_adam — nam Mỹ, trẻ"), ("am_fenrir", "am_fenrir — nam Mỹ, khoẻ"),
+               ("bm_george", "bm_george — nam Anh"), ("af_heart", "af_heart — nữ Mỹ, tự nhiên"),
+               ("af_bella", "af_bella — nữ Mỹ, ấm"), ("af_sarah", "af_sarah — nữ Mỹ, rõ"), ("bf_emma", "bf_emma — nữ Anh")),
+      choices=("", "am_michael", "am_adam", "am_fenrir", "bm_george", "af_heart", "af_bella", "af_sarah", "bf_emma")),
+    S("CEL_SPEED", "1", "cel", "Tốc độ đọc Kokoro",
+      help="0.8–1.3. Lời kể ngôi thứ nhất kiểu Shorts Mỹ nhanh hơn kể chuyện bình thường một chút: 1.05–1.1 nếu video hay dài "
+           "quá 95 giây.", validate=_float_range("CEL_SPEED", 0.8, 1.3)),
+    S("CEL_GEMINI_MODEL", "", "cel", "Model Gemini viết truyện hoạt hình",
+      help="Trống = cùng model nháp của truyện bé (KIDS_GEMINI_MODEL). Mỗi truyện 1 lượt gọi + tối đa 2 lượt viết lại theo lỗi "
+           "bộ kiểm.", validate=_max_len("CEL_GEMINI_MODEL", 60)),
+    S("CEL_GEMINI_REVISE_MODEL", "", "cel", "Model Gemini dự phòng / viết lại",
+      help="Model quá tải thì sang model này. Trống = KIDS_GEMINI_REVISE_MODEL.", validate=_max_len("CEL_GEMINI_REVISE_MODEL", 60)),
+    S("CEL_LEARN", "1", "cel", "Ưu tiên kiểu truyện (cửa) theo lượt xem YouTube",
+      help="Bot đọc lượt xem 24 giờ của từng Short kênh hoạt hình (youtube.json), tính điểm theo «cửa» (chủ nhà, HOA, sếp…); "
+           "đủ 4 video thì cửa xem nhiều được chọn nhiều hơn (±1,5 điểm) và vài dòng số liệu vào lời nhắc viết truyện.",
+      options=(("1", "Bật (mặc định)"), ("0", "Tắt: xoay cửa thuần ngẫu nhiên")), choices=ON_OFF, live=True),
+    S("CEL_YT_REFRESH_TOKEN", "", "api", "YouTube kênh hoạt hình (tự điền)",
+      help="Tự điền khi bấm «▶️ Kết nối YouTube kênh hoạt hình» ở mục 🎞️ Hoạt hình cel — chọn kênh YouTube RIÊNG (khác kênh "
+           "bếp và kênh bé). Điền - để xoá.", secret=True, reauth=True, live=True),
     S("KIDS_FB_PAGE_ID", "", "api", "ID Fanpage truyện bé",
       help="Fanpage RIÊNG của kênh truyện bé (khác Fanpage kênh bếp). Lấy id + token như FB_PAGE_TOKEN: me/accounts liệt "
            "kê cả hai Page.", validate=_digits("KIDS_FB_PAGE_ID", "KIDS_FB_PAGE_ID là dãy số id của Fanpage"),
@@ -756,6 +822,9 @@ GROUPS: list[tuple[str, str, str]] = [
     ("kids", "🧸 Truyện bé", "Kênh «Kể Bé Nghe»: model trên Kaggle tự viết truyện, vẽ 8 cảnh, đọc giọng miền Nam, dựng rồi "
              "đăng Fanpage riêng (id + token Fanpage truyện bé điền ở nhóm 🔑 Tài khoản & API). Chạy lệnh console kids_setup "
              "một lần để chuẩn bị model."),
+    ("cel", "🎞️ Hoạt hình cel", "Kênh YouTube Shorts thứ ba cho khán giả Mỹ (docs/KE_HOACH_HOAT_HINH_CEL.md): Gemini viết "
+            "truyện «trả đũa» kể ngôi thứ nhất bằng tiếng Anh, Kaggle CPU đọc giọng Kokoro và vẽ hoạt hình bằng mã (không ảnh "
+            "AI, không GPU), bot tự hẹn YouTube theo giờ Mỹ. Bấm «▶️ Kết nối YouTube kênh hoạt hình» ở mục 🎞️ trên web."),
     ("telegram", "💬 Telegram & thông báo", "Ai được dùng bot qua Telegram, báo job làm trên web / tự đăng."),
     ("zoom", "🎥 Zoom", "Gửi link cho bot và nhận thông báo qua Zoom Team Chat (chỉ chữ + link tải, không gửi file "
              "video). Khoá Zoom (Client ID / Secret, Bot JID, Secret Token) điền ở nhóm 🔑 Tài khoản & API."),
@@ -787,6 +856,8 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",
     "KIDS_TAGLINE",
     "KIDS_HASHTAGS", "KIDS_KEYWORDS", "KIDS_TITLE_TAG", "KIDS_CTA", "KIDS_MOTION", "KIDS_ENDING", "KIDS_FX", "KIDS_SUBS", "KIDS_BGM_LINKS", "KIDS_BGM",
+    "CEL_AUTO", "CEL_TIMES", "CEL_TZ", "CEL_CHANNEL_NAME", "CEL_HASHTAGS", "CEL_VOICE", "CEL_SPEED", "CEL_GEMINI_MODEL",
+    "CEL_GEMINI_REVISE_MODEL", "CEL_LEARN", "CEL_YT_REFRESH_TOKEN",
     "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "GEMINI_ASR_MODEL", "OPENROUTER_MODEL", "GROQ_WHISPER_MODEL", "ASR_ORDER",
     "ASR_VOCAB",
 )
@@ -796,7 +867,7 @@ SECRET_KEYS = frozenset(s.key for s in SCHEMA if s.secret)
 REAUTH_KEYS = frozenset(s.key for s in SCHEMA if s.reauth)
 # khoá KHÔNG gửi sang notebook Kaggle: bí mật + tài khoản/quyền/tự đăng (Kaggle không cần, lộ ra là thiệt)
 SNAPSHOT_EXCLUDE_PREFIXES = ("KAGGLE_", "FB_", "AUTO_", "ALLOWED_", "ADMIN_", "ZOOM_", "NOTIFY_", "KIDS_", "YT_",
-                             "TIKTOK_")
+                             "TIKTOK_", "CEL_")
 
 
 # ---------------- lưu trữ ----------------

@@ -29,7 +29,8 @@ def test_legacy_tables_are_derived_from_schema():
                                   "ZOOM_CLIENT_SECRET", "ZOOM_SECRET_TOKEN",            # bản 1.0.0: kênh Zoom
                                   "KIDS_FB_PAGE_TOKEN",                                 # 1.1.0: Fanpage truyện bé
                                   "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN", "KIDS_YT_REFRESH_TOKEN",   # 1.2.0: YouTube
-                                  "TIKTOK_CLIENT_SECRET", "TIKTOK_REFRESH_TOKEN", "KIDS_TIKTOK_REFRESH_TOKEN"}   # 1.10.0
+                                  "TIKTOK_CLIENT_SECRET", "TIKTOK_REFRESH_TOKEN", "KIDS_TIKTOK_REFRESH_TOKEN",   # 1.10.0
+                                  "CEL_YT_REFRESH_TOKEN"}                               # 1.16.0: YouTube kênh hoạt hình cel
     ids = {g[0] for g in config.GROUPS}
     for s in schema.SCHEMA:
         assert s.group in ids and s.label, s.key

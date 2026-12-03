@@ -23,13 +23,20 @@ def procs_for(cpu: int | None = None) -> int:
 
 
 def preset_for(cpu: int | None = None) -> str:
-    return "veryfast" if (cpu or os.cpu_count() or 1) <= 2 else "slow"
+    """Preset x264 cho đoạn TRUNG GIAN (từng cảnh, ghi trong tiến trình dựng): veryfast + crf 16 gần như không mất gì, nhường
+    CPU cho việc vẽ; bản ra cuối mới nén kỹ (job._mux: medium, crf 23, tune animation). Trước 1.16.0 là «slow» crf 17 trên
+    máy > 2 nhân: hạt phim làm bản 71 s nặng 408 MB (46 Mb/s) — Botkeep tải về từ Kaggle không nổi."""
+    return "veryfast"
+
+
+FINAL = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "23", "-tune", "animation", "-maxrate", "12M",
+         "-bufsize", "24M", "-g", "60"]
 
 
 class Encoder:
     """Mở ffmpeg nhận rawvideo rgb24 qua stdin."""
 
-    def __init__(self, path: str, fps: int = FPS, w: int = W, h: int = H, crf: int = 17, preset: str | None = None):
+    def __init__(self, path: str, fps: int = FPS, w: int = W, h: int = H, crf: int = 16, preset: str | None = None):
         self.path = path
         cmd = [FFMPEG, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps),
                "-i", "-", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", preset or preset_for(),

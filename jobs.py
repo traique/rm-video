@@ -184,6 +184,8 @@ def job_budget(job: Job) -> float:
     base = JOB_TIMEOUT.get(job.long_mode, 25 * 60)
     if job.mode == "kids":                        # toàn bộ trên Kaggle: chờ máy + nạp model + viết + vẽ + dựng
         return kaggle_worker.KIDS_TIMEOUT + 10 * 60
+    if job.mode == "cel":                         # Gemini viết (≤ 3 lượt) + một phiên Kaggle CPU (đọc + dựng ~20 phút)
+        return kaggle_worker.TIMEOUT + 15 * 60
     if not job.out_dur:
         return base
     per_sec = {"fast": 14, "high": 40}.get(config.QUALITY, 22)

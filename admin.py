@@ -33,7 +33,8 @@ CONSOLE_HELP = ("Lệnh console: help | status | health (kiểm tra dịch vụ 
                 "kids_fb_test | kids_resume | kids_tick (chạy một lượt tự động ngay) | kids_weekly (trạng thái video tổng hợp "
                 "tuần) | kids_weekly_now (ghép ngay các truyện đã đăng thành video tổng hợp, đăng YouTube luôn) | cook_bgm (tạo đủ kho nhạc Lyria cho bếp, chạy "
                 "nền) | bgm_kaggle (tạo kho nhạc bé + bếp bằng Lyria trên Kaggle CPU, chạy nền — mạng Botkeep quá chậm cho Lyria; "
-                "kids_bgm / cook_bgm tự chuyển sang đây khi Kaggle đã tạo được nhạc) | commands (mọi lệnh chat Telegram / Zoom, "
+                "kids_bgm / cook_bgm tự chuyển sang đây khi Kaggle đã tạo được nhạc) | cel (trạng thái kênh hoạt hình cel) | "
+                "cel_now [cửa] (làm 1 truyện hoạt hình ngay) | cel_tick | cel_resume | commands (mọi lệnh chat Telegram / Zoom, "
                 "gõ được cả ở đây: youtube, youtube_test, tiktok, tiktok_test, tiktok_send, auto_link, auto_source, version…)")
 
 
