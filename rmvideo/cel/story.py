@@ -437,6 +437,14 @@ def prompt_for(brief: dict, stories: Sequence[dict] = (), hints: Sequence[str] =
                          moves=" | ".join(MOVES))
 
 
+def gemini_schema() -> dict:
+    """Schema gửi Gemini: `schema()` đã lọc khoá Gemini không nhận, thứ tự trường đúng như khai trong schema (tên truyện,
+    tiêu đề, cửa, người kể, kẻ xấu, lời kể, cảnh, mô tả, hashtag)."""
+    from rmvideo.kids import writer
+    sch = schema()
+    return writer.gemini_schema(sch, order=tuple(sch["properties"]))
+
+
 async def _ask(prompt: str, models: Sequence[str], log: Callable[[str], None]) -> str:
     """Gọi Gemini lần lượt theo danh sách model (như kids.pitch._ask): model quá tải thì sang model sau."""
     import prompt_engine
@@ -446,7 +454,7 @@ async def _ask(prompt: str, models: Sequence[str], log: Callable[[str], None]) -
     order = [m for m in models if not writer.is_down(m)] or list(models)
     for m in order:
         try:
-            out = await prompt_engine.call_gemini(prompt, schema=writer.gemini_schema(schema()), label="Truyện cel",
+            out = await prompt_engine.call_gemini(prompt, schema=gemini_schema(), label="Truyện cel",
                                                   timeout=TIMEOUT, model=m)
             return out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)
         except Exception as e:

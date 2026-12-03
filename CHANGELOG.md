@@ -5,6 +5,18 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.17.1 — Sửa: Gemini từ chối mọi lượt viết truyện hoạt hình cel (03/12/2026)
+
+Job #47 (03/12 22:05): `gemini-4-hydrogen` quá tải (503), rồi `gemini-3.5-flash-lite` và model mặc định đều báo
+`404 NOT_FOUND «Requested entity was not found»` dù `health` báo Gemini chạy được. Nguyên nhân: `writer.gemini_schema` (dùng
+chung với truyện bé) luôn ghi `propertyOrdering` của truyện bé (`hook`, `answer_vi`, `scenes`…) — schema truyện cel không có
+các trường ấy nên Gemini từ chối yêu cầu. `health` gọi không kèm schema nên không thấy.
+- `writer.gemini_schema(schema, order=KIDS_ORDER)`: thứ tự chỉ gồm trường có trong schema (truyện bé giữ nguyên thứ tự cũ).
+- `rmvideo/cel/story.gemini_schema()`: thứ tự theo đúng schema truyện cel; `_ask` gửi schema này.
+- `flow/cel.models()`: không gọi trùng một model hai lần (log #47 gọi flash-lite lần hai dưới tên «model mặc định»).
+- Test: schema gửi Gemini (bắt ngay ở `call_gemini` trên đường `story.write`) có thứ tự = đúng các trường của schema; schema
+  truyện bé không nhắc trường không có.
+
 ## 1.17.0 — 🎞️ Tài khoản Kaggle riêng cho kênh hoạt hình cel (03/12/2026)
 
 Trước đây `kaggle_api` cầm MỘT token toàn cục (`KAGGLE_API_TOKEN`): phiên CPU của hoạt hình cel xếp chung hàng, chung chỗ và
