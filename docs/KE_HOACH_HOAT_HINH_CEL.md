@@ -203,6 +203,7 @@ Thư viện: Pillow + NumPy + FFmpeg (đã có); Kokoro (`pip install kokoro sou
 | C2 — truyện (xong 03/12: `story.py` — prompt + schema + bộ kiểm + xoay cửa + JSON → cảnh; truyện mẫu `example_story`) | `pitch`, `story`, `prompts`, bộ kiểm; Gemini viết Anh; 20 truyện mẫu chạy qua bộ kiểm | JSON mẫu, test | 1–2 ngày |
 | C3 — Kaggle CPU (xong 03/12: `job.py`, `tts.py` Kokoro, `kaggle_worker.cel_spec`; đo 71 s / 2.133 khung = 12,7 phút trên 4 nhân, bản ra 21 MB) | `job.py`, `audio.py` (Kokoro), `cel_spec`, notebook `rmvideo-cel`, đo giây / khung thật | video đầu tiên có tiếng | 1–2 ngày |
 | C4 — kênh YouTube #3 + tự động (xong 03/12: `CHANNELS["cel"]`, `cel_auto.py`, `flow/cel.py`, nhóm cài đặt 🎞️, web, lệnh; học theo cửa bằng lượt xem 24 h trong `cel_auto.door_scores` thay vì `yt_insights`) | `CHANNELS["cel"]`, `cel_auto.py`, cài đặt nhóm 🎞, web, lệnh console, `yt_insights` theo cảnh | bật `CEL_AUTO=1` | 1–2 ngày |
+| C4b — tài khoản Kaggle riêng (xong 03/12, 1.17.0) | `CEL_KAGGLE_API_TOKEN` / `CEL_KAGGLE_USERNAME`: tài khoản đang dùng là biến ngữ cảnh `kaggle_api.account("cel")` bọc cả job (gửi, chờ, huỷ, tải); số đo hàng chờ, giờ nghỉ GPU, bộ nhớ đệm hạn mức riêng từng tài khoản | kênh không đụng tài khoản Kaggle chính | — |
 | C5 — đo và sửa (bắt đầu khi kênh có video thật) | 2 tuần số liệu; sửa theo 3 nhà tù; đọc % xem / đường giữ chân qua `yt_insights` cho kênh cel (chưa làm — hiện chỉ lượt xem 24 h) | báo cáo tuần | liên tục |
 
 ## 10. Rủi ro — nói thẳng

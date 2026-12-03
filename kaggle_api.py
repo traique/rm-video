@@ -3,6 +3,7 @@
 API của thư viện chính thức (kagglesdk): POST https://api.kaggle.com/v1/<service>/<method>, body JSON camelCase,
 `Authorization: Bearer <token>`. Kaggle trả 404 cho MỌI request không xưng là client của họ (User-Agent phải bắt đầu
 bằng `kaggle-api/`) — đo thật 12/11/2026."""
+import contextvars
 import json
 import logging
 import os
@@ -64,8 +65,87 @@ def clean_user(v: str) -> str:
     return v.split("/")[0].lower()
 
 
-def token() -> str:
+# ---------------- tài khoản đang dùng (1.17.0) ----------------
+# Một kênh có thể có tài khoản Kaggle RIÊNG (hoạt hình cel: CEL_KAGGLE_API_TOKEN). Tài khoản đang dùng là biến ngữ cảnh
+# (contextvars): flow của kênh bọc `with account("cel"):` — mọi lời gọi bên trong (gửi notebook, hỏi trạng thái, xoá, tải
+# kết quả), kể cả qua asyncio.to_thread, đi bằng token của kênh; ngoài ra là tài khoản chính. Luồng tự tạo
+# (threading.Thread, ThreadPoolExecutor) KHÔNG mang theo ngữ cảnh: bọc hàm bằng bind().
+PROFILES: dict[str, tuple[str, str, str]] = {         # tên hồ sơ -> (khoá token, khoá tên tài khoản, tên tiếng Việt)
+    "cel": ("CEL_KAGGLE_API_TOKEN", "CEL_KAGGLE_USERNAME", "kênh hoạt hình cel"),
+}
+_PROFILE: contextvars.ContextVar[str] = contextvars.ContextVar("kaggle_profile", default="")
+
+
+def main_token() -> str:
+    """Token tài khoản chính (KAGGLE_API_TOKEN), bất kể hồ sơ đang chọn."""
     return (config.KAGGLE_API_TOKEN or "").strip()
+
+
+def profile_token(name: str) -> str:
+    """Token riêng của hồ sơ `name` ('' khi chưa điền hoặc không có hồ sơ ấy)."""
+    keys = PROFILES.get(name)
+    return (getattr(config, keys[0], "") or "").strip() if keys else ""
+
+
+def active() -> str:
+    """Hồ sơ đang dùng: '' = tài khoản chính; tên hồ sơ khi đang trong `with account(tên)` VÀ hồ sơ ấy có token riêng
+    (chưa điền token riêng thì kênh dùng chung tài khoản chính)."""
+    name = _PROFILE.get()
+    return name if name and profile_token(name) else ""
+
+
+def token() -> str:
+    name = active()
+    return profile_token(name) if name else main_token()
+
+
+def typed_user() -> str:
+    """Tên tài khoản người dùng điền cho hồ sơ đang dùng (chỉ dự phòng khi không hỏi được chủ token)."""
+    name = active()
+    return clean_user(getattr(config, PROFILES[name][1], "") if name else config.KAGGLE_USERNAME)
+
+
+class account:
+    """`with account("cel"):` — các lời gọi Kaggle bên trong dùng tài khoản của hồ sơ (chưa điền token riêng: tài khoản
+    chính). Tên không có trong PROFILES = tài khoản chính."""
+
+    def __init__(self, name: str = ""):
+        self.name = name if name in PROFILES else ""
+
+    def __enter__(self) -> "account":
+        self._tok = _PROFILE.set(self.name)
+        return self
+
+    def __exit__(self, *a) -> None:
+        _PROFILE.reset(self._tok)
+
+
+def bind(fn, name: str | None = None):
+    """Hàm chạy ở luồng khác (threading.Thread, executor — không mang ngữ cảnh) vẫn dùng đúng hồ sơ: `name` (mặc định hồ
+    sơ đang chọn lúc bind)."""
+    want = _PROFILE.get() if name is None else name
+
+    def run(*a, **k):
+        tok = _PROFILE.set(want)
+        try:
+            return fn(*a, **k)
+        finally:
+            _PROFILE.reset(tok)
+    return run
+
+
+def profiles_report() -> list[str]:
+    """Một dòng cho mỗi hồ sơ đã điền token riêng: chủ token (hỏi Kaggle) hoặc lỗi. Rỗng khi không hồ sơ nào điền."""
+    out = []
+    for name, (_tk, _un, vi) in PROFILES.items():
+        if not profile_token(name):
+            continue
+        with account(name):
+            try:
+                out.append(f"✅ Kaggle riêng {vi}: tài khoản {owner() or '?'}")
+            except Exception as e:
+                out.append(f"❌ Kaggle riêng {vi} lỗi: {str(e)[:200]}")
+    return out
 
 
 _OWNER: dict = {}          # token -> username chủ token (chỉ lưu khi hỏi Kaggle thành công)
@@ -95,7 +175,7 @@ def user() -> str:
         name = owner()
     except KaggleError:
         name = ""
-    name = name or clean_user(config.KAGGLE_USERNAME)
+    name = name or typed_user()
     if not name:
         raise KaggleError("Không biết tên tài khoản Kaggle: điền KAGGLE_USERNAME trong Cài đặt")
     return name
@@ -239,11 +319,12 @@ _QCACHE: dict = {}
 
 def quota_cached(max_age: float = QUOTA_TTL) -> dict:
     """quota() nhớ trong max_age giây (max_age=0: đọc mới, vd ngay sau một phiên GPU)."""
-    hit = _QCACHE.get("q")
+    key = token()                                   # 1.17.0: nhớ riêng từng tài khoản (kênh có tài khoản riêng)
+    hit = _QCACHE.get(key)
     if hit and time.time() - hit[0] < max_age:
         return hit[1]
     q = quota()
-    _QCACHE["q"] = (time.time(), q)
+    _QCACHE[key] = (time.time(), q)
     return q
 
 

@@ -80,6 +80,7 @@ def abort(park: bool = False):
     if not run:
         return
     run["flag"] = True
+    acct = run.get("acct", "")                          # phiên của kênh có tài khoản Kaggle riêng: huỷ bằng tài khoản ấy
     if park and run.get("park_info") and _park(run["park_info"]):
         run["parked"] = True
         return
@@ -89,10 +90,11 @@ def abort(park: bool = False):
             kids_auto.unpark(int(run["park_info"]["job"]))
         except Exception as e:
             logging.warning("Không bỏ được mục giữ chỗ Kaggle (%s)", str(e)[:120])
-    if run.get("park_info"):
-        _cancel_session(run["slug"], long_expiry=True)
-    else:
-        _cancel_session(run["slug"])
+    with kaggle_api.account(acct):                      # abort chạy ở vòng sự kiện, ngoài ngữ cảnh của job
+        if run.get("park_info"):
+            _cancel_session(run["slug"], long_expiry=True)
+        else:
+            _cancel_session(run["slug"])
 
 
 def _park(info: dict) -> bool:
@@ -132,19 +134,21 @@ SLOT_WAIT = 120.0          # giây giữa hai lần gửi lại khi Kaggle kín 
 GPU_SLUGS = (SLUG, SLUG_KIDS, SLUG_ANALYZE)
 
 
-def _cancel_session(slug: str, long_expiry: bool = False):
+def _cancel_session(slug: str, long_expiry: bool = False, acct: str | None = None):
     """Bỏ phiên đã gửi: xoá notebook (kaggle_api.delete_kernel) — API công khai chỉ huỷ phiên theo MÃ PHIÊN mà không lệnh
     nào trả mã đó (bản 43 bị 403). Trước 1.4.8 chỉ dựa vào hạn bắt đầu `expires_at` (phiên được cấp máy sau hạn tự thoát),
     nhưng phiên chưa được cấp máy vẫn xếp hàng và CHIẾM một trong GPU_SESSIONS chỗ: job 4 ngày 24/11 bị từ chối «Maximum
     batch GPU session count of 2 reached» vì hai phiên bot đã bỏ còn xếp hàng. Chỉ xoá khi phiên CÒN xếp hàng / chạy (phiên
     đã xong / lỗi không chiếm chỗ; xoá là mất đầu ra — tiếng nền đã tách mà lần dựng sau dùng lại — và log để dò lỗi);
     notebook đang có phiên truyện bé giữ chỗ thì không xoá. Chạy trong luồng nền: nơi gọi (Hủy, quá hạn, tắt bot) ở vòng sự
-    kiện, không được chờ mạng."""
+    kiện, không được chờ mạng. acct: hồ sơ tài khoản Kaggle của phiên (1.17.0; None = hồ sơ đang chọn)."""
+    acct = kaggle_api.active() if acct is None else acct
     if _slug_parked(slug):
         logging.info("Bỏ chờ phiên Kaggle %s nhưng notebook còn phiên truyện bé giữ chỗ: không xoá", slug)
         return
-    if not kaggle_api.configured():
-        return
+    with kaggle_api.account(acct):
+        if not kaggle_api.configured():
+            return
 
     def run() -> None:
         try:
@@ -157,7 +161,7 @@ def _cancel_session(slug: str, long_expiry: bool = False):
         except Exception as e:
             logging.info("Bỏ chờ phiên Kaggle %s (không xoá được notebook: %s): phiên chưa chạy sẽ tự thoát khi được cấp "
                          "máy%s", slug, str(e)[:100], " sau hạn %.0f giờ" % (KIDS_PARK_MAX / 3600) if long_expiry else "")
-    threading.Thread(target=run, name=f"kaggle-cancel-{slug}", daemon=True).start()
+    threading.Thread(target=kaggle_api.bind(run, acct), name=f"kaggle-cancel-{slug}", daemon=True).start()
 
 
 def _slug_parked(slug: str) -> bool:
@@ -208,7 +212,7 @@ _ACCT: dict[str, Any] = {"tok": None}
 def _sync_account() -> None:
     """Đổi tài khoản Kaggle trong Cài đặt lúc bot đang chạy (25/11: quetrai kẹt hàng chờ -> traique): thời gian nghỉ gửi
     GPU và các kết quả «model sẵn sàng» là của tài khoản cũ — bỏ hết, tài khoản mới được xét lại từ đầu."""
-    tok = kaggle_api.token()
+    tok = kaggle_api.main_token()                   # 1.17.0: chỉ tài khoản chính (kênh dùng tài khoản riêng không tính)
     if _ACCT["tok"] != tok:
         if _ACCT["tok"] is not None:
             _COOL.update(until=0.0, why="")
@@ -222,6 +226,8 @@ def gpu_cool(kind: str = "") -> str:
     """Lý do đang nghỉ gửi phiên GPU mới ("" = gửi được). kind="kids": truyện bé GIỮ CHỖ được trong hàng chờ (KIDS_PARK_MAX)
     nên «Kaggle lâu không cấp máy» không chặn nó — chỉ nghỉ khi Kaggle không cấp GPU (1.5.0; 26/11 job bếp chờ 8 phút rồi
     bỏ làm truyện bé trễ một giờ, dù phiên kế được cấp máy sau 14 phút)."""
+    if kaggle_api.active():                          # tài khoản riêng của kênh (cel: chỉ CPU): không có giờ nghỉ GPU
+        return ""
     _sync_account()
     left = _COOL["until"] - time.time()
     if left <= 0 or (kind == "kids" and NO_GPU_MARK not in _COOL["why"]):
@@ -230,6 +236,9 @@ def gpu_cool(kind: str = "") -> str:
 
 
 def _cool(secs: float, why: str) -> None:
+    if kaggle_api.active():                          # phiên của tài khoản riêng: không làm tài khoản chính nghỉ gửi GPU
+        logging.info("Kaggle (tài khoản %s): %s — không tính cho tài khoản chính", kaggle_api.active(), why)
+        return
     _sync_account()
     if time.time() + secs > _COOL["until"]:
         _COOL["until"], _COOL["why"] = time.time() + secs, why
@@ -255,10 +264,16 @@ def _acct() -> str:
     return hashlib.sha1(kaggle_api.token().encode()).hexdigest()[:12]
 
 
+def _qfile() -> str:
+    """Tệp số đo: tài khoản chính QUEUE_FILE; hồ sơ riêng của kênh (1.17.0) tệp riêng — không đè số đo của nhau."""
+    name = kaggle_api.active()
+    return QUEUE_FILE if not name else re.sub(r"\.json$", "", QUEUE_FILE) + f"_{name}.json"
+
+
 def _qstate() -> dict:
     """Số đo của tài khoản đang dùng (đổi tài khoản: bắt đầu lại)."""
     try:
-        with open(QUEUE_FILE, encoding="utf-8") as f:
+        with open(_qfile(), encoding="utf-8") as f:
             d = json.load(f)
     except (OSError, ValueError):
         d = {}
@@ -277,10 +292,11 @@ def note_queue(waited: float, how: str) -> None:
                 [{"t": round(now), "wait": round(waited), "how": how}]
             if how == "gave_up":
                 d["gave_up"] = [t for t in d.get("gave_up", []) if now - t < 86400] + [round(now)]
-            tmp = f"{QUEUE_FILE}.{os.getpid()}.{threading.get_ident()}.tmp"
+            path = _qfile()
+            tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(d, f)
-            os.replace(tmp, QUEUE_FILE)
+            os.replace(tmp, path)
     except Exception as e:                               # số đo hỏng không được làm hỏng job
         logging.warning("Kaggle: không ghi được thời gian chờ máy (%s)", str(e)[:120])
 
@@ -359,7 +375,7 @@ EXPIRY_MARGIN = 30         # giây: lệch đồng hồ Botkeep / Kaggle (NTP, t
 
 
 def _watch(slug: str) -> dict:
-    run = {"flag": False, "slug": slug}
+    run = {"flag": False, "slug": slug, "acct": kaggle_api.active()}   # acct: huỷ (abort, từ vòng sự kiện) đúng tài khoản
     _ABORT["run"] = run
     return run
 
@@ -1144,6 +1160,11 @@ def fresh_url(slug: str, name: str) -> str:
     raise KaggleError(f"Kaggle không còn file {name}")
 
 
+def _acct_tag() -> str:
+    """' (tài khoản cel)' khi phiên đi bằng tài khoản Kaggle riêng của kênh, '' khi tài khoản chính."""
+    return f" (tài khoản {kaggle_api.active()})" if kaggle_api.active() else ""
+
+
 def _run_sync(spec: dict, tmp: str, on_step) -> list:
     """Chạy một notebook cho spec (một việc hoặc một lô). Trả danh sách kết quả theo thứ tự việc."""
     jobs = spec["jobs"] if spec.get("kind") == "batch" else [spec]
@@ -1159,7 +1180,7 @@ def _run_sync(spec: dict, tmp: str, on_step) -> list:
     kids = is_kids(spec)
     if kids and not gpu:                                 # model chữ + model ảnh trên CPU: vô vọng, không có đường lùi
         raise KaggleError("hết giờ GPU tuần này: truyện bé chờ tới khi Kaggle làm mới giờ GPU")
-    on_step(f"Kaggle: gửi {'lô ' + str(n) + ' việc' if n > 1 else 'job'} ({'GPU' if gpu else 'CPU'})")
+    on_step(f"Kaggle{_acct_tag()}: gửi {'lô ' + str(n) + ' việc' if n > 1 else 'job'} ({'GPU' if gpu else 'CPU'})")
     reuse = any(j.get("amb_token") for j in jobs)        # tiếng nền đã tách ở phiên phân tích: gắn vào, khỏi tách lại
     total = (KIDS_TIMEOUT if kids else TIMEOUT) + TIMEOUT_PER_EXTRA * (n - 1)
     queue_max = total - (KIDS_RUN_RESERVE if kids else RUN_RESERVE) - TIMEOUT_PER_EXTRA * (n - 1)
@@ -1276,7 +1297,8 @@ def _fetch(slug: str, jobs: list, batch: bool, tmp: str, on_step, gpu: bool) -> 
     files = {f.get("fileName"): f.get("url") for f in d.get("files", []) if f.get("fileName")}
 
     def get(name: str, dst: str, max_bytes: int = 1 << 31, on_progress=None) -> int:
-        return kaggle_api.download(files[name], dst, max_bytes, refresh=lambda: fresh_url(slug, name),
+        # refresh chạy trong luồng tải song song (không mang ngữ cảnh): bind giữ đúng tài khoản của phiên
+        return kaggle_api.download(files[name], dst, max_bytes, refresh=kaggle_api.bind(lambda: fresh_url(slug, name)),
                                    on_progress=on_progress, parts=kaggle_api.DL_PARTS)
     out = []
     for k in range(n):
@@ -1386,7 +1408,7 @@ def _run_analysis_sync(spec: dict, tmp: str, on_step) -> dict:
 
 
 def _log_quota_sync():
-    if not kaggle_api.configured():
+    if not kaggle_api.configured() or kaggle_api.active():   # tài khoản riêng của kênh (cel) chỉ chạy CPU: không có gì để báo
         return
     try:
         logging.info("Kaggle: %s", kaggle_api.quota_text(kaggle_api.quota_cached(0)))

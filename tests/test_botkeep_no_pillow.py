@@ -29,7 +29,7 @@ assert story.schema() and story.cast_text() and story.sets_text() and story.stan
 ex = story.example_story()
 assert story.problems(ex) == [], story.problems(ex)
 assert story.prompt_for(story.brief_for([], bonus=lambda d: 0.0), [], ["hint"])
-brief = story.brief_for([], door=ex["door"])
+brief = dict(story.brief_for([], door=ex["door"]), narrator=ex["narrator"], villain=ex["villain"])   # đề khớp truyện mẫu
 async def fake_ask(prompt, models, log):
     return json.dumps(ex)
 story._ask = fake_ask

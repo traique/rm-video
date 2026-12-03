@@ -169,6 +169,8 @@ async def console():
                         if who and typed and typed != who:
                             logging.info("ℹ️ KAGGLE_USERNAME đang điền '%s' nhưng token là của '%s' — bot tự dùng '%s'",
                                          typed, who, who)
+                        for line in await asyncio.to_thread(kaggle_api.profiles_report):
+                            logging.info("%s", line)
                     except Exception as e:
                         logging.info("❌ Kaggle lỗi: %s", e)
             elif low == "fb_test":

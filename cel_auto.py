@@ -436,9 +436,11 @@ def status_text(now: float | None = None) -> str:
     why = enabled(st)
     lines = [f"🎞️ Hoạt hình cel «{config.CEL_CHANNEL_NAME}»: tự động {'BẬT' if not why else 'tắt — ' + why}"
              + (f" | DỪNG: {st['paused']} (chạy lại: {RESUME_HINT})" if st["paused"] else "")]
+    import kaggle_api
     lines.append(f"Giờ đăng: {', '.join(times())} ({tz().key}; bây giờ {_at(now, '%H:%M')}) | giọng: "
                  f"{config.CEL_VOICE or 'theo người kể'} ×{speed():g} | Gemini: "
-                 f"{config.CEL_GEMINI_MODEL or config.KIDS_GEMINI_MODEL or config.GEMINI_MODEL}")
+                 f"{config.CEL_GEMINI_MODEL or config.KIDS_GEMINI_MODEL or config.GEMINI_MODEL} | Kaggle: "
+                 + ("tài khoản riêng (CEL_KAGGLE_API_TOKEN)" if kaggle_api.profile_token("cel") else "dùng chung tài khoản chính"))
     if st["pending"]:
         p = st["pending"]
         lines.append(f"Đang làm: job #{p['job']} cho khung {_at(p['slot_ts'])}")

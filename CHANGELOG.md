@@ -5,6 +5,23 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.17.0 — 🎞️ Tài khoản Kaggle riêng cho kênh hoạt hình cel (03/12/2026)
+
+Trước đây `kaggle_api` cầm MỘT token toàn cục (`KAGGLE_API_TOKEN`): phiên CPU của hoạt hình cel xếp chung hàng, chung chỗ và
+chung giờ nghỉ gửi với phiên GPU bếp / bé. Giờ kênh hoạt hình có thể dùng tài khoản Kaggle thứ hai.
+- Cài đặt nhóm 🔑: `CEL_KAGGLE_API_TOKEN` (bí mật) + `CEL_KAGGLE_USERNAME` (dự phòng khi không hỏi được chủ token). Trống =
+  dùng chung tài khoản chính như cũ. Tài khoản phải xác minh số điện thoại (notebook cần Internet tải Kokoro), không cần GPU.
+- `kaggle_api`: tài khoản đang dùng là biến ngữ cảnh (`contextvars`): `with kaggle_api.account("cel")` trong `flow/cel.py` bọc
+  cả job — gửi notebook, hỏi trạng thái, huỷ, tải kết quả (kể cả qua `asyncio.to_thread`) đi bằng token của kênh; luồng tự
+  tạo (xoá phiên khi huỷ job, làm mới link tải trong luồng tải song song) bọc bằng `kaggle_api.bind`. Chủ token hỏi theo
+  token (`owner`), bộ nhớ đệm hạn mức riêng từng token.
+- `kaggle_worker`: số đo hàng chờ (`kaggle_queue_cel.json`), giờ nghỉ gửi GPU, «đổi tài khoản» (`_sync_account`) và log hạn
+  mức chỉ tính cho tài khoản chính — phiên của tài khoản riêng không đè / không xoá số đo của tài khoản chính.
+- `kaggle_test` (lệnh + console) báo thêm chủ token của tài khoản riêng; `cel` (trạng thái) ghi đang dùng tài khoản nào.
+- Test `tests/test_kaggle_account.py` (7 test): đổi token / tên theo ngữ cảnh, header Authorization thật, luồng con có / không
+  bind, số đo + giờ nghỉ riêng, huỷ phiên đúng tài khoản, `process_cel` chạy Kaggle dưới tài khoản kênh (kể cả khi chỉ có token
+  riêng), trạng thái + `kaggle_test`.
+
 ## 1.16.1 — Sửa: bot không khởi động được trên Botkeep vì thiếu Pillow (03/12/2026)
 
 1.16.0 để `main.py` → `import cel_auto` → `rmvideo/cel/story.py` → `camera` → `rig` nạp `from PIL import Image` ngay đầu
