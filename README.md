@@ -232,7 +232,8 @@ bạn có quyền dùng lại; bot đã viết lại lời, đổi giọng, đ�
 ## ▶️ Đăng YouTube Shorts (1.2.0)
 
 Video đã hẹn đăng Fanpage được tải lên YouTube cùng giờ hẹn (tải lên riêng tư + giờ công khai, YouTube tự mở đúng giờ;
-giờ sắp tới / đã qua thì công khai ngay). Kênh bếp và kênh truyện bé là **hai kênh YouTube riêng** (giống hai Fanpage).
+giờ sắp tới / đã qua thì công khai ngay). Kênh bếp, kênh truyện bé và (1.16.0) kênh hoạt hình cel là **ba kênh YouTube riêng**
+(bot từ chối tải lên khi hai kết nối trỏ cùng một kênh).
 Tiêu đề, mô tả lấy phần «▶ YouTube Shorts» của gói nội dung; tiêu đề không gắn «#Shorts» (1.6.2) vì video dọc ≤ 3 phút
 YouTube tự xếp vào Shorts. Kênh bé khai «dành cho trẻ em» hay không theo cài đặt **YouTube: khai «dành cho trẻ em»**
 (`KIDS_YT_MADE_FOR_KIDS`, mục 🧸 Truyện bé, mặc định *Không* từ 1.6.2). Khai *Có* thì YouTube tắt bình luận, thông báo,
@@ -345,41 +346,6 @@ vật giữ nguyên. An toàn: fp16 ra ảnh đen trên T4 thì tự nạp lại
 Ken Burns, truyện không hỏng, ghi chú job cho biết. Tắt bằng `KIDS_MOTION=off`. Đo riêng bước này: lệnh console
 `kids_motion_test` (hoặc `kids_motion_test bf16`) — 2 ảnh mẫu → 2 clip, báo giây / clip, VRAM, ảnh đen; clip về
 `samples/kids_motion/` và tab Output của notebook `rmvideo-kids`.
-
-## 📚 Video học từ sách giáo khoa (1.14.0, bản mẫu)
-
-Kênh thứ ba: video dọc 60–85 giây giải thích **một ý trong một bài sách giáo khoa** (đầu tiên: Khoa học 5 – Kết nối tri
-thức), bám sát sách, giọng miền Nam như kênh bé. Kế hoạch và lý do từng lựa chọn: `docs/KE_HOACH_SGK_VIDEO.md`.
-
-**Cách làm một video mẫu (web → mục 📚 Video học):**
-
-1. **Tải PDF sách** lên (tối đa 150MB, đặt tên sách; trang web gửi từng khúc <1MB nên không vướng giới hạn 413 của nginx),
-   hoặc **dán link Google Drive** của file (chia sẻ «Bất kỳ ai có đường liên kết») rồi bấm **🔗 Thêm từ Drive**: bot tự
-   tải nền, tiến độ hiện ở ô trạng thái. Sách có lớp chữ: bot tự tìm «Bài n» làm mục lục. Sách scan: bấm
-   **Quét mục lục** để Gemini đọc các trang mục lục (đầu + cuối sách) và dò lệch số trang in / trang PDF.
-2. Chọn **bài**, bấm **Đọc bài → ý video**: Gemini đọc ảnh các trang của bài (4–10 trang) thành `lesson.json` (mục, sự
-   kiện, hình, thuật ngữ, câu hỏi, số liệu, 2–4 **ý video**); kết quả cache theo sách + bài (`cache/edu/`).
-3. Chọn ý (hoặc để bot chọn ý chưa làm) rồi **📚 Làm 1 video ngay** → job `edu` trong hàng đợi như job thường (không tự
-   đăng). Lệnh tương đương: `edu`, `edu_now <sách> <bài> [ý]`, `edu_scan <sách>`.
-
-**Bot làm gì:** Gemini (`EDU_GEMINI_MODEL`, mặc định gemini-3.5-flash-lite) viết kịch bản 5–9 cảnh, mỗi cảnh là một **mẫu**
-trong kho 11 mẫu (hook, hình minh hoạ, sơ đồ, các bước, danh sách, so sánh, biểu đồ, thuật ngữ, đố vui, con số nổi bật,
-kết) kèm dữ liệu cho mẫu và trang nguồn. **Bộ kiểm bám sách** (`rmvideo/edu/ground.py`): mọi con số trong lời / chữ trên
-hình phải có trong bài, trang nguồn phải thuộc bài, không kêu gọi đăng ký, dữ liệu từng mẫu đủ và đúng, lời 6–60 chữ mỗi
-cảnh; sai thì viết lại tối đa 2 lượt, còn lỗi chặn thì job lỗi (không ra video sai sách). Rồi **một phiên Kaggle**
-(notebook `rmvideo-edu`): FLUX schnell vẽ ảnh phong cách minh hoạ phẳng cho cảnh hook / hình / sơ đồ (không vẽ chữ, không
-dùng hình trong sách), VieNeu đọc (`EDU_VOICE`), Chromium chụp từng khung của mẫu cảnh HTML (`rmvideo/edu/scene.html`,
-1080×1920, 30 fps, mọi chuyển động tính theo thời gian nên khung nào cũng đúng), FFmpeg ghép giọng + nhạc nền + phụ đề
-kiểu CapCut (cảnh hook không phụ đề). Botkeep tải về, kiểm độ dài / khung / tiếng, viết bài đăng 3 nền tảng kèm dòng
-**«Nội dung bám theo SGK …, bài n»**, ảnh bìa = khung đầu, kịch bản + bảng truy nguồn (cảnh → trang) trong phần kịch bản của job.
-
-**Cài đặt** (nhóm 📚 Video học): `EDU_IMAGE_MODEL` schnell | off (off = chỉ đồ hoạ, không cần notebook model truyện bé),
-`EDU_CHANNEL_NAME`, `EDU_TAGLINE`, `EDU_HASHTAGS`, `EDU_SUBS`, `EDU_BGM` (files: chép nhạc được phép dùng vào
-`assets/edu_bgm/`, cần `PUBLIC_URL`). Cần: key Gemini, Kaggle (GPU) và — nếu bật ảnh — đã chạy `kids_setup` một lần. Ước
-tính mỗi video 6–12 phút GPU Kaggle (chờ máy chưa tính) + 1–2 phút Gemini.
-
-**Chưa có (làm sau khi mẫu đạt):** tự động theo lịch + đăng **kênh riêng** (token Fanpage / YouTube / TikTok riêng như kênh
-bé), duyệt / sửa lời trên web, bản đồ nền cho Địa lí, bản 16:9 cả bài.
 
 ## 🧸 Truyện bé «Kể Bé Nghe» (1.1.0)
 
@@ -544,6 +510,27 @@ Chưa có đường lùi về Botkeep (model không chạy được trên máy 1
 khung giờ khác. Đo thật 18/11/2026: một truyện ~20 phút GPU (tải GGUF 20GB 1,5 phút, nạp model chữ 1,5 phút, viết 15 giây/lượt,
 nạp FLUX từ ổ Kaggle 7–8 phút — giờ chép về đĩa cục bộ song song lúc viết truyện, vẽ 31 giây/ảnh, đọc 0,5 phút, dựng 1,5 phút)
 cộng chờ máy 0–60 phút; 2 truyện/ngày ≈ 4–5 giờ GPU/tuần. Bảng đo trong `docs/KE_HOACH_KIDS_STORY.md` mục 7.
+
+## 🎞️ Hoạt hình cel «Maple Court» cho khán giả Mỹ (1.16.0)
+
+Kênh YouTube Shorts thứ ba, chỉ YouTube, khán giả Mỹ: truyện «trả đũa / đòi công bằng» kiểu AITA kể ngôi thứ nhất bằng tiếng
+Anh, 60–90 giây, hoạt hình cắt dán nét mực **vẽ bằng mã** (không ảnh AI), giọng Kokoro, chạy trên **CPU** Kaggle (không tốn
+giờ GPU, không model riêng). Kế hoạch, lý do, «3 nhà tù của Shorts» và rủi ro: `docs/KE_HOACH_HOAT_HINH_CEL.md`.
+
+- **Thế giới cố định**: thị trấn Maple Court; người kể Dale (nhân viên văn phòng) / Maya (y tá) luân phiên, kẻ xấu Mr. Haskett
+  (chủ nhà, sếp) / Brenda (HOA, khách «Karen»), bạn Sam (thợ máy). Cùng một rig, 3 góc nhìn, 5 biểu cảm, 36 tư thế; 9 bối cảnh
+  3 lớp parallax. Hồ sơ nhân vật, «cửa» (kiểu truyện) ở `rmvideo/cel/data.json`.
+- **Luồng**: `cel_auto` thấy còn khung giờ Mỹ trống → Gemini viết truyện JSON trên Botkeep (mỗi câu một cảnh, bộ kiểm bằng mã,
+  viết lại ≤ 2 lượt) → một phiên Kaggle CPU đọc Kokoro từng câu, dựng ~2.000 khung song song, ghép tiếng −14 LUFS, kiểm → tải về
+  (~20 MB) → xếp YouTube hẹn công khai đúng giờ. Đo 03/12: truyện 71 s dựng 12,7 phút trên 4 nhân.
+- **Bật kênh**: Cài đặt → 🔑 có `YT_CLIENT_ID` / `YT_CLIENT_SECRET` như hai kênh kia → mục 🎞️ Hoạt hình cel trên web bấm
+  «▶️ Kết nối YouTube kênh hoạt hình» (chọn kênh YouTube RIÊNG) → «🎞️ Làm 1 truyện ngay» (hoặc lệnh `cel_now`, thêm tên cửa
+  để ép, vd `cel_now landlord_rent`) soát vài video → `CEL_AUTO=1`. Giờ đăng `CEL_TIMES` theo múi `CEL_TZ` (mặc định 06:30 và
+  17:30 New York). Lệnh: `cel` (trạng thái), `cel_tick`, `cel_resume`, `youtube cel`.
+- **Tự học**: `CEL_LEARN=1` đọc lượt xem 24 h từng Short (youtube.json), đủ 4 video thì cửa xem nhiều được chọn nhiều hơn và
+  vài dòng số liệu vào lời nhắc viết truyện.
+- Thử ở máy thường không cần model giọng: `python scripts/cel_story_demo.py --tts silent --fps 30` (truyện mẫu 22 câu →
+  `samples/cel/story/`). Bảng duyệt dàn / bối cảnh: `scripts/cel_cast_sheet.py`, `scripts/cel_sets_sheet.py`.
 
 ## Chuẩn kỹ thuật đầu ra (TVC / nền tảng)
 

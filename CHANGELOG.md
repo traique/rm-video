@@ -5,6 +5,57 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.16.0 — 🎞️ Kênh YouTube thứ ba: hoạt hình cel «Maple Court» cho khán giả Mỹ, tự động hoàn toàn (03/12/2026)
+
+Theo `docs/KE_HOACH_HOAT_HINH_CEL.md` (C1–C4 làm xong 03/12): truyện «trả đũa / đòi công bằng» kể ngôi thứ nhất bằng tiếng
+Anh, hoạt hình cắt dán nét mực vẽ **bằng mã** (Pillow + NumPy + ffmpeg, không ảnh AI), giọng Kokoro, chỉ đăng YouTube Shorts,
+chạy trên **CPU** Kaggle (không tốn giờ GPU), tự động như kênh bé. Bật: kết nối YouTube kênh hoạt hình (mục 🎞️ trên web),
+làm tay vài video bằng «🎞️ Làm 1 truyện ngay» / lệnh `cel_now`, rồi `CEL_AUTO=1`.
+- **Dàn nhân vật cố định (C1)** trên một rig tham số `rmvideo/cel/cast/human.py` (`Look`: vóc, tóc, áo, phụ kiện; 3 góc nhìn,
+  5 biểu cảm, 36 tư thế kể cả 17 tư thế ngồi): Dale (người kể, nhân viên văn phòng), Maya (người kể, y tá), Mr. Haskett (chủ
+  nhà / sếp), Brenda (HOA / khách hàng «Karen»), Sam (bạn, thợ máy); hồ sơ, giọng, «cửa» của từng người ở `rmvideo/cel/data.json`.
+  9 bối cảnh 3 lớp parallax dựng bằng bộ phòng tham số `rmvideo/cel/sets/room.py` (căn hộ ngày / đêm, văn phòng, quán ăn, sân
+  nhà HOA, quầy cửa hàng, DMV, trong xe, phòng họp) với mốc đứng / ngồi đặt tên. Bảng duyệt: `scripts/cel_cast_sheet.py`,
+  `scripts/cel_sets_sheet.py`.
+- **Truyện (C2, `rmvideo/cel/story.py`)**: Gemini viết trên Botkeep theo JSON có schema — 18–34 câu / 120–240 từ, MỖI CÂU MỘT
+  CẢNH (bối cảnh, cỡ cảnh, chuyển máy, nhân vật ở mốc nào, tư thế, biểu cảm, nhịp hành động trong câu, cắt / lia nhanh), 3
+  tiêu đề móc, mô tả, hashtag. Bộ kiểm bằng mã theo «3 nhà tù của Shorts»: câu đầu có con số và không chào hỏi, câu cuối lặp từ
+  câu đầu (vòng lặp), không CTA / thương hiệu thật, cảnh 1 cận người kể, mỗi cảnh ≥ 1 nhịp (câu dài ≥ 2), ≥ ¼ cảnh có phản ứng
+  người thứ hai, kẻ xấu xuất hiện ≥ ⅓, lia nhanh ≤ ⅓ và không liền nhau, 2–4 bối cảnh, ≥ ¼ cận, ≥ 1 toàn; sai thì viết lại ≤ 2
+  lượt. «Cửa» (chủ nhà, HOA, sếp, khách Karen, DMV, xe cũ…) xoay vòng không trùng 4 truyện gần nhất, người kể luân phiên.
+  Thời lượng cảnh lấy từ giọng đọc thật, không từ chữ.
+- **Kaggle CPU (C3, `rmvideo/cel/job.py`, `tts.py`)**: Kokoro-82M đọc từng câu (24 kHz, cắt im lặng) → dựng song song từng
+  cảnh (compose + hậu kỳ 9 bước + phụ đề ≤ 3 chữ, pipe thẳng vào ffmpeg) → lia nhanh 5 khung giữa cảnh → ghép tiếng
+  loudnorm −14 LUFS → kiểm bằng mã (30–95 s, 1080×1920, ≥ 90 % khung chuyển động, ≥ 10 đổi / 10 s) → `result.json`,
+  `cover.jpg`, `contact.jpg`, `report.json`. Đo 03/12 (truyện mẫu 22 câu, 71 s, 2.133 khung, 4 nhân): dựng 12,7 phút, bản ra
+  21 MB (nén cuối medium / crf 23 / tune animation; trước đó 408 MB). Chạy thử ở máy thường không cần model giọng:
+  `scripts/cel_story_demo.py --tts silent`.
+- **Kênh YouTube #3 + tự động (C4)**: `youtube.CHANNELS["cel"]` (`CEL_YT_REFRESH_TOKEN`, tiếng Anh, Film & Animation, KHÔNG
+  bao giờ khai «dành cho trẻ em»); chốt chặn «hai kết nối trỏ cùng một kênh» (1.13.1) xét từng cặp trong ba kênh. `cel_auto.py`
+  giống `kids_auto` nhưng chỉ YouTube: khung giờ `CEL_TIMES` theo múi `CEL_TZ` (mặc định 06:30 và 17:30 New York), làm trước
+  36 giờ, hẹn công khai đúng giờ, chuỗi lỗi / lỗi mạng xử lý như kênh bé, tự chạy lại khi một truyện làm tay xong tốt.
+  `CEL_LEARN`: điểm «cửa» theo lượt xem 24 h của kênh (đủ 4 video) đổi xác suất chọn cửa và vào lời nhắc viết truyện. Web: mục
+  🎞️ Hoạt hình cel (trạng thái, làm 1 truyện ngay, chạy một lượt, chạy lại sau lỗi, kết nối / thử / ngắt YouTube); lệnh chat +
+  console `cel`, `cel_now [cửa]`, `cel_tick`, `cel_resume`; `youtube cel`. Cài đặt nhóm 🎞️: `CEL_AUTO`, `CEL_TIMES`, `CEL_TZ`,
+  `CEL_CHANNEL_NAME`, `CEL_HASHTAGS`, `CEL_VOICE`, `CEL_SPEED`, `CEL_GEMINI_MODEL`, `CEL_GEMINI_REVISE_MODEL`, `CEL_LEARN`.
+- Mã dùng chung: `kaggle_worker.cel_spec` (không GPU, pip `kokoro soundfile`), `kaggle_job` rẽ nhánh kind «cel»; gói mã gửi
+  lên notebook (`kaggle_bundle.EXTRAS`) mang CẢ thư mục `rmvideo/cel` (nhân vật / bối cảnh nạp bằng importlib) nhưng CHỈ cho
+  việc cel — notebook bếp / bé giữ nguyên cỡ (648 KB, trần Kaggle 1 MB); `Mode.CEL`, `job_factory.cel`, `flow/cel.py`;
+  `storage` giữ file video đang chờ YouTube.
+- Rủi ro nói thẳng (kế hoạch mục 10): hình cắt dán có nét mực, không phải cel vẽ tay từng khung; chính sách YouTube về nội
+  dung sản xuất hàng loạt / giọng máy có thể ảnh hưởng kiếm tiền dù hình nguyên bản.
+
+## 1.15.0 — 🗑 Bỏ hẳn 📚 Video học từ sách giáo khoa; mở hướng 🎞 hoạt hình cel cho khán giả Mỹ (03/12/2026)
+
+Quyết định 03/12: «xoá hoàn toàn phần edu, thay bằng hoạt hình cel vẽ bằng code, chỉ đăng YouTube cho người xem Mỹ, tự động
+hoàn toàn như kênh bé, chạy trên CPU Kaggle».
+- Gỡ toàn bộ chế độ `edu` (1.14.0–1.14.1): `rmvideo/edu/`, `edu_auto.py`, `rmvideo/app/flow/edu.py`, `routes_edu.py`,
+  `Mode.EDU`, nhóm cài đặt 📚 (`EDU_*`), mục 📚 Video học trên web, lệnh console `edu` / `edu_now` / `edu_scan`, notebook
+  `rmvideo-edu`, thư viện `pymupdf`, `docs/KE_HOACH_SGK_VIDEO.md`. Sách PDF đã tải lên (`edu_books/`), `cache/edu/`,
+  `edu_auto.json` không còn được đọc: xoá tay nếu muốn lấy lại chỗ. Mã vẫn nằm trong lịch sử git (commit 1.14.x) nếu cần
+  lấy lại. `vi_text` đọc km² / số La Mã giữ nguyên (vô hại).
+- Kế hoạch kênh mới: `docs/KE_HOACH_HOAT_HINH_CEL.md`. Bản dựng thử 10 giây: `rmvideo/cel/` (xem tài liệu).
+
 ## 1.14.1 — 📚 Tải sách lớn lên được (02/12/2026)
 
 - Sửa lỗi «413 Request Entity Too Large» (nginx trước bot trên Botkeep chặn body lớn) khi tải PDF sách scan ~50MB ở mục

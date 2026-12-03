@@ -51,8 +51,8 @@ class Cmd:
     aliases: tuple[str, ...] = ()
 
 
-GROUPS = ("Chung", "🤖 Tự động đăng (kênh bếp)", "🧸 Truyện bé", "📚 Video học", "🎵 Nhạc nền", "▶️ YouTube", "🎵 TikTok", "☁️ Kaggle",
-          "🔧 Bảo trì")
+GROUPS = ("Chung", "🤖 Tự động đăng (kênh bếp)", "🧸 Truyện bé", "🎞️ Hoạt hình cel", "🎵 Nhạc nền", "▶️ YouTube", "🎵 TikTok",
+          "☁️ Kaggle", "🔧 Bảo trì")
 REGISTRY: dict[str, Cmd] = {}
 _ALIAS: dict[str, str] = {}
 MAX_CHUNK = 3500                 # Telegram ≤ 4096 ký tự / tin, Zoom ~4000: cắt dài thành nhiều tin
@@ -172,11 +172,17 @@ def _background(ctx: Ctx, label: str, work: Callable[[Callable[[str], None]], Aw
     return f"⏳ Đã bắt đầu {label} (chạy nền, xong bot nhắn lại vào đây)."
 
 
-def _channels(args: str, default: tuple[str, ...] = ("cook", "kids")) -> tuple[str, ...]:
-    """«be» / «kids» / «truyen» -> kênh bé; «bep» / «cook» / «nau» -> kênh bếp; không ghi -> default."""
+YT_CHANNELS = ("cook", "kids", "cel")
+
+
+def _channels(args: str, default: tuple[str, ...] = ("cook", "kids"),
+              allowed: tuple[str, ...] = ("cook", "kids")) -> tuple[str, ...]:
+    """«be» / «kids» / «truyen» -> kênh bé; «bep» / «cook» / «nau» -> kênh bếp; «cel» / «hoathinh» / «toon» -> kênh hoạt hình
+    (1.16.0, chỉ YouTube: allowed=YT_CHANNELS; lệnh TikTok không nhận); không ghi (hoặc kênh không được phép) -> default."""
     w = set(re.findall(r"\w+", _plain(args)))
-    out = tuple(ch for ch, keys in (("cook", {"bep", "cook", "nau"}), ("kids", {"be", "kids", "kid", "truyen", "tre"}))
-                if w & keys)
+    out = tuple(ch for ch, keys in (("cook", {"bep", "cook", "nau"}), ("kids", {"be", "kids", "kid", "truyen", "tre"}),
+                                    ("cel", {"cel", "hoathinh", "hoat", "toon", "toons", "us", "my"}))
+                if w & keys and ch in allowed)
     return out or default
 
 
@@ -322,35 +328,6 @@ async def _kids_now(args: str, ctx: Ctx) -> str:
     return f"🧸 Đã xếp job #{job.id}: {job.title_hint}"
 
 
-@cmd("edu", "📚 Video học", "Trạng thái video học (sách, bài, video đã làm)", aliases=("edu_status", "hoc"))
-async def _edu(args: str, ctx: Ctx) -> str:
-    import edu_auto
-    return edu_auto.status_text()
-
-
-@cmd("edu_now", "📚 Video học", "Làm ngay 1 video học (không tự đăng; xong báo link tải)", args="<sách> <bài> [ý]",
-     aliases=("hoc_moi",))
-async def _edu_now(args: str, ctx: Ctx) -> str:
-    import edu_auto
-    from rmvideo.edu import pdf
-    parts = args.split()
-    if len(parts) < 2 or not parts[1].isdigit():
-        slugs = ", ".join(b["slug"] for b in pdf.books()) or "(chưa có sách)"
-        return f"Cú pháp: edu_now <sách> <bài> [ý]. Sách trong kho: {slugs}"
-    idea = int(parts[2]) - 1 if len(parts) > 2 and parts[2].isdigit() else None
-    job = edu_auto.make_now(parts[0], int(parts[1]), idea, "tg" if ctx.source == "tg" else "web", chat_id=ctx.chat_id)
-    return f"📚 Đã xếp job #{job.id}: {job.title_hint}"
-
-
-@cmd("edu_scan", "📚 Video học", "Quét mục lục sách (Gemini đọc trang mục lục)", args="<sách>")
-async def _edu_scan(args: str, ctx: Ctx) -> str:
-    from rmvideo.edu import reader
-    meta = await reader.scan_toc(args.strip())
-    ls = meta.get("lessons") or []
-    return f"📚 «{meta.get('title')}»: {len(ls)} bài\n" + "\n".join(
-        f"  bài {x['no']}: {x['title']} (tr. PDF {x['page'] + 1})" for x in ls)
-
-
 @cmd("kids_tick", "🧸 Truyện bé", "Chạy ngay một lượt tự động (làm truyện cho khung giờ sắp tới)")
 async def _kids_tick(args: str, ctx: Ctx) -> str:
     import kids_auto
@@ -361,6 +338,35 @@ async def _kids_tick(args: str, ctx: Ctx) -> str:
 async def _kids_resume(args: str, ctx: Ctx) -> str:
     import kids_auto
     return "🧸 " + await kids_auto.resume()
+
+
+# ---------------- 🎞️ Hoạt hình cel ----------------
+
+@cmd("cel", "🎞️ Hoạt hình cel", "Trạng thái kênh hoạt hình cel (lịch giờ Mỹ, YouTube, số liệu theo cửa)",
+     aliases=("cel_status", "hoathinh"))
+async def _cel(args: str, ctx: Ctx) -> str:
+    import cel_auto
+    return cel_auto.status_text()
+
+
+@cmd("cel_now", "🎞️ Hoạt hình cel", "Làm ngay 1 truyện hoạt hình (không tự đăng; thêm tên cửa để ép, vd landlord_rent)",
+     args="[cửa]", aliases=("hoathinh_moi",))
+async def _cel_now(args: str, ctx: Ctx) -> str:
+    import cel_auto
+    job = cel_auto.make_now("tg" if ctx.source == "tg" else "web", chat_id=ctx.chat_id, door=args.strip())
+    return f"🎞️ Đã xếp job #{job.id}: {job.title_hint}"
+
+
+@cmd("cel_tick", "🎞️ Hoạt hình cel", "Chạy ngay một lượt tự động (làm truyện cho khung giờ Mỹ sắp tới)")
+async def _cel_tick(args: str, ctx: Ctx) -> str:
+    import cel_auto
+    return "🎞️ " + (await cel_auto.tick(force=True) or "không có việc gì để làm")
+
+
+@cmd("cel_resume", "🎞️ Hoạt hình cel", "Chạy lại hoạt hình cel sau khi dừng vì lỗi")
+async def _cel_resume(args: str, ctx: Ctx) -> str:
+    import cel_auto
+    return "🎞️ " + await cel_auto.resume()
 
 
 @cmd("kids_fb_test", "🧸 Truyện bé", "Thử token Fanpage truyện bé")
@@ -455,19 +461,20 @@ async def _bgm_kaggle(args: str, ctx: Ctx) -> str:
 
 # ---------------- ▶️ YouTube ----------------
 
-@cmd("youtube", "▶️ YouTube", "Trạng thái YouTube (thêm «be» / «bep» để xem một kênh)", args="[be|bep]",
+@cmd("youtube", "▶️ YouTube", "Trạng thái YouTube (thêm «be» / «bep» / «cel» để xem một kênh)", args="[be|bep|cel]",
      aliases=("yt",))
 async def _youtube(args: str, ctx: Ctx) -> str:
     from rmvideo.app import youtube
-    return "\n\n".join(f"{youtube.CHANNELS[ch]['vi']}:\n" + "\n".join(youtube.status_lines(ch)) for ch in _channels(args))
+    return "\n\n".join(f"{youtube.CHANNELS[ch]['vi']}:\n" + "\n".join(youtube.status_lines(ch))
+                       for ch in _channels(args, YT_CHANNELS, YT_CHANNELS))
 
 
-@cmd("youtube_test", "▶️ YouTube", "Thử kết nối YouTube (kênh tiếp tục chạy nếu đang dừng)", args="[be|bep]",
+@cmd("youtube_test", "▶️ YouTube", "Thử kết nối YouTube (kênh tiếp tục chạy nếu đang dừng)", args="[be|bep|cel]",
      aliases=("yt_check",))
 async def _youtube_test(args: str, ctx: Ctx) -> str:
     from rmvideo.app import youtube
     out = []
-    for ch in _channels(args):
+    for ch in _channels(args, YT_CHANNELS, YT_CHANNELS):
         vi = youtube.CHANNELS[ch]["vi"]
         try:
             out.append(f"✅ YouTube {vi}: kênh «{await youtube.check(ch)}»")

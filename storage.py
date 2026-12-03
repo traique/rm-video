@@ -174,10 +174,12 @@ def _held(d: dict, waiting: set) -> str:
         return "video đang chờ đăng YouTube / gửi gói TikTok"
     try:
         import autopost
+        import cel_auto
         import kids_auto
         if ((autopost.load_state().get("pending") or {}).get("job") == jid
-                or (kids_auto.load_state().get("pending") or {}).get("job") == jid):
-            return "video đang chờ tự động đăng Fanpage"
+                or (kids_auto.load_state().get("pending") or {}).get("job") == jid
+                or (cel_auto.load_state().get("pending") or {}).get("job") == jid):
+            return "video đang chờ tự động đăng Fanpage / YouTube"
     except Exception as e:
         logging.warning("Không đọc được trạng thái tự động đăng: %s", str(e)[:120])
         return "không kiểm được trạng thái tự động đăng"

@@ -6,6 +6,10 @@ hỏng TRÊN KAGGLE, lúc chạy, rồi job lặng lẽ lùi về Botkeep (chậ
 
 Module trong OPTIONAL cố ý KHÔNG gửi (nặng, không cài trên Kaggle); nơi import chúng phải bắt ImportError
 (tests/test_kaggle_bundle.py kiểm điều này).
+
+EXTRAS (1.16.0): gói chỉ gửi khi việc cần — `rmvideo/cel` (hoạt hình cel) nặng ~140 KB mã, nạp nhân vật / bối cảnh bằng
+importlib (AST không thấy) nên gửi CẢ thư mục, và chỉ cho việc kind «cel»: notebook việc bếp / bé giữ nguyên cỡ (giới hạn
+Kaggle 1 MB; gói tham chiếu giọng clone đã chiếm phần lớn chỗ còn lại).
 """
 from __future__ import annotations
 
@@ -23,9 +27,12 @@ OPTIONAL = {
     "offline": "gói offline (sherpa-onnx, model Piper/Spleeter) không cài trên Kaggle; core_video bắt ImportError",
 }
 DIRS = ("capcut_tts_api",)                          # gói đóng kèm: gửi cả thư mục (dữ liệu json + mã)
-ASSETS = ("assets/BeVietnamPro-ExtraBold.ttf",      # font chữ hook / tiêu đề
-          "rmvideo/kids/data.json",                  # truyện bé: nhân vật, bài học, kho từ (rmvideo/kids/story.py)
-          "rmvideo/edu/scene.html")                  # video học: mẫu cảnh HTML (rmvideo/edu/frames.py)
+ASSETS = ("assets/BeVietnamPro-ExtraBold.ttf",      # font chữ hook / tiêu đề + phụ đề cel
+          "rmvideo/kids/data.json")                  # truyện bé: nhân vật, bài học, kho từ (rmvideo/kids/story.py)
+# gói gửi theo yêu cầu: tên -> (gói chấm, thư mục, tài nguyên kèm). kaggle_worker.bundle_b64(spec) chọn theo spec.
+EXTRAS: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "cel": ("rmvideo.cel", "rmvideo/cel", ("rmvideo/cel/data.json",)),   # hoạt hình cel: dàn nhân vật, bối cảnh, cửa
+}
 
 
 def _root_modules(root: str) -> set[str]:
@@ -61,12 +68,26 @@ def _imported_names(path: str, module: str) -> set[str]:
     return out
 
 
-@functools.lru_cache(maxsize=4)
-def files(root: str = ROOT) -> tuple[str, ...]:
-    """Đường dẫn tương đối (từ gốc repo) của mọi tệp .py cần gửi, đã sắp xếp."""
+def _dir_py(root: str, rel_dir: str) -> list[str]:
+    out = []
+    for base, _, names in os.walk(os.path.join(root, rel_dir)):
+        if "__pycache__" in base:
+            continue
+        out += [os.path.relpath(os.path.join(base, f), root) for f in sorted(names) if f.endswith(".py")]
+    return out
+
+
+@functools.lru_cache(maxsize=8)
+def files(root: str = ROOT, extras: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """Đường dẫn tương đối (từ gốc repo) của mọi tệp .py cần gửi, đã sắp xếp. extras: tên gói trong EXTRAS gửi kèm (cả
+    thư mục); gói EXTRAS không được yêu cầu thì import tới nó bị bỏ qua (mã import nó chỉ chạy cho việc tương ứng)."""
     roots = _root_modules(root)
+    skip = tuple(dotted for k, (dotted, _d, _a) in EXTRAS.items() if k not in extras)
     picked: set[str] = set()
     todo: list[tuple[str, str]] = [(ENTRY + ".py", ENTRY)]
+    for ex in extras:
+        _dotted, rel_dir, _a = EXTRAS[ex]
+        todo += [(f, f[:-3].replace("/", ".").removesuffix(".__init__")) for f in _dir_py(root, rel_dir)]
     while todo:
         rel, mod = todo.pop()
         if rel in picked:
@@ -75,6 +96,8 @@ def files(root: str = ROOT) -> tuple[str, ...]:
         for name in _imported_names(os.path.join(root, rel), mod):
             top = name.split(".")[0]
             if top in OPTIONAL or top in DIRS:
+                continue
+            if any(name == d or name.startswith(d + ".") for d in skip):
                 continue
             if top in roots and "." not in name:
                 todo.append((top + ".py", top))
@@ -88,9 +111,11 @@ def files(root: str = ROOT) -> tuple[str, ...]:
     return tuple(sorted(picked))
 
 
-def members(root: str = ROOT) -> list[str]:
-    """Mọi tệp trong zip: mã .py + thư mục đóng kèm + tài nguyên."""
-    out = list(files(root)) + list(ASSETS)
+def members(root: str = ROOT, extras: tuple[str, ...] = ()) -> list[str]:
+    """Mọi tệp trong zip: mã .py + thư mục đóng kèm + tài nguyên (+ tài nguyên của gói extras)."""
+    out = list(files(root, extras)) + list(ASSETS)
+    for k in extras:
+        out += list(EXTRAS[k][2])
     for d in DIRS:
         for base, _, names in os.walk(os.path.join(root, d)):
             if "__pycache__" in base:
@@ -99,9 +124,9 @@ def members(root: str = ROOT) -> list[str]:
     return out
 
 
-def build_b64(root: str = ROOT) -> str:
+def build_b64(root: str = ROOT, extras: tuple[str, ...] = ()) -> str:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for rel in members(root):
+        for rel in members(root, extras):
             z.write(os.path.join(root, rel), rel)
     return base64.b64encode(buf.getvalue()).decode()

@@ -16,7 +16,7 @@ class Mode(StrEnum):
     PHOTO = "photo"            # 📸 ảnh + nhạc
     DOWNLOAD = "download"      # ⬇️ chỉ tải về
     KIDS = "kids"              # 🧸 truyện bé: không có nguồn, model trên Kaggle tự viết truyện + vẽ ảnh (1.1.0)
-    EDU = "edu"                # 📚 video học: bài trong sách giáo khoa (PDF) -> Gemini viết kịch bản theo mẫu cảnh -> Kaggle dựng (1.14.0)
+    CEL = "cel"                # 🎞️ hoạt hình cel: Gemini viết truyện Mỹ trên Botkeep, Kaggle CPU đọc Kokoro + vẽ bằng mã (1.16.0)
 
     @property
     def narrated(self) -> bool:
