@@ -99,6 +99,9 @@ class GeminiBackend:
         prompt = "\n\n".join(m["content"] for m in messages)
         model = self.model_for(role)
         alt = self.revise_model if model == self.model else self.model
+        if not alt or alt == model:                 # 1.18.1: nháp và sửa cùng một model (mặc định mới): dự phòng chung
+            import prompt_engine
+            alt = next((m for m in prompt_engine.fallback_models() if m != model and not is_down(m)), "")
         if is_down(model) and alt and alt != model and not is_down(alt):
             self.log(f"Truyện bé: {model} vừa quá tải, lượt {role} dùng {alt}")
             return self._ask(alt, prompt, schema, role)

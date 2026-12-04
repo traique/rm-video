@@ -400,11 +400,11 @@ Cài một lần:
    giữ chỗ. Dựng xong mà tải / kiểm kết quả lỗi tạm (mạng đứt, máy chủ bot quá tải) cũng giữ chỗ và thu lại sau 5, 10, 30 phút. Nhạc nền do Lyria tạo trên Kaggle (`bgm_kaggle`, xem phần nhạc bếp) vì mạng Botkeep không theo kịp luồng Lyria.
 
 Ai viết: `KIDS_LLM_PROVIDER=auto` (mặc định) = **Gemini viết ngay trên Botkeep**, hai model theo vai (`rmvideo/kids/writer.py`):
-bản nháp = `KIDS_GEMINI_MODEL` (mặc định **gemini-4-hydrogen**, free tier, mức suy nghĩ `KIDS_GEMINI_THINKING=low`; đo 19/11: đạt
-bộ kiểm ngay lượt đầu, 10–20 giây, truyện có hài, có hỏi bé, điệp khúc đảo đúng chỗ — hơn hẳn flash-lite), viết lại theo lỗi và
-lượt tự soát = `KIDS_GEMINI_REVISE_MODEL` (mặc định gemini-3.5-flash-lite, hạn mức free rộng). Hạn mức free mỗi ngày của model lớn
-nhỏ (Google không công bố) nên Hydrogen chỉ dùng 1 lượt/truyện; model của vai quá tải / hết lượt thì model kia làm thay, cả hai
-lỗi thì Qwen trên Kaggle viết. Viết lại theo lỗi là **sửa bản nháp trước** (lời nhắc kèm bản nháp + lỗi), nên cái hay của
+bản nháp = `KIDS_GEMINI_MODEL` (mặc định **gemini-3.5-flash-lite** từ 1.18.1, free tier ~500 lượt/ngày; trước đó là
+gemini-4-hydrogen — viết hay hơn nhưng 12/2026 báo 503 quá tải liên tục; gemini-3.8-flash viết kỹ hơn nhưng free chỉ ~20
+lượt/ngày; model Gemini 4 nhận mức suy nghĩ `KIDS_GEMINI_THINKING=low`), viết lại theo lỗi và lượt tự soát =
+`KIDS_GEMINI_REVISE_MODEL` (mặc định gemini-3.5-flash-lite). Model của vai quá tải / hết lượt thì model kia làm thay (hai vai
+cùng một model thì các model dự phòng `GEMINI_FALLBACK_MODELS`), vẫn lỗi thì Qwen trên Kaggle viết. Viết lại theo lỗi là **sửa bản nháp trước** (lời nhắc kèm bản nháp + lỗi), nên cái hay của
 Hydrogen giữ nguyên; truyện tối đa 200 chữ (trên 215 là lỗi chặn vì video không vừa 88 giây). Truyện đi theo việc sang Kaggle nên Kaggle bỏ hẳn bước tải và chạy Qwen (nhanh hơn ~5 phút).
 `gemini` = bắt buộc Gemini; `qwen` = chỉ Qwen trên Kaggle. Gemma 4 trên Gemini API đã thử (19/11): 31B báo quá tải liên tục, không
 dùng.
@@ -522,12 +522,15 @@ giờ GPU, không model riêng). Kế hoạch, lý do, «3 nhà tù của Shorts
   (chủ nhà, sếp) / Brenda (HOA, khách «Karen»), bạn Sam (thợ máy). Cùng một rig, 3 góc nhìn, 5 biểu cảm, 36 tư thế; 9 bối cảnh
   3 lớp parallax. Hồ sơ nhân vật, «cửa» (kiểu truyện) ở `rmvideo/cel/data.json`.
 - **Luồng**: `cel_auto` thấy còn khung giờ Mỹ trống → Gemini viết truyện trên Botkeep theo 3 bước (1.18.0): **viết lời** (luật
-  «chuỗi chứ không liệt kê», lọc cụm «giọng AI»), **biên tập viên** đọc lại như người xem lần đầu rồi sửa (bản sửa không qua bộ
-  kiểm thì giữ bản nháp), **dựng cảnh** cho lời đã chốt (mỗi câu một cảnh); mỗi bước kiểm bằng mã, viết lại ≤ 2 lượt → một
+  «chuỗi chứ không liệt kê», lọc cụm «giọng AI»), **biên tập viên** đọc lại như người xem lần đầu rồi sửa (tiêu đề mới hỏng thì giữ
+  tiêu đề nháp; lời sửa còn lỗi thì sửa lại một lượt, vẫn lỗi thì giữ bản nháp), **dựng cảnh** cho lời đã chốt (mỗi câu một
+  cảnh); mỗi bước kiểm bằng mã, viết lại ≤ 2 lượt. Model: `CEL_GEMINI_MODEL` (trống = `KIDS_GEMINI_MODEL`, mặc định
+  gemini-3.5-flash-lite), quá tải thì `CEL_GEMINI_REVISE_MODEL`, `GEMINI_MODEL`, rồi `GEMINI_FALLBACK_MODELS` → một
   phiên Kaggle CPU đọc Kokoro từng câu, dựng ~2.000 khung song song, ghép tiếng + tiếng hiệu ứng, −14 LUFS, kiểm → tải về
   (~20 MB) → xếp YouTube hẹn công khai đúng giờ. Đo 03/12: truyện 71 s dựng 12,7 phút trên 4 nhân.
 - **Tiếng hiệu ứng** (`CEL_SFX=1`, 1.18.0): tổng hợp bằng NumPy (`rmvideo/cel/sfx.py`, không tệp tải về nên không lo bản
-  quyền): Gemini gắn ding / stamp / thud / pop / paper / cash cho tối đa 5 cảnh, tiếng vang đúng nhịp đổi tư thế đầu của
+  quyền): Gemini gắn ding / stamp / thud / pop / paper / cash cho tối đa 5 cảnh (gắn thừa thì bot giữ 5
+  tiếng rải đều, gồm tiếng đầu và cuối), tiếng vang đúng nhịp đổi tư thế đầu của
   cảnh, nằm dưới giọng 6 dB (nhỏ thêm khi đang có lời); lia nhanh tự có «vút». `report.json` ghi từng tiếng và mốc giây.
 - **Bật kênh**: Cài đặt → 🔑 có `YT_CLIENT_ID` / `YT_CLIENT_SECRET` như hai kênh kia → mục 🎞️ Hoạt hình cel trên web bấm
   «▶️ Kết nối YouTube kênh hoạt hình» (chọn kênh YouTube RIÊNG) → «🎞️ Làm 1 truyện ngay» (hoặc lệnh `cel_now`, thêm tên cửa

@@ -580,6 +580,11 @@ def test_gemini_backend_routing(monkeypatch):
     be2 = writer.GeminiBackend("boom", revise_model="gemini-3.5-flash-lite")           # model viết quá tải -> model sửa viết thay
     assert be2.chat(msgs, {"type": "object"}) == '{"ok": 1}' and be2.used == [("draft", "boom"), ("draft", "gemini-3.5-flash-lite")]
     assert writer.GeminiBackend("solo").model_for("revise") == "solo"
+    # 1.18.1: nháp và sửa cùng một model (mặc định mới gemini-3.5-flash-lite): quá tải thì sang model dự phòng chung
+    monkeypatch.setattr(config, "GEMINI_FALLBACK_MODELS", "boom,gemini-3.1-flash-lite")
+    monkeypatch.setattr(prompt_engine, "_BUSY", {})
+    be3 = writer.GeminiBackend("boom", revise_model="boom")
+    assert be3.chat(msgs, {"type": "object"}) == '{"ok": 1}' and be3.used == [("draft", "boom"), ("draft", "gemini-3.1-flash-lite")]
 
     async def bad(prompt, **kw):
         raise RuntimeError("400 INVALID_ARGUMENT")

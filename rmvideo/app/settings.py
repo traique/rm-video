@@ -742,9 +742,11 @@ SCHEMA: tuple[Setting, ...] = (
       options=(("auto", "Gemini trên Botkeep (1 lượt gọi/truyện, +1 mỗi lần viết lại); lỗi thì Qwen trên Kaggle — mặc định"),
                ("gemini", "Chỉ Gemini (không có key / lỗi thì job lỗi)"),
                ("qwen", "Chỉ Qwen trên Kaggle (không dùng Gemini)")), choices=("auto", "gemini", "qwen")),
-    S("KIDS_GEMINI_MODEL", "gemini-4-hydrogen", "kids", "Model Gemini viết nháp truyện bé",
-      help="Gemini 4 Hydrogen (free tier, ra 12/11) viết hay hơn flash-lite rõ; hạn mức free mỗi ngày của model lớn nhỏ, chỉ "
-           "dùng cho bản nháp (1 lượt/truyện). Trống = GEMINI_MODEL như kênh bếp. Quá tải / hết lượt thì model sửa viết thay.",
+    S("KIDS_GEMINI_MODEL", "gemini-3.5-flash-lite", "kids", "Model Gemini viết nháp truyện bé",
+      help="Cũng là model viết truyện hoạt hình khi CEL_GEMINI_MODEL trống. 1.18.1: mặc định gemini-3.5-flash-lite (free tier "
+           "~500 lượt/ngày) thay gemini-4-hydrogen (503 quá tải liên tục 12/2026); gemini-3.8-flash viết kỹ hơn nhưng free chỉ "
+           "~20 lượt/ngày, 5 lượt/phút. Trống = GEMINI_MODEL như kênh bếp. Quá tải / hết lượt thì model sửa rồi các model dự "
+           "phòng (GEMINI_FALLBACK_MODELS) viết thay.",
       validate=_max_len("KIDS_GEMINI_MODEL", 60)),
     S("KIDS_GEMINI_REVISE_MODEL", "gemini-3.5-flash-lite", "kids", "Model Gemini sửa / soát truyện bé",
       help="Viết lại theo lỗi bộ kiểm và lượt tự soát (hạn mức free rộng, 2-3 giây). Trống = cùng model viết nháp.",
