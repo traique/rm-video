@@ -5,6 +5,50 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.18.4 — Hoạt hình cel: phụ đề khớp giọng, máy đẩy / kéo luôn chuyển động, không bỏ video vì hụt chỉ số nhịp hình (05/12/2026)
+
+- Sửa phụ đề trễ dần so với giọng: video job #53 (58 s) tới cuối thì phụ đề chậm giọng khoảng 15 giây. Giờ phụ đề mỗi câu
+  nằm gọn trong lúc đọc câu đó.
+- Sửa phụ đề tràn ra ngoài hai mép khung («employment was terminated»): thẻ quá rộng tách đôi, từ quá dài thu chữ cho vừa.
+- Cảnh máy đẩy vào / kéo ra giờ trôi ngang nhẹ, hình luôn chuyển động (trước đây cảnh rộng gần như đứng yên).
+- Video đã dựng xong không còn bị bỏ chỉ vì nhịp hình hụt mục tiêu (job #53: 89 % khung chuyển động, mục tiêu 90 %); chỉ ghi
+  chú. Video đơ thật (dưới 75 %) vẫn bị bỏ.
+
+Log 04/12 23:32 (1.18.3 trên Botkeep), job #53 «Dale vs Mr. Haskett»: lần đầu đi trọn đường. Gemini 3.5 flash-lite viết xong
+(503 nhiều lần, tự thử lại được); lời lượt 3 đạt; biên tập viên giữ bản nháp (bản sửa thêm lỗi câu kết); cảnh lượt 3 đạt.
+Kaggle CPU tài khoản cel: Kokoro 0.9.4 cài + đọc 19 câu trong 81 s (sửa của 1.18.2 chạy đúng), dựng 1755 khung trong 683 s,
+rồi «video không đạt kiểm: chỉ 89% khung có chuyển động (cần ≥ 90%)» — video 58,5 s, 14,9 đổi / 10 s bị bỏ sau 18,6 phút.
+
+Đo trên video thật của job #53 (tải `output.mp4` / `report.json` / `story.json` từ phiên Kaggle):
+- 193 / 1754 cặp khung «đứng yên» (chênh < 1/255): 161 nằm ở 4 cảnh máy đẩy / kéo — cảnh 1 (cận, đẩy) 31/101, cảnh 3 (cận,
+  đẩy) 45/119, cảnh 12 (rộng, đẩy) 54/67, cảnh 19 (cận, kéo) 31/85. Cảnh máy lia (drift) gần như 0. Đẩy chỉ có zoom (rộng
+  0,96 → 1,04 không trôi ngang; cận trôi 10 điểm ảnh) nên đổi dưới 1 điểm ảnh mỗi khung; hạt phim (3/255) bị bản nén mất; nhân
+  vật đang giữ tư thế giữa hai nhịp.
+- Phụ đề: `split_words` tách «Mr.», «a.m.» thành thẻ riêng; `cards_for` kéo thẻ ngắn tới `SUB_MIN` 1,1 s rồi DỒN mọi thẻ sau
+  (lời ~3 từ / giây → thẻ 3 từ ~1 s) → mỗi câu trễ thêm ~1,3 s, câu cuối (55,7 s) có thẻ ở 72–77 s, sau khi video hết; 63 / 67
+  thẻ tràn sang câu sau. `safe_violations` đã báo 2 thẻ rộng 1196 / 1046 px (khung 1080) trong notes nhưng không ai sửa.
+
+Thay đổi:
+- `rmvideo/cel/story.py` `_camera`: máy đẩy / kéo trôi ngang đều `PUSH_SPEED` (cận 15, trung 25, rộng 30 điểm ảnh thế giới /
+  giây ≈ 1 điểm ảnh màn hình mỗi khung), cân hai bên tâm, trần `PUSH_MAX` = quãng trôi của máy lia cùng cỡ (72 / 120 / 100) nên
+  không lộ mép bối cảnh xa hơn máy lia (lớp nền rộng hơn khung 160–210 điểm ảnh mỗi bên). Dựng lại 4 cảnh của job #53: cảnh 1
+  69 → 99 %, cảnh 3 56 → 97,5 %, cảnh 12 11 → 100 %, cảnh 19 58 → 100 %; khung đầu / cuối vẫn đúng bố cục.
+- `rmvideo/cel/subtitle.py`: `cards_for` chia thời gian TRONG cửa sổ của câu (đầu câu → đầu câu sau; câu cuối → hết video,
+  `job.py` truyền `end`): đủ chỗ thì thẻ ≥ `SUB_MIN`; không đủ thì gộp thẻ liền kề còn vừa bề rộng (`_merge`), rồi chia theo ký
+  tự với sàn min(`SUB_MIN`, cửa sổ / số thẻ) (`_spread`). Viết tắt (`_ABBR`: Mr., Mrs., Dr., a.m., p.m., U.S. …) không cắt thẻ.
+  Từ lẻ cuối câu gộp về thẻ trước (tới 4 từ) nếu vừa. Thẻ rộng hơn `SUB_FIT` (1080 − 2 × 90) tách đôi (`_fit`); một từ vẫn quá
+  rộng thì `Subtitler` thu chữ từng 2 px tới `SUB_SIZE_MIN` 56. `safe_violations` báo thẻ «nháy» < `SUB_FLASH` 0,5 s thay vì <
+  1,1 s. Job #53 dựng lại phụ đề: trễ đầu câu 0 s (cũ 15,1 s), 0 thẻ tràn câu sau (cũ 63), thẻ ngắn nhất 0,76 s, không vượt lề.
+- `rmvideo/cel/job.py` `qa`: trả (số đo, lỗi, cảnh báo). % khung động < 90 % và đổi / 10 s < 10 là cảnh báo (ghi vào notes
+  «nhịp hình dưới mục tiêu: …», `report.json` `warnings`, tin Telegram của job); chỉ dưới `MOTION_HARD` 75 % / `CHANGES_HARD` 5
+  (khung đơ, dựng hỏng) mới bỏ video. Thời lượng, cỡ khung, thiếu tiếng vẫn là lỗi.
+- Test mới `tests/test_cel_motion.py`: máy đẩy / kéo ≥ 0,9 điểm ảnh màn hình mỗi khung và không trôi xa hơn máy lia; số đo job
+  #53 (89 %, 14,9) là cảnh báo, khung đơ là lỗi; phụ đề tách thẻ rộng, thu từ dài; 19 câu đọc nhanh có «Mr.» / «a.m.» không
+  trễ, không tràn câu sau, không nháy. `tests/test_cel.py`: thẻ được ngắn hơn `SUB_MIN` khi câu đọc nhanh (giới hạn mới
+  `SUB_FLASH`), không tràn sang câu sau.
+
+**Cần làm khi cập nhật lên Botkeep**: không. Gõ `cel_now` để thử.
+
 ## 1.18.3 — Hoạt hình cel: giữ lượt viết tốt nhất, không bỏ truyện vì lượt viết lại tệ hơn (04/12/2026)
 
 - Sửa truyện hoạt hình bị bỏ dù đã có bản dùng được (job #52): Gemini viết lại tối đa 3 lượt, giờ bot lấy lượt ít lỗi nhất

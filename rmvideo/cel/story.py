@@ -874,29 +874,40 @@ def est_seconds(st: dict) -> float:
 
 # ------------------------------------------------------------------------------------------------ JSON -> Shot
 
+# Máy đẩy / kéo trôi ngang đều theo cỡ cảnh (điểm ảnh thế giới / giây; nhân zoom 2,2 / 1,26 / 1,0 ≈ 1 điểm ảnh màn hình mỗi
+# khung ở 30 fps), cân hai bên tâm. 1.18.4 (job #53, 04/12): đẩy chỉ có zoom (cảnh rộng 0,96 -> 1,04, không trôi ngang) đổi
+# dưới 1 điểm ảnh mỗi khung, hạt phim bị nén mất, nhân vật đang giữ tư thế -> bộ kiểm thấy «đứng yên»: cảnh rộng 11 % khung
+# động, cận 56-69 %, cả video 89 % (cần 90 %) bị bỏ sau 15 phút dựng. Máy lia (drift) trôi 72-120 điểm ảnh nên luôn ~100 %.
+# Trần PUSH_MAX = quãng trôi của máy lia cùng cỡ cảnh: máy đẩy không bao giờ lộ mép bối cảnh xa hơn máy lia vẫn dùng.
+PUSH_SPEED = {"close_up": 15.0, "medium": 25.0, "wide": 30.0}
+PUSH_MAX = {"close_up": 72.0, "medium": 120.0, "wide": 100.0}
+
+
 def _camera(size: str, move: str, focus: tuple[float, float], dur: float, flip: bool) -> Callable[[float], Cam]:
     fx, fy = focus
+    key = size if size in PUSH_SPEED else "wide"
+    dx = min(PUSH_SPEED[key] * dur, PUSH_MAX[key])
     if size == "close_up":
         hx, hy = fx + (-24 if flip else 24), fy - 470                       # tâm mặt
         if move == "push_in":
-            return lambda t: push(t, dur, 2.05, 2.30, cx=hx, cy=hy, dx=10, dy=-4)
+            return lambda t: push(t, dur, 2.05, 2.30, cx=hx - dx / 2, cy=hy, dx=dx, dy=-4)
         if move == "pull_out":
-            return lambda t: push(t, dur, 2.30, 2.08, cx=hx, cy=hy, dx=-8, dy=4)
+            return lambda t: push(t, dur, 2.30, 2.08, cx=hx + dx / 2, cy=hy, dx=-dx, dy=4)
         d = 36 if move == "drift_right" else -36
         return lambda t: drift(t, dur, hx - d, hx + d, y=hy, zoom=2.12, zoom_to=2.22)
     if size == "medium":
         hx, hy = fx, fy - 260
         if move == "push_in":
-            return lambda t: push(t, dur, 1.20, 1.32, cx=hx, cy=hy, dx=12)
+            return lambda t: push(t, dur, 1.20, 1.32, cx=hx - dx / 2, cy=hy, dx=dx)
         if move == "pull_out":
-            return lambda t: push(t, dur, 1.32, 1.20, cx=hx, cy=hy, dx=-12)
+            return lambda t: push(t, dur, 1.32, 1.20, cx=hx + dx / 2, cy=hy, dx=-dx)
         d = 60 if move == "drift_right" else -60
         return lambda t: drift(t, dur, hx - d, hx + d, y=hy, zoom=1.22, zoom_to=1.30)
     hx, hy = 540.0, 1000.0
     if move == "push_in":
-        return lambda t: push(t, dur, 0.96, 1.04, cx=hx, cy=hy)
+        return lambda t: push(t, dur, 0.96, 1.04, cx=hx - dx / 2, cy=hy, dx=dx)
     if move == "pull_out":
-        return lambda t: push(t, dur, 1.04, 0.96, cx=hx, cy=hy)
+        return lambda t: push(t, dur, 1.04, 0.96, cx=hx + dx / 2, cy=hy, dx=-dx)
     d = 50 if move == "drift_right" else -50
     return lambda t: drift(t, dur, hx - d, hx + d, y=hy, zoom=1.0, zoom_to=0.96)
 
