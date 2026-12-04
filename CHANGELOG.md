@@ -5,6 +5,32 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.18.3 — Hoạt hình cel: giữ lượt viết tốt nhất, không bỏ truyện vì lượt viết lại tệ hơn (04/12/2026)
+
+- Sửa truyện hoạt hình bị bỏ dù đã có bản dùng được (job #52): Gemini viết lại tối đa 3 lượt, giờ bot lấy lượt ít lỗi nhất
+  thay vì chỉ xét lượt cuối.
+- Lượt viết lại gặp lỗi Gemini (503 quá tải…) thì dùng bản tốt nhất đã có, không bỏ truyện.
+- Câu kết không gọi lại câu đầu giờ là lỗi nhỏ: bot vẫn xin sửa, sửa không được thì vẫn làm video.
+
+Log 04/12 22:37 (1.18.2 trên Botkeep), job #52 «Maya vs Brenda — the store returns counter», chết sau 13 giây, chưa tới Kaggle:
+- Lượt 1: 15 câu (cần 18–34) + 4 câu 13–15 từ. Lượt 2: 21 câu, chỉ còn câu 21 dài 13 từ — lỗi nhỏ (`is_minor`, lệch ≤
+  `LINE_SLACK`), đã nhận được. Bot vẫn xin sửa (đúng: còn lỗi), lượt 3 rút câu 21 lại nhưng mất chữ gọi lại câu 1 → «the last
+  line must echo the first line's words (loop ending)». `_accept` chỉ xét lượt cuối nên ném «lời kể cel không đạt sau viết lại».
+
+Viết truyện (`rmvideo/cel/story.py`):
+- `_turns` trả bản tốt nhất: ít lỗi thật (không `is_minor`) nhất, rồi ít lỗi nhất, hoà thì giữ lượt trước; log «dùng bản lượt
+  N … các lượt sau không tốt hơn». Áp cho cả bước viết lời lẫn bước dựng cảnh. Bản tốt nhất còn lỗi thật thì vẫn báo lỗi như cũ.
+- `_turns`: lượt viết lại mà `_ask` lỗi (mọi model đều 503, JSON hỏng) thì dừng, dùng bản tốt nhất đã có; lượt đầu lỗi thì
+  vẫn ném lỗi gọi như cũ.
+- `is_minor`: thêm «the last line must echo the first line's words». Bộ kiểm vẫn báo nên Gemini vẫn được xin sửa; job Kaggle
+  (lọc `is_minor`) không từ chối lại.
+- Test (`tests/test_cel_write.py`): dựng lại job #52 (lượt 2 chỉ lỗi nhỏ, lượt 3 lỗi thật → nhận lượt 2); 503 ở lượt viết lại;
+  câu kết không gọi lại là lỗi nhỏ. Cả 3 test đỏ trên mã 1.18.2.
+
+Kokoro (1.18.2) chưa được thử thật vì job #52 chưa tới Kaggle.
+
+**Cần làm khi cập nhật lên Botkeep**: không. Sau khi cập nhật gõ `cel_now` để thử trọn một truyện (gồm đọc giọng Kokoro).
+
 ## 1.18.2 — Kokoro cài được trên Kaggle Python 3.13: video hoạt hình đọc được giọng (04/12/2026)
 
 - Sửa job hoạt hình chết trên Kaggle «No module named 'kokoro'» (job #51): Kaggle đã lên Python 3.13 mà Kokoro bản mới ghi

@@ -167,3 +167,60 @@ def test_sfx_names_are_checked():
         s.pop("sfx")
     assert {s["sfx"] for s in story._parse(old)["shots"]} == {"none"}       # kịch bản cũ (chưa có sfx) vẫn đạt
     assert story.problems(story._parse(old)) == []
+
+
+def _long_line(ex: dict, i: int = 8, n: int = 13) -> dict:
+    """Lời mẫu có câu i dài n từ (13 = lỗi nhỏ, nhận được ở lượt cuối)."""
+    st = copy.deepcopy(_lines(ex))
+    st["narration"][i] = " ".join(["word"] * n)
+    return st
+
+
+def test_best_rewrite_turn_is_kept_when_a_later_turn_is_worse(monkeypatch):
+    """Job #52 (04/12): lượt 2 chỉ còn một câu 13 từ (lỗi nhỏ) nhưng lượt 3 thiếu câu — trước đây chỉ xét lượt cuối nên bỏ
+    cả truyện «lời kể cel không đạt sau viết lại». Giờ giữ lượt tốt nhất (ít lỗi thật nhất)."""
+    ex = story.example_story()
+    few = dict(_lines(ex), narration=ex["narration"][:15])                    # 15 câu: lỗi thật
+    ok = _long_line(ex)
+    g = FakeGemini(monkeypatch, lines=[few, ok, few], edit=[RuntimeError("503 overloaded")], shots=[{"shots": ex["shots"]}])
+    logs: list[str] = []
+    st = asyncio.run(story.write(_brief(ex), models=("m",), log=logs.append))
+    assert g.labels() == ["Lời kể cel"] * 3 + ["Biên tập cel", "Cảnh cel"]
+    assert st["narration"] == ok["narration"] and len(st["minor"]) == 1
+    assert st["minor"][0].startswith("line 9 must be 3-12 words (got 13)")
+    assert any("dùng bản lượt 2" in s for s in logs) and any("lỗi nhỏ" in s for s in logs)
+    assert [e for e in story.problems(st) if not story.is_minor(e)] == []      # job Kaggle cũng nhận
+
+
+def test_gemini_error_on_a_rewrite_keeps_the_best_turn(monkeypatch):
+    """Lượt viết lại gặp 503 / JSON hỏng: dùng bản tốt nhất đã có thay vì bỏ truyện; lượt đầu lỗi thì vẫn báo lỗi gọi."""
+    ex = story.example_story()
+    ok = _long_line(ex)
+    g = FakeGemini(monkeypatch, lines=[ok, RuntimeError("503 UNAVAILABLE")], edit=[RuntimeError("503")],
+                   shots=[{"shots": ex["shots"]}])
+    logs: list[str] = []
+    st = asyncio.run(story.write(_brief(ex), models=("m",), log=logs.append))
+    assert g.labels() == ["Lời kể cel", "Lời kể cel", "Biên tập cel", "Cảnh cel"]
+    assert st["narration"] == ok["narration"] and st["minor"]
+    assert any("lượt 2: lỗi gọi Gemini" in s and "dùng bản lượt 1" in s for s in logs)
+    FakeGemini(monkeypatch, lines=[RuntimeError("503 UNAVAILABLE")], edit=[_lines(ex)], shots=[{"shots": ex["shots"]}])
+    with pytest.raises(RuntimeError, match="503 UNAVAILABLE"):
+        asyncio.run(story.write(_brief(ex), models=("m",), log=lambda s: None))
+    bad = dict(_lines(ex), narration=ex["narration"][:15])                  # lỗi thật + Gemini lỗi: vẫn báo lỗi thật
+    FakeGemini(monkeypatch, lines=[bad, RuntimeError("503")], edit=[_lines(ex)], shots=[{"shots": ex["shots"]}])
+    with pytest.raises(RuntimeError, match="lời kể cel không đạt sau viết lại: narration must have"):
+        asyncio.run(story.write(_brief(ex), models=("m",), log=lambda s: None))
+
+
+def test_missing_loop_ending_is_a_minor_problem(monkeypatch):
+    """Job #52 lượt 3: chỉ còn «the last line must echo the first line's words» — truyện vẫn kể trọn, nhận ở lượt cuối."""
+    ex = story.example_story()
+    st = copy.deepcopy(ex)
+    st["narration"][-1] = "Nobody on the street ever mentioned it again."
+    errs = story.problems(st)
+    assert errs == ["the last line must echo the first line's words (loop ending)"] and story.is_minor(errs[0])
+    g = FakeGemini(monkeypatch, lines=[_lines(st)], edit=[RuntimeError("503")], shots=[{"shots": ex["shots"]}])
+    logs: list[str] = []
+    got = asyncio.run(story.write(_brief(ex), models=("m",), log=logs.append))
+    assert g.labels() == ["Lời kể cel"] * (story.REWRITES + 1) + ["Biên tập cel", "Cảnh cel"]   # vẫn xin sửa trước
+    assert got["narration"][-1] == "Nobody on the street ever mentioned it again." and got["minor"] == errs

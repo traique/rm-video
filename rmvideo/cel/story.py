@@ -692,12 +692,14 @@ async def _ask(prompt: str, models: Sequence[str], log: Callable[[str], None], s
 
 _LEN_ERR = re.compile(r"^line \d+ must be \d+-\d+ words \(got (\d+)\)")
 _TELL_ERR = re.compile(r"^line \d+ sounds AI-written")
+_LOOP_ERR = "the last line must echo the first line's words"
 
 
 def is_minor(err: str) -> bool:
     """Lỗi nhỏ chấp nhận được ở lượt cuối: một câu dài / ngắn hơn giới hạn tối đa LINE_SLACK từ (job #48: 13 / 12 từ),
-    hoặc một cụm «giọng AI» còn sót (1.18.0) — không đáng bỏ cả truyện."""
-    if _TELL_ERR.match(err):
+    một cụm «giọng AI» còn sót (1.18.0), hoặc câu cuối không gọi lại câu đầu (1.18.3, job #52: lượt 3 chỉ còn lỗi này mà
+    bỏ cả truyện) — truyện kém đi chút ít nhưng vẫn kể trọn, không đáng bỏ."""
+    if _TELL_ERR.match(err) or err.startswith(_LOOP_ERR):
         return True
     m = _LEN_ERR.match(err)
     return m is not None and LINE_WORDS[0] - LINE_SLACK <= int(m.group(1)) <= LINE_WORDS[1] + LINE_SLACK
@@ -706,7 +708,7 @@ def is_minor(err: str) -> bool:
 def _accept(st: dict, errs: list[str], what: str, log: Callable[[str], None]) -> dict:
     """Sau lượt viết lại cuối: còn lỗi nhỏ thì nhận (ghi st["minor"]), còn lỗi thật thì ném RuntimeError."""
     if errs and all(is_minor(e) for e in errs):            # vd câu lệch độ dài 1–2 từ: nhận, không bỏ cả truyện
-        log(f"{what}: nhận bản lượt {REWRITES + 1} dù còn {len(errs)} lỗi nhỏ: {'; '.join(errs[:3])}")
+        log(f"{what}: nhận bản dù còn {len(errs)} lỗi nhỏ: {'; '.join(errs[:3])}")
         st["minor"] = list(st.get("minor") or []) + errs
     elif errs:
         raise RuntimeError(f"{what.lower()} không đạt sau viết lại: " + "; ".join(errs[:6]))
@@ -716,19 +718,37 @@ def _accept(st: dict, errs: list[str], what: str, log: Callable[[str], None]) ->
 async def _turns(prompt: str, sch: dict, models: Sequence[str], log: Callable[[str], None], label: str,
                  parse: Callable[[str], dict], check: Callable[[dict], list[str]], show: Callable[[dict], str],
                  keep: Callable[[dict], dict]) -> tuple[dict, list[str]]:
-    """Gọi + kiểm + viết lại ≤ REWRITES lượt. keep(st): phần gửi lại làm «PREVIOUS ATTEMPT». Trả (bản cuối, lỗi còn lại)."""
+    """Gọi + kiểm + viết lại ≤ REWRITES lượt. keep(st): phần gửi lại làm «PREVIOUS ATTEMPT». Trả (bản TỐT NHẤT, lỗi của
+    nó): ít lỗi thật (không is_minor) nhất, rồi ít lỗi nhất; hoà thì giữ lượt trước. 1.18.3 (job #52): lượt 2 chỉ còn một câu
+    13 từ (lỗi nhỏ, nhận được) nhưng lượt 3 sửa câu đó lại làm mất câu kết gọi lại câu đầu — trước đây chỉ xét lượt cuối nên
+    bỏ cả truyện. Lượt viết lại gọi Gemini lỗi (503, JSON hỏng) thì dừng, dùng bản tốt nhất đã có."""
+    def rank(e: list[str]) -> tuple[int, int]:
+        return sum(1 for x in e if not is_minor(x)), len(e)
     base = prompt
-    st: dict = {}
-    errs: list[str] = []
+    best: tuple[dict, list[str]] | None = None
+    best_turn = 0
     for turn in range(REWRITES + 1):
-        st = parse(await _ask(prompt, models, log, sch, label))
+        try:
+            st = parse(await _ask(prompt, models, log, sch, label))
+        except Exception as e:
+            if best is None:
+                raise
+            log(f"{label} lượt {turn + 1}: lỗi gọi Gemini ({str(e)[:120]}), dùng bản lượt {best_turn}")
+            break
         errs = check(st)
         log(f"{label} lượt {turn + 1}: {show(st)}" + (f", {len(errs)} lỗi: {'; '.join(errs[:4])}" if errs else ", đạt"))
+        if best is None or rank(errs) < rank(best[1]):
+            best, best_turn = (st, errs), turn + 1
         if not errs:
             break
         prompt = base + "\n\nPREVIOUS ATTEMPT:\n" + json.dumps(keep(st), ensure_ascii=False) + "\n\n" \
             + REWRITE.format(problems="\n".join(f"- {e}" for e in errs[:25]))
-    return st, errs
+    else:                                                   # lượt nào cũng còn lỗi
+        if best is not None and best_turn != REWRITES + 1:
+            log(f"{label}: dùng bản lượt {best_turn} ({len(best[1])} lỗi, {rank(best[1])[0]} lỗi thật) — "
+                f"các lượt sau không tốt hơn")
+    assert best is not None
+    return best
 
 
 def _show_lines(st: dict) -> str:
