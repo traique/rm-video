@@ -333,7 +333,8 @@ bản» và bị hạn chế phân phối. Kênh bé là nội dung tự tạo n
 
 Thành phần bên thứ ba: `rmvideo/media/bandit/` (mã Apache-2.0, trọng số CC BY-NC 4.0 — Watcharasupat và cộng sự),
 `rmvideo/media/rife.py` (MIT, hzwer — `rmvideo/media/RIFE-LICENSE-MIT.txt`), Real-ESRGAN (BSD-3-Clause, Xintao Wang); mã
-suy luận Bandit / RIFE lấy từ FreeVideo (Apache-2.0, FlashML-org).
+suy luận Bandit / RIFE lấy từ FreeVideo (Apache-2.0, FlashML-org). Hoạt hình cel 1.18.0 mượn ý từ stickman-video-studio
+(MIT, © 2026 Duy Khánh): viết lời → biên tập viên → dựng hình, danh mục cụm «giọng AI», công thức tiếng «pop» tổng hợp.
 
 ## 🧸 Chuyển động thật cho hai cảnh then chốt của truyện bé (1.14.0)
 
@@ -520,9 +521,14 @@ giờ GPU, không model riêng). Kế hoạch, lý do, «3 nhà tù của Shorts
 - **Thế giới cố định**: thị trấn Maple Court; người kể Dale (nhân viên văn phòng) / Maya (y tá) luân phiên, kẻ xấu Mr. Haskett
   (chủ nhà, sếp) / Brenda (HOA, khách «Karen»), bạn Sam (thợ máy). Cùng một rig, 3 góc nhìn, 5 biểu cảm, 36 tư thế; 9 bối cảnh
   3 lớp parallax. Hồ sơ nhân vật, «cửa» (kiểu truyện) ở `rmvideo/cel/data.json`.
-- **Luồng**: `cel_auto` thấy còn khung giờ Mỹ trống → Gemini viết truyện JSON trên Botkeep (mỗi câu một cảnh, bộ kiểm bằng mã,
-  viết lại ≤ 2 lượt) → một phiên Kaggle CPU đọc Kokoro từng câu, dựng ~2.000 khung song song, ghép tiếng −14 LUFS, kiểm → tải về
+- **Luồng**: `cel_auto` thấy còn khung giờ Mỹ trống → Gemini viết truyện trên Botkeep theo 3 bước (1.18.0): **viết lời** (luật
+  «chuỗi chứ không liệt kê», lọc cụm «giọng AI»), **biên tập viên** đọc lại như người xem lần đầu rồi sửa (bản sửa không qua bộ
+  kiểm thì giữ bản nháp), **dựng cảnh** cho lời đã chốt (mỗi câu một cảnh); mỗi bước kiểm bằng mã, viết lại ≤ 2 lượt → một
+  phiên Kaggle CPU đọc Kokoro từng câu, dựng ~2.000 khung song song, ghép tiếng + tiếng hiệu ứng, −14 LUFS, kiểm → tải về
   (~20 MB) → xếp YouTube hẹn công khai đúng giờ. Đo 03/12: truyện 71 s dựng 12,7 phút trên 4 nhân.
+- **Tiếng hiệu ứng** (`CEL_SFX=1`, 1.18.0): tổng hợp bằng NumPy (`rmvideo/cel/sfx.py`, không tệp tải về nên không lo bản
+  quyền): Gemini gắn ding / stamp / thud / pop / paper / cash cho tối đa 5 cảnh, tiếng vang đúng nhịp đổi tư thế đầu của
+  cảnh, nằm dưới giọng 6 dB (nhỏ thêm khi đang có lời); lia nhanh tự có «vút». `report.json` ghi từng tiếng và mốc giây.
 - **Bật kênh**: Cài đặt → 🔑 có `YT_CLIENT_ID` / `YT_CLIENT_SECRET` như hai kênh kia → mục 🎞️ Hoạt hình cel trên web bấm
   «▶️ Kết nối YouTube kênh hoạt hình» (chọn kênh YouTube RIÊNG) → «🎞️ Làm 1 truyện ngay» (hoặc lệnh `cel_now`, thêm tên cửa
   để ép, vd `cel_now landlord_rent`) soát vài video → `CEL_AUTO=1`. Giờ đăng `CEL_TIMES` theo múi `CEL_TZ` (mặc định 06:30 và

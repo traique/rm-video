@@ -673,9 +673,14 @@ SCHEMA: tuple[Setting, ...] = (
     S("CEL_SPEED", "1", "cel", "Tốc độ đọc Kokoro",
       help="0.8–1.3. Lời kể ngôi thứ nhất kiểu Shorts Mỹ nhanh hơn kể chuyện bình thường một chút: 1.05–1.1 nếu video hay dài "
            "quá 95 giây.", validate=_float_range("CEL_SPEED", 0.8, 1.3)),
+    S("CEL_SFX", "1", "cel", "Tiếng hiệu ứng",
+      help="Tiếng tổng hợp bằng mã (không tệp tải về, không lo bản quyền): Gemini gắn ding / stamp / thud / pop / paper / cash "
+           "cho tối đa 5 cảnh đáng nhấn, vang đúng lúc nhân vật đổi tư thế, nằm dưới giọng 6 dB; lia nhanh có tiếng «vút».",
+      options=(("1", "Bật (mặc định)"), ("0", "Tắt: chỉ giọng kể")), choices=ON_OFF, live=True),
     S("CEL_GEMINI_MODEL", "", "cel", "Model Gemini viết truyện hoạt hình",
-      help="Trống = cùng model nháp của truyện bé (KIDS_GEMINI_MODEL). Mỗi truyện 1 lượt gọi + tối đa 2 lượt viết lại theo lỗi "
-           "bộ kiểm.", validate=_max_len("CEL_GEMINI_MODEL", 60)),
+      help="Trống = cùng model nháp của truyện bé (KIDS_GEMINI_MODEL). Mỗi truyện 3 bước: viết lời, biên tập viên đọc lại, "
+           "dựng cảnh; mỗi bước tối đa 2 lượt viết lại theo lỗi bộ kiểm (thường 3–5 lượt gọi).",
+      validate=_max_len("CEL_GEMINI_MODEL", 60)),
     S("CEL_GEMINI_REVISE_MODEL", "", "cel", "Model Gemini dự phòng / viết lại",
       help="Model quá tải thì sang model này. Trống = KIDS_GEMINI_REVISE_MODEL.", validate=_max_len("CEL_GEMINI_REVISE_MODEL", 60)),
     S("CEL_LEARN", "1", "cel", "Ưu tiên kiểu truyện (cửa) theo lượt xem YouTube",
@@ -865,7 +870,7 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",
     "KIDS_TAGLINE",
     "KIDS_HASHTAGS", "KIDS_KEYWORDS", "KIDS_TITLE_TAG", "KIDS_CTA", "KIDS_MOTION", "KIDS_ENDING", "KIDS_FX", "KIDS_SUBS", "KIDS_BGM_LINKS", "KIDS_BGM",
-    "CEL_AUTO", "CEL_TIMES", "CEL_TZ", "CEL_CHANNEL_NAME", "CEL_HASHTAGS", "CEL_VOICE", "CEL_SPEED", "CEL_GEMINI_MODEL",
+    "CEL_AUTO", "CEL_TIMES", "CEL_TZ", "CEL_CHANNEL_NAME", "CEL_HASHTAGS", "CEL_VOICE", "CEL_SPEED", "CEL_SFX", "CEL_GEMINI_MODEL",
     "CEL_GEMINI_REVISE_MODEL", "CEL_LEARN", "CEL_YT_REFRESH_TOKEN",
     "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "GEMINI_ASR_MODEL", "OPENROUTER_MODEL", "GROQ_WHISPER_MODEL", "ASR_ORDER",
     "ASR_VOCAB",

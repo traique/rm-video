@@ -68,6 +68,7 @@ NOTIFY_JOBS: str; ZOOM_CLIENT_ID: str; ZOOM_CLIENT_SECRET: str; ZOOM_BOT_JID: st
 ZOOM_APP_TYPE: str; ZOOM_ALLOWED_USERS: str; ZOOM_ADMIN: str
 CEL_AUTO: str; CEL_TIMES: str; CEL_TZ: str; CEL_CHANNEL_NAME: str; CEL_HASHTAGS: str; CEL_VOICE: str; CEL_SPEED: str
 CEL_GEMINI_MODEL: str; CEL_GEMINI_REVISE_MODEL: str; CEL_LEARN: str; CEL_YT_REFRESH_TOKEN: str
+CEL_SFX: str                          # 1.18.0: tiếng hiệu ứng tổng hợp (sfx.py)
 CEL_KAGGLE_USERNAME: str; CEL_KAGGLE_API_TOKEN: str      # 1.17.0: tài khoản Kaggle riêng của kênh hoạt hình
 KIDS_AUTO: str; KIDS_TIMES: str; KIDS_FB_PAGE_ID: str; KIDS_FB_PAGE_TOKEN: str; KIDS_VOICE: str; KIDS_IMAGE_MODEL: str; KIDS_IMAGE_CHECK: str; KIDS_LORA: str
 KIDS_MULTI_VOICE: str; KIDS_EN_VOICE: str; VOICE_QA: str

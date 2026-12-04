@@ -54,6 +54,32 @@ _STOP = set("the a an and or but so i my me he she his her it its we our you you
 
 TITLE_RE = re.compile(r"(\bso i\b|^how\b|\buntil\b|\bthen\b|\bnow\b|\bturns out\b|\bdidn.t know\b)", re.I)
 
+# Tiếng hiệu ứng (1.18.0, tổng hợp bằng NumPy trong sfx.py — không tệp tải về): Gemini gắn cho vài cảnh, vang đúng nhịp
+# (beat) đầu của cảnh; lia nhanh tự có «whoosh». Đa số cảnh im: tối đa SFX_MAX cảnh có tiếng.
+SFX = ("none", "ding", "stamp", "thud", "pop", "paper", "cash")
+SFX_MAX = 5
+
+# Cụm «giọng AI» trong lời kể tiếng Anh (1.18.0, ý từ danh mục giọng máy của stickman-video-studio — MIT): (mẫu, cách sửa).
+# «turns out» KHÔNG nằm đây: cách nói tự nhiên, tiêu đề cũng dùng (TITLE_RE).
+AI_TELLS = [
+    (r"\blittle did (i|he|she|we|they) know\b", "say what happened instead"),
+    (r"\bfast[- ]forward\b", "give the time instead (\"Two weeks later\")"),
+    (r"\bhere'?s the (thing|kicker|catch|twist|best part)\b", "cut the drumroll and say it"),
+    (r"\b(plot twist|spoiler alert|wait for it|you won'?t believe|buckle up|grab (your |the )?popcorn)\b",
+     "no hype filler"),
+    (r"\blet'?s (dive|get into|just say)\b|\bdive (in|into)\b", "no presenter talk"),
+    (r"\bin (a|this) (world|day and age)\b", "no essay opener"),
+    (r"\b(a testament to|tapestry|delve|unwavering|navigate the|game[- ]changer|rollercoaster of)\b", "AI vocabulary"),
+    (r"\b(moral of the story|lesson learned|and that'?s how|the lesson here)\b", "endings bite: no moral or lesson"),
+    (r"\bnot only\b.*\bbut also\b", "say it straight"),
+    (r"\b(moreover|furthermore|additionally|in conclusion|ultimately)\b", "essay word; spoken stories never use it"),
+    (r"\bi couldn'?t believe my (eyes|ears)\b", "cliché: show the reaction instead"),
+]
+TELLS_TEXT = ('"little did I know", "fast forward", "here\'s the thing/kicker", "plot twist", "wait for it", '
+              '"you won\'t believe", "buckle up", "let\'s dive in", "in a world where", "a testament to", "delve", '
+              '"rollercoaster of", "moral of the story", "lesson learned", "and that\'s how", "not only... but also", '
+              '"moreover", "furthermore", "ultimately", "I couldn\'t believe my eyes"')
+
 
 # ------------------------------------------------------------------------------------------------------------ kho
 
@@ -106,9 +132,22 @@ def sets_text() -> str:
     return "\n".join(out)
 
 
+def places_text() -> str:
+    """Nơi máy vẽ được (bước viết lời: truyện chỉ xảy ra ở đây, bước dựng cảnh mới chọn mark)."""
+    return "\n".join(f"- {name}: {info(name).desc_en}" for name in SETS)
+
+
+def cast_ids_text() -> str:
+    return "; ".join(f"{k} = {c['name']} ({c['role']})" for k, c in data()["characters"].items())
+
+
 # ------------------------------------------------------------------------------------------------------ lời nhắc
 
-PROMPT = """You write 60-second vertical cartoon Shorts for a US audience: first-person "payback" stories (AITA / malicious compliance / petty revenge tone), told by a recurring cast in the town of {world}. The channel is drawn by code: you do NOT describe pictures, you PICK from a catalog (characters, sets, marks, poses, faces, shot sizes, camera moves, transitions) and the renderer draws it. Anything not in the catalog is rejected.
+# 1.18.0 (ý từ stickman-video-studio, MIT): viết LỜI trước -> một lượt BIÊN TẬP VIÊN đọc lại như người xem lần đầu ->
+# rồi mới DỰNG CẢNH cho đúng các câu đã chốt. Trước đây một lượt Gemini làm tất cả (lời + 18–34 cảnh + mark/pose/face):
+# job #48 lượt đầu ra 0 câu / 27 lỗi và schema lồng nhau bị chê «too many states». Mỗi lượt giờ nhỏ, kiểm riêng.
+
+HEAD = """You {what} a 60-second vertical cartoon Short for a US audience: a first-person "payback" story (AITA / malicious compliance / petty revenge tone), told by a recurring cast in the town of {world}.
 
 WORLD RULES: {rules}
 
@@ -117,16 +156,78 @@ CAST (use these ids exactly; nobody else exists):
 
 THIS STORY:
 - door (topic): {door_en}
-- narrator: {narrator} (first person "I"); villain: {villain}; ally: sam (optional, 0-3 shots)
-- the narration is spoken by one voice ({narrator}); other characters never speak, they REACT (face + pose)
-- do not reuse these recent titles / premises:
-{recent}
-{hints}
-STORY SHAPE (3 prisons of Shorts, enforced by code):
-- Line 1 drops into the crisis with a number or a date ("My landlord raised my rent $400 the day I got laid off."). No greeting, no "so this happened".
+- narrator: {narrator} (first person "I"); villain: {villain}; ally: sam (optional, 0-3 lines)
+- the narration is spoken by one voice ({narrator}); other characters never speak, they REACT on screen (the narrator may quote them in a short line)
+"""
+
+SHAPE = """- Line 1 drops into the crisis with a number or a date ("My landlord raised my rent $400 the day I got laid off."). No greeting, no "so this happened".
 - Then escalation (villain does something worse), the narrator keeps receipts / finds a rule / brings a witness, the turn, the payback by contract, paperwork, skill or witness (never violence, never illegal), the villain's face, and a LAST LINE that echoes the FIRST line's words (loop ending, so the video replays).
 - {min_lines}-{max_lines} narration lines, {min_words}-{max_words} words total, each line {lw0}-{lw1} words, plain spoken American English, specific numbers, dry humor, no swearing, no CTA (never say subscribe / like / comment / part 2 / thanks for watching), no real brands or companies, no ethnicity / religion / politics.
-- Exactly ONE shot per narration line, in order (shot n ↔ line n).
+- titles: 3 options, ≤ 12 words, at least one in the shape "X — so I Y" or "How ..." or "... until ..."."""
+
+CRAFT = """- A chain, not a list: between any two neighbouring lines you must be able to put "but", "so", "because" or "which meant" and it still reads right. If only "and then" fits, the second line is a list item: rewrite it or cut it.
+- Concrete beats abstract: a person doing a thing with a number, a time, a price or an object ("$47 late fee", "7 a.m.", "page nine"). A number never stands alone: make it something you can picture.
+- Let the villain win first and enjoy it; the turn lands around the middle (35-55% of the lines), then the payback uses the story's own numbers.
+- Plant one detail early (a clause, a receipt, a habit, a camera) and pay it off at the end, changed.
+- One short emotion beat right before the turn ("I just smiled.").
+- Escalate in threes; land the biggest beat on the shortest line.
+- Mix short and long lines; never three lines in a row with the same opening word or the same length.
+- The last line bites: a consequence or a small twist that echoes line 1. Never a moral, a lesson or advice.
+- Sound like a person telling it to a friend, not like an AI. Never use: {tells}."""
+
+LINES_PROMPT = HEAD + """- do not reuse these recent titles / premises:
+{recent}
+{hints}
+PLACES the renderer can draw (the story happens in 2-4 of them; never invent another place):
+{places}
+
+This step is WORDS ONLY: a later step stages the shots from your lines, so never describe pictures, camera or sounds.
+
+STORY SHAPE (enforced by code):
+{shape}
+
+CRAFT (what keeps people watching to the end):
+{craft}
+
+JSON SHAPE (exact keys):
+{{"title": "...", "titles": ["...", "...", "..."],
+ "plan": "1-3 sentences: what the narrator wants, what goes wrong, the turn, the payback, the detail planted early that pays off",
+ "narration": ["line 1", "line 2", "..."],
+ "description": "...", "hashtags": ["...", "..."]}}
+
+Return ONLY JSON matching the schema."""
+
+EDIT_PROMPT = HEAD + """
+YOUR ROLE NOW: script EDITOR, not the writer. Below is the writer's draft; the viewer hears only these lines.
+
+STORY SHAPE (still enforced by code; your version must pass it too):
+{shape}
+
+CRAFT:
+{craft}
+
+DRAFT «{title}» (plan: {plan}):
+{draft}
+
+Work in this order:
+1. Check the shape first: does line 1 promise the payback the story delivers? Does the turn land around the middle? Does a detail planted early pay off at the end? Is any line doing no job (decoration, an emotion nothing caused, a fact said twice)?
+2. Read it aloud as a first-time viewer and list every concrete issue in "problems" (one short item each, name the line numbers): a pair of lines where only "and then" fits; a vague line with no person, number or object; a late or missing turn; a planted detail that never pays off; an ending that lectures or trails off; numbers that don't add up; AI-sounding filler; three lines in a row with the same opening or length.
+3. Rewrite the whole narration to fix them. Keep what already works word for word; keep the characters, places and numbers unless they are wrong. You may merge, split, reorder, add or remove lines, but stay inside the line and word limits. Do not make it longer to explain more.
+4. If the draft has no real problems, return it unchanged with "problems" empty; do not change lines just to change them.
+
+JSON SHAPE (exact keys):
+{{"problems": ["..."], "title": "...", "titles": ["...", "...", "..."], "narration": ["line 1", "line 2", "..."]}}
+
+Return ONLY JSON matching the schema."""
+
+SHOTS_PROMPT = """You stage a 60-second vertical cartoon Short that is drawn by code: you do NOT describe pictures, you PICK from a catalog (characters, sets, marks, poses, faces, shot sizes, camera moves, transitions, sound effects) and the renderer draws it. Anything not in the catalog is rejected.
+
+CAST (ids): {cast}
+STORY: narrator {narrator} (speaks every line, first person); villain {villain}; ally sam (optional, 0-3 shots). Others never speak, they REACT (face + pose).
+PLAN: {plan}
+
+NARRATION (FINAL, do not change it). Return exactly ONE shot per line, in order (shot n ↔ line n); "[2 beats]" marks lines that need at least 2 beats:
+{lines}
 
 CATALOG:
 - sets and their marks (a mark is a named standing/seated spot; "seated" marks mean the character sits):
@@ -135,70 +236,90 @@ CATALOG:
 - faces: {faces}
 - shot sizes: close_up (one face fills the frame; the FIRST character of the shot is the focus), medium, wide
 - camera moves: {moves} (the camera never holds still)
-- transition_out: cut | whip (fast pan, max 1 in 3 shots, never two in a row) | match (same pose/prop carries over)
+- transition_out: cut | whip (fast pan, max 1 in 3 shots, never two in a row; it gets a whoosh sound automatically) | match (same pose/prop carries over)
+- sfx: {sfx}. The sound plays exactly on the shot's FIRST beat, so put that beat where the sound belongs. ding = a realization, the clause or receipt found; stamp = paperwork lands (letter, contract, fine, signature); thud = bad news hits, the villain's face drops; pop = a small comic beat; paper = a paper slid, waved or flipped; cash = money changes hands. Most shots are silent ("none"): give a sound to at most {sfx_max} shots (2-4 is typical) at the hook, the turn, the payback and the villain's face.
 
 SHOT RULES (checked by code):
 - shot 1 is close_up on the narrator with a face change beat mid-line
-- every shot has ≥ 1 beat (a pose or face change at `at` = 0..1 fraction of the line); lines with 7+ words have ≥ 2 beats
+- every shot has ≥ 1 beat (a pose or face change at `at` = 0..1 fraction of the line); lines marked [2 beats] have ≥ 2 beats
 - at least 1 in 4 shots has a SECOND character reacting (a pose or face beat on the non-narrator)
-- use 2-4 different sets; keep consecutive shots in the same set when the story stays in one place
+- use 2-4 different sets that fit where the lines happen; keep consecutive shots in the same set when the story stays in one place
 - every character in a shot stands/sits on a mark of THAT set; two characters never share a mark
-- the villain should appear in ≥ 1/3 of the shots; vary sizes (roughly 40% close_up, 40% medium, 20% wide)
-- titles: 3 options, ≤ 12 words, in the shape "X — so I Y" or "How ... " or "... until ..."
+- the villain should appear in ≥ 1/3 of the shots; vary sizes (roughly 40% close_up, 40% medium, 20% wide, at least one wide)
 
-JSON SHAPE (exact keys; "narration" holds the spoken lines, "shots" one object per line in the same order):
-{{"title": "...", "titles": ["...", "...", "..."], "door": "{door}", "narrator": "{narrator}", "villain": "{villain}",
- "narration": ["line 1", "line 2", "..."],
- "shots": [{{"no": 1, "set": "<set>", "size": "close_up|medium|wide", "move": "<move>",
+JSON SHAPE (exact keys, one object per line in the same order):
+{{"shots": [{{"no": 1, "set": "<set>", "size": "close_up|medium|wide", "move": "<move>",
    "chars": [{{"id": "<cast id>", "mark": "<mark of that set>", "pose": "<pose>", "face": "<face>"}}],
    "beats": [{{"at": 0.5, "char": "<cast id>", "pose": "<pose, optional>", "face": "<face, optional>"}}],
-   "transition_out": "cut|whip|match"}}],
- "description": "...", "hashtags": ["...", "..."]}}
+   "transition_out": "cut|whip|match", "sfx": "none|<sfx>"}}]}}
 
-Return ONLY JSON matching the schema. Field "door" must be "{door}", "narrator" "{narrator}", "villain" "{villain}"."""
+Return ONLY JSON matching the schema."""
 
-REWRITE = """Your previous script was rejected by the automatic checker. Fix EVERY problem below and return the complete JSON again (same story, corrected):
+REWRITE = """Your previous answer was rejected by the automatic checker. Fix EVERY problem below and return the complete JSON again (same story, corrected):
 {problems}"""
 
 
-def schema() -> dict:
-    """Schema cho Gemini (không minLength / additionalProperties — writer.gemini_schema sẽ lọc, nhưng ở đây đã sạch)."""
+def _obj(props: dict, required: Sequence[str]) -> dict:
+    return {"type": "object", "properties": props, "required": list(required), "propertyOrdering": list(props)}
+
+
+def shot_schema() -> dict:
+    """Một cảnh: bối cảnh, cỡ, máy, nhân vật trên mark, nhịp (beat), chuyển cảnh, tiếng hiệu ứng."""
     marks = sorted({k for name in SETS for k in info(name).marks})
     chars = list(data()["characters"])
-    char = {"type": "object", "properties": {
-        "id": {"type": "string", "enum": chars},
-        "mark": {"type": "string", "enum": marks},
-        "pose": {"type": "string", "enum": list(stand_poses())},
-        "face": {"type": "string", "enum": [f for f in FACES if f != "blink"]},
-    }, "required": ["id", "mark", "pose", "face"], "propertyOrdering": ["id", "mark", "pose", "face"]}
-    beat = {"type": "object", "properties": {
-        "at": {"type": "number"},
-        "char": {"type": "string", "enum": chars},
-        "pose": {"type": "string", "enum": list(stand_poses())},
-        "face": {"type": "string", "enum": [f for f in FACES if f != "blink"]},
-    }, "required": ["at", "char"], "propertyOrdering": ["at", "char", "pose", "face"]}
-    shot = {"type": "object", "properties": {
-        "no": {"type": "integer"},
-        "set": {"type": "string", "enum": list(SETS)},
-        "size": {"type": "string", "enum": list(SIZES)},
-        "move": {"type": "string", "enum": list(MOVES)},
-        "chars": {"type": "array", "items": char, "minItems": 1, "maxItems": 3},
-        "beats": {"type": "array", "items": beat, "minItems": 1, "maxItems": 4},
-        "transition_out": {"type": "string", "enum": list(TRANSITIONS)},
-    }, "required": ["no", "set", "size", "move", "chars", "beats", "transition_out"],
-        "propertyOrdering": ["no", "set", "size", "move", "chars", "beats", "transition_out"]}
-    return {"type": "object", "properties": {
-        "title": {"type": "string"},
-        "titles": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 3},
-        "door": {"type": "string"},
-        "narrator": {"type": "string", "enum": list(NARRATORS)},
-        "villain": {"type": "string", "enum": chars},
-        "narration": {"type": "array", "items": {"type": "string"}, "minItems": MIN_LINES, "maxItems": MAX_LINES},
-        "shots": {"type": "array", "items": shot, "minItems": MIN_LINES, "maxItems": MAX_LINES},
-        "description": {"type": "string"},
-        "hashtags": {"type": "array", "items": {"type": "string"}, "maxItems": 6},
-    }, "required": ["title", "titles", "door", "narrator", "villain", "narration", "shots", "description", "hashtags"],
-        "propertyOrdering": ["title", "titles", "door", "narrator", "villain", "narration", "shots", "description", "hashtags"]}
+    faces = [f for f in FACES if f != "blink"]
+    char = _obj({"id": {"type": "string", "enum": chars}, "mark": {"type": "string", "enum": marks},
+                 "pose": {"type": "string", "enum": list(stand_poses())}, "face": {"type": "string", "enum": faces}},
+                ("id", "mark", "pose", "face"))
+    beat = _obj({"at": {"type": "number"}, "char": {"type": "string", "enum": chars},
+                 "pose": {"type": "string", "enum": list(stand_poses())}, "face": {"type": "string", "enum": faces}},
+                ("at", "char"))
+    return _obj({"no": {"type": "integer"}, "set": {"type": "string", "enum": list(SETS)},
+                 "size": {"type": "string", "enum": list(SIZES)}, "move": {"type": "string", "enum": list(MOVES)},
+                 "chars": {"type": "array", "items": char, "minItems": 1, "maxItems": 3},
+                 "beats": {"type": "array", "items": beat, "minItems": 1, "maxItems": 4},
+                 "transition_out": {"type": "string", "enum": list(TRANSITIONS)},
+                 "sfx": {"type": "string", "enum": list(SFX)}},
+                ("no", "set", "size", "move", "chars", "beats", "transition_out", "sfx"))
+
+
+def _strings(lo: int | None = None, hi: int | None = None) -> dict:
+    out: dict = {"type": "array", "items": {"type": "string"}}
+    if lo is not None:
+        out["minItems"] = lo
+    if hi is not None:
+        out["maxItems"] = hi
+    return out
+
+
+def lines_schema() -> dict:
+    """Bước 1 (viết lời): không cảnh, không enum — schema nhỏ, Gemini hầu như không chê."""
+    return _obj({"title": {"type": "string"}, "titles": _strings(3, 3), "plan": {"type": "string"},
+                 "narration": _strings(MIN_LINES, MAX_LINES), "description": {"type": "string"}, "hashtags": _strings(None, 6)},
+                ("title", "titles", "plan", "narration", "description", "hashtags"))
+
+
+def edit_schema() -> dict:
+    """Bước 2 (biên tập viên): vấn đề tìm thấy + bản viết lại."""
+    return _obj({"problems": _strings(), "title": {"type": "string"}, "titles": _strings(3, 3),
+                 "narration": _strings(MIN_LINES, MAX_LINES)}, ("problems", "title", "titles", "narration"))
+
+
+def shots_schema() -> dict:
+    """Bước 3 (dựng cảnh cho lời đã chốt): chỉ mảng cảnh."""
+    return _obj({"shots": {"type": "array", "items": shot_schema(), "minItems": MIN_LINES, "maxItems": MAX_LINES}},
+                ("shots",))
+
+
+def schema() -> dict:
+    """Cả kịch bản (story.json gửi Kaggle, tài liệu, test) — Gemini nhận từng phần qua lines/edit/shots_schema."""
+    chars = list(data()["characters"])
+    return _obj({"title": {"type": "string"}, "titles": _strings(3, 3), "door": {"type": "string"},
+                 "narrator": {"type": "string", "enum": list(NARRATORS)}, "villain": {"type": "string", "enum": chars},
+                 "plan": {"type": "string"}, "narration": _strings(MIN_LINES, MAX_LINES),
+                 "shots": {"type": "array", "items": shot_schema(), "minItems": MIN_LINES, "maxItems": MAX_LINES},
+                 "description": {"type": "string"}, "hashtags": _strings(None, 6)},
+                ("title", "titles", "door", "narrator", "villain", "narration", "shots", "description", "hashtags"))
 
 
 # ------------------------------------------------------------------------------------------------------- bộ kiểm
@@ -211,26 +332,28 @@ def content_words(s: str) -> set[str]:
     return {w.lower().strip("'’") for w in words(s) if len(w) >= 3 and w.lower() not in _STOP}
 
 
-def _parse(raw: str | dict) -> dict:
+def _loads(raw: str | dict) -> dict:
     import prompt_engine
     d = raw if isinstance(raw, dict) else prompt_engine.loads_lenient(raw)
-    st: dict[str, Any] = {
-        "title": re.sub(r"\s+", " ", str(d.get("title") or "")).strip(),
-        "titles": [re.sub(r"\s+", " ", str(t)).strip() for t in (d.get("titles") or []) if str(t).strip()],
-        "door": str(d.get("door") or "").strip(),
-        "narrator": str(d.get("narrator") or "").strip().lower(),
-        "villain": str(d.get("villain") or "").strip().lower(),
-        "narration": [],
-        "shots": [],
-        "description": str(d.get("description") or "").strip(),
-        "hashtags": [str(h).strip().lstrip("#") for h in (d.get("hashtags") or []) if str(h).strip()][:6],
-    }
-    for x in d.get("narration") or []:
-        t = x.get("text") if isinstance(x, dict) else x
-        t = re.sub(r"\s+", " ", str(t or "")).strip()
+    return d if isinstance(d, dict) else {}
+
+
+def _clean(x: Any) -> str:
+    return re.sub(r"\s+", " ", str(x or "")).strip()
+
+
+def _parse_lines(items: Any) -> list[str]:
+    out = []
+    for x in items or []:
+        t = _clean(x.get("text") if isinstance(x, dict) else x)
         if t:
-            st["narration"].append(t)
-    for i, x in enumerate(d.get("shots") or []):
+            out.append(t)
+    return out
+
+
+def _parse_shots(items: Any) -> list[dict]:
+    out: list[dict] = []
+    for x in items or []:
         if not isinstance(x, dict):
             continue
         chars = []
@@ -248,9 +371,27 @@ def _parse(raw: str | dict) -> dict:
                 beats.append({"at": min(0.95, max(0.05, at)), "char": str(b["char"]).lower(),
                               **({"pose": str(b["pose"])} if b.get("pose") else {}),
                               **({"face": str(b["face"])} if b.get("face") else {})})
-        st["shots"].append({"no": i + 1, "set": str(x.get("set") or ""), "size": str(x.get("size") or "medium"),
-                            "move": str(x.get("move") or "push_in"), "chars": chars, "beats": beats,
-                            "transition_out": str(x.get("transition_out") or "cut")})
+        out.append({"no": len(out) + 1, "set": str(x.get("set") or ""), "size": str(x.get("size") or "medium"),
+                    "move": str(x.get("move") or "push_in"), "chars": chars, "beats": beats,
+                    "transition_out": str(x.get("transition_out") or "cut"),
+                    "sfx": str(x.get("sfx") or "none").strip().lower() or "none"})
+    return out
+
+
+def _parse(raw: str | dict) -> dict:
+    d = _loads(raw)
+    st: dict[str, Any] = {
+        "title": _clean(d.get("title")),
+        "titles": [_clean(t) for t in (d.get("titles") or []) if _clean(t)],
+        "door": str(d.get("door") or "").strip(),
+        "narrator": str(d.get("narrator") or "").strip().lower(),
+        "villain": str(d.get("villain") or "").strip().lower(),
+        "plan": _clean(d.get("plan")),
+        "narration": _parse_lines(d.get("narration")),
+        "shots": _parse_shots(d.get("shots")),
+        "description": str(d.get("description") or "").strip(),
+        "hashtags": [str(h).strip().lstrip("#") for h in (d.get("hashtags") or []) if str(h).strip()][:6],
+    }
     if st["title"] and st["title"] not in st["titles"]:
         st["titles"].insert(0, st["title"])
     if not st["title"] and st["titles"]:
@@ -258,12 +399,22 @@ def _parse(raw: str | dict) -> dict:
     return st
 
 
-def problems(st: dict, brief: dict | None = None) -> list[str]:
-    """Danh sách lỗi (rỗng = đạt). brief: {"door", "narrator", "villain"} bắt buộc khớp."""
+def tells(line: str) -> list[tuple[str, str]]:
+    """Cụm «giọng AI» trong một câu: [(cụm gặp, cách sửa)]."""
+    out = []
+    for pat, fix in AI_TELLS:
+        m = re.search(pat, line, re.I)
+        if m:
+            out.append((m.group(0), fix))
+    return out
+
+
+def line_problems(st: dict, brief: dict | None = None) -> list[str]:
+    """Lỗi phần LỜI (bước 1–2): số câu / từ, câu 1 có số, câu cuối gọi lại câu đầu, CTA, thương hiệu, giọng AI, tiêu đề;
+    brief: {"door", "narrator", "villain"} bắt buộc khớp."""
     out: list[str] = []
     chars = data()["characters"]
     lines = st["narration"]
-    shots = st["shots"]
     n = len(lines)
     if not (MIN_LINES <= n <= MAX_LINES):
         out.append(f"narration must have {MIN_LINES}-{MAX_LINES} lines (got {n})")
@@ -280,6 +431,8 @@ def problems(st: dict, brief: dict | None = None) -> list[str]:
         for br in BRANDS:
             if br in low:
                 out.append(f"line {i + 1} names a real brand ({br}); use a generic word")
+        for hit, fix in tells(line):
+            out.append(f"line {i + 1} sounds AI-written («{hit}»): {fix}")
     if lines:
         if not NUM_RE.search(lines[0]):
             out.append("line 1 must contain a number, date or dollar amount")
@@ -295,8 +448,6 @@ def problems(st: dict, brief: dict | None = None) -> list[str]:
         out.append(f"narrator must be one of {NARRATORS}")
     if st["villain"] not in chars:
         out.append("villain must be a cast id")
-    if len(shots) != n:
-        out.append(f"exactly one shot per narration line: {n} lines but {len(shots)} shots")
     if not (3 <= len(st["titles"])):
         out.append("give 3 titles")
     for t in st["titles"][:3]:
@@ -309,15 +460,32 @@ def problems(st: dict, brief: dict | None = None) -> list[str]:
     for br in BRANDS:
         if any(br in t.lower() for t in st["titles"]) or br in st["description"].lower():
             out.append(f"title/description names a real brand ({br})")
-    # ---- cảnh
+    return out
+
+
+def shot_problems(st: dict) -> list[str]:
+    """Lỗi phần CẢNH (bước 3): một cảnh mỗi câu, mọi tên gọi có trong kho, nhịp, phản ứng, lia nhanh, cỡ, tiếng hiệu ứng."""
+    out: list[str] = []
+    chars = data()["characters"]
+    lines = st["narration"]
+    shots = st["shots"]
+    n = len(lines)
+    if len(shots) != n:
+        out.append(f"exactly one shot per narration line: {n} lines but {len(shots)} shots")
     sets_used: set[str] = set()
     react = 0
     whips = 0
     sizes = {s: 0 for s in SIZES}
     villain_shots = 0
     prev_whip = False
+    sfx_n = 0
     for i, sh in enumerate(shots):
         no = i + 1
+        sfx = sh.get("sfx") or "none"
+        if sfx not in SFX:
+            out.append(f"shot {no}: sfx must be one of {SFX}")
+        elif sfx != "none":
+            sfx_n += 1
         if sh["set"] not in SETS:
             out.append(f"shot {no}: unknown set «{sh['set']}»")
             continue
@@ -370,7 +538,7 @@ def problems(st: dict, brief: dict | None = None) -> list[str]:
             if b.get("face") and (b["face"] not in FACES or b["face"] == "blink"):
                 out.append(f"shot {no}: unknown beat face «{b['face']}»")
             nb += 1
-        need = 2 if i < len(lines) and len(words(lines[i])) >= 7 else 1
+        need = beats_needed(lines[i]) if i < len(lines) else 1
         if nb < need:
             out.append(f"shot {no}: needs ≥ {need} beat(s) (pose or face change), got {nb}")
         if len(ids) >= 2 and any(b["char"] != st["narrator"] for b in sh["beats"]):
@@ -395,7 +563,18 @@ def problems(st: dict, brief: dict | None = None) -> list[str]:
             out.append(f"at least 1/4 of the shots should be close_up (got {sizes['close_up']})")
         if sizes["wide"] == 0:
             out.append("use at least one wide shot")
+        if sfx_n > SFX_MAX:
+            out.append(f"too many sound effects ({sfx_n}); most shots are silent, at most {SFX_MAX} shots get an sfx")
     return out
+
+
+def beats_needed(line: str) -> int:
+    return 2 if len(words(line)) >= 7 else 1
+
+
+def problems(st: dict, brief: dict | None = None) -> list[str]:
+    """Danh sách lỗi cả kịch bản (rỗng = đạt): lời + cảnh. Job Kaggle kiểm lại bằng hàm này trước khi dựng."""
+    return line_problems(st, brief) + shot_problems(st)
 
 
 # ------------------------------------------------------------------------------------------------- xoay cửa / brief
@@ -442,33 +621,56 @@ def brief_for(stories: Sequence[dict], bonus: Bonus | None = None, rnd: random.R
     return {"door": d["id"], "door_en": d["en"], "narrator": rnd.choice(cands), "villain": d["villain"]}
 
 
+def _head(brief: dict, what: str) -> dict:
+    return {"what": what, "world": data()["world"]["name"], "rules": data()["world"]["rules_en"], "cast": cast_text(),
+            "door": brief["door"], "door_en": brief.get("door_en") or door_by_id(brief["door"])["en"],
+            "narrator": brief["narrator"], "villain": brief["villain"],
+            "shape": SHAPE.format(min_lines=MIN_LINES, max_lines=MAX_LINES, min_words=MIN_WORDS, max_words=MAX_WORDS,
+                                  lw0=LINE_WORDS[0], lw1=LINE_WORDS[1]),
+            "craft": CRAFT.format(tells=TELLS_TEXT)}
+
+
 def prompt_for(brief: dict, stories: Sequence[dict] = (), hints: Sequence[str] = ()) -> str:
+    """Bước 1: lời nhắc viết LỜI."""
     recent = "\n".join(f"- {x}" for x in recent_lines(stories)) or "- (none yet)"
     hint_txt = ("\nWhat the channel's own YouTube numbers say (use to pick stronger ideas, do not copy old stories):\n"
                 + "\n".join(f"- {h}" for h in hints) + "\n") if hints else ""
-    return PROMPT.format(world=data()["world"]["name"], rules=data()["world"]["rules_en"], cast=cast_text(), door=brief["door"],
-                         door_en=brief.get("door_en") or door_by_id(brief["door"])["en"], narrator=brief["narrator"],
-                         villain=brief["villain"], recent=recent, hints=hint_txt, min_lines=MIN_LINES, max_lines=MAX_LINES,
-                         min_words=MIN_WORDS, max_words=MAX_WORDS, lw0=LINE_WORDS[0], lw1=LINE_WORDS[1], sets=sets_text(),
-                         poses=", ".join(stand_poses()), faces=", ".join(f for f in FACES if f != "blink"),
-                         moves=" | ".join(MOVES))
+    return LINES_PROMPT.format(**_head(brief, "write the NARRATION for"), recent=recent, hints=hint_txt, places=places_text())
+
+
+def numbered(lines: Sequence[str], beats: bool = False) -> str:
+    return "\n".join(f"{i + 1}. {x}" + (" [2 beats]" if beats and beats_needed(x) > 1 else "") for i, x in enumerate(lines))
+
+
+def edit_prompt_for(st: dict, brief: dict) -> str:
+    """Bước 2: lời nhắc biên tập viên (bản nháp đã qua bộ kiểm lời)."""
+    return EDIT_PROMPT.format(**_head(brief, "edit the narration of"), title=st["title"], plan=st.get("plan") or "-",
+                              draft=numbered(st["narration"]))
+
+
+def shots_prompt_for(st: dict) -> str:
+    """Bước 3: lời nhắc dựng cảnh cho lời đã chốt."""
+    return SHOTS_PROMPT.format(cast=cast_ids_text(), narrator=st["narrator"], villain=st["villain"], plan=st.get("plan") or "-",
+                               lines=numbered(st["narration"], beats=True), sets=sets_text(), poses=", ".join(stand_poses()),
+                               faces=", ".join(f for f in FACES if f != "blink"), moves=" | ".join(MOVES),
+                               sfx=" | ".join(SFX), sfx_max=SFX_MAX)
 
 
 GEMINI_DROP = ("minItems", "maxItems", "minimum", "maximum")
 
 
-def gemini_schema() -> dict:
-    """Schema gửi Gemini: `schema()` đã lọc khoá Gemini không nhận, thứ tự trường đúng như khai trong schema (tên truyện,
-    tiêu đề, cửa, người kể, kẻ xấu, lời kể, cảnh, mô tả, hashtag). 1.17.2: bỏ giới hạn độ dài mảng (GEMINI_DROP) — job #48
-    (04/12) Gemini từ chối «The specified schema produces a constraint that has too many states»: 18–34 cảnh, mỗi cảnh 1–3
-    nhân vật + 1–4 nhịp đều có enum, mảng có giới hạn bị nhân bản theo từng độ dài. Số câu / cảnh / nhân vật vẫn do
-    `problems` kiểm và lời nhắc nêu rõ."""
+def gemini_schema(sch: dict | None = None) -> dict:
+    """Schema gửi Gemini (mặc định cả kịch bản; write() gửi lines / edit / shots_schema): đã lọc khoá Gemini không nhận,
+    thứ tự trường đúng như khai. 1.17.2: bỏ giới hạn độ dài mảng (GEMINI_DROP) — job #48 (04/12) Gemini từ chối «The
+    specified schema produces a constraint that has too many states»: 18–34 cảnh, mỗi cảnh 1–3 nhân vật + 1–4 nhịp đều có
+    enum, mảng có giới hạn bị nhân bản theo từng độ dài. Số câu / cảnh / nhân vật vẫn do bộ kiểm và lời nhắc lo."""
     from rmvideo.kids import writer
-    sch = schema()
+    sch = sch or schema()
     return writer.gemini_schema(sch, order=tuple(sch["properties"]), drop=GEMINI_DROP)
 
 
-async def _ask(prompt: str, models: Sequence[str], log: Callable[[str], None]) -> str:
+async def _ask(prompt: str, models: Sequence[str], log: Callable[[str], None], sch: dict | None = None,
+               label: str = "Truyện cel") -> str:
     """Gọi Gemini lần lượt theo danh sách model (như kids.pitch._ask): model quá tải thì sang model sau."""
     import prompt_engine
 
@@ -477,51 +679,127 @@ async def _ask(prompt: str, models: Sequence[str], log: Callable[[str], None]) -
     order = [m for m in models if not writer.is_down(m)] or list(models)
     for m in order:
         try:
-            out = await prompt_engine.call_gemini(prompt, schema=gemini_schema(), label="Truyện cel",
-                                                  timeout=TIMEOUT, model=m)
+            out = await prompt_engine.call_gemini(prompt, schema=gemini_schema(sch), label=label, timeout=TIMEOUT, model=m)
             return out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)
         except Exception as e:
             last = e
             if writer.model_busy(e):
                 writer.mark_down(m)
-            log(f"Truyện cel: {m or 'model mặc định'} lỗi ({writer.err_text(e)})")
+            log(f"{label}: {m or 'model mặc định'} lỗi ({writer.err_text(e)})")
     raise last or RuntimeError("không có model")
 
 
 _LEN_ERR = re.compile(r"^line \d+ must be \d+-\d+ words \(got (\d+)\)")
+_TELL_ERR = re.compile(r"^line \d+ sounds AI-written")
 
 
 def is_minor(err: str) -> bool:
-    """Lỗi nhỏ chấp nhận được ở lượt cuối: một câu dài / ngắn hơn giới hạn tối đa LINE_SLACK từ (job #48: 13 / 12 từ)."""
+    """Lỗi nhỏ chấp nhận được ở lượt cuối: một câu dài / ngắn hơn giới hạn tối đa LINE_SLACK từ (job #48: 13 / 12 từ),
+    hoặc một cụm «giọng AI» còn sót (1.18.0) — không đáng bỏ cả truyện."""
+    if _TELL_ERR.match(err):
+        return True
     m = _LEN_ERR.match(err)
     return m is not None and LINE_WORDS[0] - LINE_SLACK <= int(m.group(1)) <= LINE_WORDS[1] + LINE_SLACK
 
 
-async def write(brief: dict, models: Sequence[str] = ("",), stories: Sequence[dict] = (), hints: Sequence[str] = (),
-                log: Callable[[str], None] = logging.info) -> dict:
-    """Viết + kiểm + viết lại ≤ REWRITES lượt. Trả kịch bản đã đạt (dict), ném RuntimeError kèm lỗi nếu vẫn không đạt."""
-    models = [m for m in dict.fromkeys(models)] or [""]
-    base = prompt_for(brief, stories, hints)
-    prompt = base
+def _accept(st: dict, errs: list[str], what: str, log: Callable[[str], None]) -> dict:
+    """Sau lượt viết lại cuối: còn lỗi nhỏ thì nhận (ghi st["minor"]), còn lỗi thật thì ném RuntimeError."""
+    if errs and all(is_minor(e) for e in errs):            # vd câu lệch độ dài 1–2 từ: nhận, không bỏ cả truyện
+        log(f"{what}: nhận bản lượt {REWRITES + 1} dù còn {len(errs)} lỗi nhỏ: {'; '.join(errs[:3])}")
+        st["minor"] = list(st.get("minor") or []) + errs
+    elif errs:
+        raise RuntimeError(f"{what.lower()} không đạt sau viết lại: " + "; ".join(errs[:6]))
+    return st
+
+
+async def _turns(prompt: str, sch: dict, models: Sequence[str], log: Callable[[str], None], label: str,
+                 parse: Callable[[str], dict], check: Callable[[dict], list[str]], show: Callable[[dict], str],
+                 keep: Callable[[dict], dict]) -> tuple[dict, list[str]]:
+    """Gọi + kiểm + viết lại ≤ REWRITES lượt. keep(st): phần gửi lại làm «PREVIOUS ATTEMPT». Trả (bản cuối, lỗi còn lại)."""
+    base = prompt
     st: dict = {}
     errs: list[str] = []
     for turn in range(REWRITES + 1):
-        raw = await _ask(prompt, models, log)
-        st = _parse(raw)
-        errs = problems(st, brief)
-        n_words = sum(len(words(x)) for x in st["narration"])
-        log(f"Truyện cel lượt {turn + 1}: «{st['title'][:70]}» {len(st['narration'])} câu / {n_words} từ, "
-            f"{len(st['shots'])} cảnh" + (f", {len(errs)} lỗi: {'; '.join(errs[:4])}" if errs else ", đạt"))
+        st = parse(await _ask(prompt, models, log, sch, label))
+        errs = check(st)
+        log(f"{label} lượt {turn + 1}: {show(st)}" + (f", {len(errs)} lỗi: {'; '.join(errs[:4])}" if errs else ", đạt"))
         if not errs:
             break
-        prompt = base + "\n\n" + "PREVIOUS ATTEMPT:\n" + json.dumps(st, ensure_ascii=False) + "\n\n" \
+        prompt = base + "\n\nPREVIOUS ATTEMPT:\n" + json.dumps(keep(st), ensure_ascii=False) + "\n\n" \
             + REWRITE.format(problems="\n".join(f"- {e}" for e in errs[:25]))
-    if errs and all(is_minor(e) for e in errs):            # chỉ còn câu lệch độ dài 1–2 từ: nhận, không bỏ cả truyện
-        log(f"Truyện cel: nhận bản lượt {REWRITES + 1} dù còn {len(errs)} lỗi nhỏ: {'; '.join(errs[:3])}")
-        st["minor"] = errs
-        errs = []
+    return st, errs
+
+
+def _show_lines(st: dict) -> str:
+    return f"«{st['title'][:70]}» {len(st['narration'])} câu / {sum(len(words(x)) for x in st['narration'])} từ"
+
+
+def _lines_part(st: dict) -> dict:
+    return {k: st.get(k) for k in ("title", "titles", "plan", "narration", "description", "hashtags")}
+
+
+async def write_lines(brief: dict, models: Sequence[str], stories: Sequence[dict] = (), hints: Sequence[str] = (),
+                      log: Callable[[str], None] = logging.info) -> dict:
+    """Bước 1: Gemini chỉ viết LỜI (+ dàn ý, tiêu đề, mô tả); cửa / người kể / kẻ xấu lấy thẳng từ brief."""
+    def parse(raw: str) -> dict:
+        return {**_parse(raw), "door": brief["door"], "narrator": brief["narrator"], "villain": brief["villain"], "shots": []}
+    st, errs = await _turns(prompt_for(brief, stories, hints), lines_schema(), models, log, "Lời kể cel", parse,
+                            lambda s: line_problems(s, brief), _show_lines, _lines_part)
+    return _accept(st, errs, "Lời kể cel", log)
+
+
+async def edit_lines(st: dict, brief: dict, models: Sequence[str], log: Callable[[str], None] = logging.info) -> dict:
+    """Bước 2: biên tập viên đọc bản nháp như người xem lần đầu, ghi vấn đề rồi viết lại. Bản sửa phải qua bộ kiểm lời
+    (không lỗi thật, không nhiều lỗi nhỏ hơn bản nháp); không thì GIỮ bản nháp — lượt này không bao giờ làm hỏng truyện."""
+    try:
+        raw = await _ask(edit_prompt_for(st, brief), models, log, edit_schema(), "Biên tập cel")
+    except Exception as e:
+        log(f"Biên tập cel: lỗi gọi Gemini ({str(e)[:160]}), giữ bản nháp")
+        return st
+    d = _loads(raw)
+    found = [_clean(x) for x in (d.get("problems") or []) if _clean(x)]
+    ed = {**st, **{k: v for k, v in _parse(d).items() if k in ("title", "titles", "narration")}}
+    if not ed["narration"]:
+        log("Biên tập cel: không trả lời kể, giữ bản nháp")
+        return st
+    if not ed["titles"]:
+        ed["title"], ed["titles"] = st["title"], st["titles"]
+    errs = line_problems(ed, brief)
+    old = len(st.get("minor") or [])
+    if [e for e in errs if not is_minor(e)] or len(errs) > old:
+        log(f"Biên tập cel: bản sửa không qua bộ kiểm ({'; '.join(errs[:3])}), giữ bản nháp")
+        return st
+    changed = sum(1 for a, b in zip(ed["narration"], st["narration"]) if a != b) + abs(len(ed["narration"]) - len(st["narration"]))
+    log(f"Biên tập cel: {len(found)} vấn đề" + (f" ({'; '.join(found[:3])})" if found else "")
+        + f", sửa {changed} câu — {_show_lines(ed)}")
+    ed["edit_notes"] = found[:12]
+    ed["minor"] = errs
+    if not errs:
+        ed.pop("minor")
+    return ed
+
+
+async def write_shots(st: dict, models: Sequence[str], log: Callable[[str], None] = logging.info) -> dict:
+    """Bước 3: dựng cảnh cho lời đã chốt (một cảnh mỗi câu), kiểm bằng shot_problems, viết lại ≤ REWRITES lượt."""
+    def parse(raw: str) -> dict:
+        return {**st, "shots": _parse_shots(_loads(raw).get("shots"))}
+    got, errs = await _turns(shots_prompt_for(st), shots_schema(), models, log, "Cảnh cel", parse, shot_problems,
+                             lambda s: f"{len(s['shots'])} cảnh cho {len(s['narration'])} câu, "
+                                       f"{sum(1 for x in s['shots'] if x.get('sfx', 'none') != 'none')} tiếng",
+                             lambda s: {"shots": s["shots"]})
     if errs:
-        raise RuntimeError("kịch bản không đạt sau viết lại: " + "; ".join(errs[:6]))
+        raise RuntimeError("cảnh cel không đạt sau viết lại: " + "; ".join(errs[:6]))
+    return got
+
+
+async def write(brief: dict, models: Sequence[str] = ("",), stories: Sequence[dict] = (), hints: Sequence[str] = (),
+                log: Callable[[str], None] = logging.info) -> dict:
+    """Viết lời -> biên tập -> dựng cảnh (1.18.0), mỗi bước kiểm + viết lại ≤ REWRITES lượt. Trả kịch bản đã đạt (dict),
+    ném RuntimeError kèm lỗi nếu một bước vẫn không đạt."""
+    models = [m for m in dict.fromkeys(models)] or [""]
+    st = await write_lines(brief, models, stories, hints, log)
+    st = await edit_lines(st, brief, models, log)
+    st = await write_shots(st, models, log)
     st["premise"] = st["narration"][0] if st["narration"] else ""
     st["est_secs"] = round(est_seconds(st), 1)
     return st
@@ -647,9 +925,9 @@ def example_story() -> dict:
     ]
     S: list[dict] = []  # noqa: N806
 
-    def add(set_: str, size: str, move: str, chars: list, beats: list, tr: str = "cut") -> None:
+    def add(set_: str, size: str, move: str, chars: list, beats: list, tr: str = "cut", sfx: str = "none") -> None:
         S.append({"no": len(S) + 1, "set": set_, "size": size, "move": move, "chars": chars, "beats": beats,
-                  "transition_out": tr})
+                  "transition_out": tr, "sfx": sfx})
 
     D, HK, MY, SM = "dale", "haskett", "maya", "sam"  # noqa: N806
     add("apartment_night", "close_up", "push_in", [{"id": D, "mark": "left", "pose": "hold_prop", "face": "neutral"}],
@@ -667,7 +945,7 @@ def example_story() -> dict:
     add("apartment_day", "wide", "pull_out", [{"id": D, "mark": "sofa", "pose": "hold_prop", "face": "neutral"}],
         [{"at": 0.5, "char": D, "pose": "prop_high"}])
     add("apartment_day", "close_up", "push_in", [{"id": D, "mark": "sofa", "pose": "prop_high", "face": "neutral"}],
-        [{"at": 0.4, "char": D, "face": "surprised"}, {"at": 0.7, "char": D, "pose": "fist_up"}])
+        [{"at": 0.4, "char": D, "face": "surprised"}, {"at": 0.7, "char": D, "pose": "fist_up"}], sfx="ding")
     add("apartment_day", "medium", "drift_right", [{"id": D, "mark": "sofa", "pose": "fist_up", "face": "angry"}],
         [{"at": 0.5, "char": D, "pose": "shrug"}])
     add("apartment_day", "close_up", "drift_left", [{"id": D, "mark": "sofa", "pose": "hold_prop", "face": "neutral"}],
@@ -690,11 +968,11 @@ def example_story() -> dict:
         [{"at": 0.5, "char": HK, "pose": "point"}, {"at": 0.8, "char": HK, "face": "angry"}])
     add("apartment_day", "medium", "drift_right", [{"id": D, "mark": "left", "pose": "hold_prop", "face": "neutral"},
                                                    {"id": HK, "mark": "door", "pose": "point", "face": "angry"}],
-        [{"at": 0.4, "char": D, "pose": "prop_high"}, {"at": 0.7, "char": HK, "face": "surprised"}])
+        [{"at": 0.4, "char": D, "pose": "prop_high"}, {"at": 0.7, "char": HK, "face": "surprised"}], sfx="stamp")
     add("apartment_day", "close_up", "push_in", [{"id": HK, "mark": "door", "pose": "hold_prop", "face": "surprised"}],
-        [{"at": 0.4, "char": HK, "face": "angry"}, {"at": 0.8, "char": HK, "pose": "crumple"}], "whip")
+        [{"at": 0.4, "char": HK, "face": "angry"}, {"at": 0.8, "char": HK, "pose": "crumple"}], "whip", sfx="cash")
     add("apartment_day", "close_up", "drift_left", [{"id": HK, "mark": "door", "pose": "crumple", "face": "angry"}],
-        [{"at": 0.5, "char": HK, "face": "neutral"}, {"at": 0.8, "char": HK, "pose": "slam"}])
+        [{"at": 0.5, "char": HK, "face": "neutral"}, {"at": 0.8, "char": HK, "pose": "slam"}], sfx="thud")
     add("apartment_day", "medium", "pull_out", [{"id": HK, "mark": "door", "pose": "slam", "face": "neutral"},
                                                 {"id": D, "mark": "left", "pose": "cross_arms", "face": "neutral"}],
         [{"at": 0.4, "char": HK, "pose": "facepalm"}, {"at": 0.7, "char": D, "face": "smile"}])
@@ -710,6 +988,8 @@ def example_story() -> dict:
         "titles": ["He Raised My Rent $400 — So I Read the Lease", "How My Landlord Lost $2,250 a Day Over $400",
                    "He Gave Me 12 Days — the Law Said 90"],
         "door": "landlord_rent", "narrator": "dale", "villain": "haskett",
+        "plan": "Dale's landlord hikes the rent the day he is laid off; the lease he waves around needs 90 days notice and "
+                "the building failed inspection, so the city's fines force the old rent back.",
         "narration": nar, "shots": S,
         "description": "Dale's landlord raised the rent the day he got laid off. Page nine of the lease had other plans.",
         "hashtags": ["shorts", "landlord", "pettyrevenge", "animation", "storytime"],

@@ -30,11 +30,11 @@ ex = story.example_story()
 assert story.problems(ex) == [], story.problems(ex)
 assert story.prompt_for(story.brief_for([], bonus=lambda d: 0.0), [], ["hint"])
 brief = dict(story.brief_for([], door=ex["door"]), narrator=ex["narrator"], villain=ex["villain"])   # đề khớp truyện mẫu
-async def fake_ask(prompt, models, log):
+async def fake_ask(prompt, models, log, *a, **kw):        # viết lời, biên tập, dựng cảnh (1.18.0)
     return json.dumps(ex)
 story._ask = fake_ask
 st = asyncio.run(story.write(brief, log=lambda s: None))
-assert st["est_secs"] > 0
+assert st["est_secs"] > 0 and st["shots"] and story.problems(st) == []
 import cel_auto
 cel_auto.status_text()
 assert "PIL" not in sys.modules

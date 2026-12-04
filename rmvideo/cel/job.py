@@ -1,6 +1,6 @@
 """(Kaggle CPU) Một việc «cel» (C3): kịch bản JSON đã viết trên Botkeep (story.py) -> Kokoro đọc từng câu -> thời lượng câu
 quyết định cảnh -> dựng song song từng cảnh (shot.compose + hậu kỳ + phụ đề, pipe vào ffmpeg) -> lia nhanh giữa cảnh ->
-nối -> ghép tiếng, −14 LUFS -> kiểm bằng mã (prompt 11 + 3 nhà tù) -> result.json + cover.jpg + story.json + report.json.
+nối -> ghép tiếng + tiếng hiệu ứng (sfx.py, 1.18.0), −14 LUFS -> kiểm bằng mã (prompt 11 + 3 nhà tù) -> result.json + cover.jpg + story.json + report.json.
 
 Chạy trong kaggle_job.run_one khi spec["kind"] == "cel" (không cần GPU, không key API). Cũng chạy được ở máy thường
 (scripts/cel_story_demo.py) với engine «silent» để thử dựng không cần model giọng."""
@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterator
 import numpy as np
 from PIL import Image
 
-from rmvideo.cel import FPS, H, W, check, render, story as story_mod, tts
+from rmvideo.cel import FPS, H, W, check, render, sfx, story as story_mod, tts
 from rmvideo.cel.post import Post
 from rmvideo.cel.shot import Shot, Stage, compose
 from rmvideo.cel.subtitle import Card, Subtitler, cards_for
@@ -199,6 +199,11 @@ def run_sync(spec: dict, tmp: str, log: Log | None = None) -> dict:
     t0 = time.time()
     total = starts[-1] + shots[-1].dur
     track = tts.assemble(clips, starts, total, os.path.join(tmp, "track.wav"))
+    sounds: list[dict] = []
+    if spec.get("sfx", True):                                    # CEL_SFX (1.18.0): tiếng ở vài nhịp + whoosh khi lia
+        sounds = sfx.mix(track, sfx.events(sub_st, shots, fps))
+        where = ", ".join(f"{x['sfx']}@{x['t']:.1f}s" for x in sounds[:8])
+        log(f"tiếng hiệu ứng: {len(sounds)} ({where})" if sounds else "tiếng hiệu ứng: không cảnh nào có")
     out = os.path.join(tmp, "output.mp4")
     _mux(silent, track, out)
     t["audio"] = round(time.time() - t0, 1)
@@ -215,7 +220,8 @@ def run_sync(spec: dict, tmp: str, log: Log | None = None) -> dict:
     contact = os.path.join(tmp, "contact.jpg")
     sheet.convert("RGB").save(contact, quality=85)
     report = {"title": st["title"], "voice": voice, "engine": engine, "fps": fps, "durs": durs, "starts": starts,
-              "qa": measures, "problems": probs, "timings": t, "notes": notes, "shots": [s.label for s in shots]}
+              "qa": measures, "problems": probs, "timings": t, "notes": notes, "shots": [s.label for s in shots],
+              "sfx": sounds, "edit_notes": st.get("edit_notes") or []}
     rep_path = os.path.join(tmp, "report.json")
     with open(rep_path, "w", encoding="utf-8") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=1)
