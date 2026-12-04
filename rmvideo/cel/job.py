@@ -113,6 +113,14 @@ def qa(path: str, fps: int = FPS) -> tuple[dict, list[str]]:
     return {"dur": round(info["dur"], 2), "frames": nfr, "motion": round(ratio, 3), "changes_10s": round(changes, 1)}, probs
 
 
+def pip_error() -> str:
+    """Dòng «ERROR» cuối của lệnh pip đầu notebook (kaggle_worker.kernel_text ghi vào RM_PIP_ERR khi pip lỗi): job #51
+    chỉ báo «No module named 'kokoro'», lý do thật (spacy biên dịch hỏng) nằm trong log Kaggle mà bot không đọc."""
+    lines = [s.strip() for s in (os.environ.get("RM_PIP_ERR") or "").splitlines() if s.strip()]
+    errs = [s for s in lines if s.startswith("ERROR")]
+    return (errs or lines or [""])[-1][:300]
+
+
 async def run(spec: dict, tmp: str, log: Log | None = None) -> dict:
     return await asyncio.to_thread(run_sync, spec, tmp, log)
 
@@ -141,7 +149,8 @@ def run_sync(spec: dict, tmp: str, log: Log | None = None) -> dict:
     try:
         clips = tts.synth_lines(lines, voice, os.path.join(tmp, "tts"), engine, float(spec.get("speed") or 1.0), log)
     except Exception as e:
-        return {"ok": False, "kind": "cel", "error": f"Kokoro lỗi: {str(e)[:300]}"}
+        pe = pip_error() if isinstance(e, ImportError) else ""
+        return {"ok": False, "kind": "cel", "error": f"Kokoro lỗi: {str(e)[:300]}" + (f" — cài gói trên Kaggle hỏng: {pe}" if pe else "")}
     durs = [d for _, d in clips]
     t["tts"] = round(time.time() - t0, 1)
     # ---- cảnh

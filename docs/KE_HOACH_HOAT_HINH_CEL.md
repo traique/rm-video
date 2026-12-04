@@ -190,7 +190,7 @@ chỉ biết giây.
 | `job.py` | điểm vào trên Kaggle (`kaggle_job` gọi khi `kind == "cel"`) | Kaggle |
 | `cel_auto.py` (gốc) | lịch, chống trùng, đăng YouTube kênh cel, chuỗi lỗi | Botkeep |
 
-Thư viện: Pillow + NumPy + FFmpeg (đã có); Kokoro (`pip install kokoro soundfile`, chỉ Kaggle). Không SciPy (blur bằng
+Thư viện: Pillow + NumPy + FFmpeg (đã có); Kokoro (chỉ Kaggle; lệnh cài ở `kaggle_worker.PIP_CEL` — Kaggle chạy Python 3.13 nên phải cài kokoro 0.9.4 bỏ qua trần Python, xem CHANGELOG 1.18.2). Không SciPy (blur bằng
 `ImageFilter.GaussianBlur`, nhanh hơn trên Pillow-SIMD).
 
 ## 9. Lộ trình

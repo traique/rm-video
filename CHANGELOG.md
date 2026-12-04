@@ -5,6 +5,39 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.18.2 — Kokoro cài được trên Kaggle Python 3.13: video hoạt hình đọc được giọng (04/12/2026)
+
+- Sửa job hoạt hình chết trên Kaggle «No module named 'kokoro'» (job #51): Kaggle đã lên Python 3.13 mà Kokoro bản mới ghi
+  chỉ hỗ trợ dưới 3.13, nên pip lùi về bản cũ rồi cài hỏng. Giờ cài đúng bản Kokoro mới, chạy được trên 3.13.
+- Khi việc cài gói trên Kaggle hỏng, lời báo lỗi của job nêu luôn lý do pip (trước đây chỉ có trong log Kaggle).
+
+Log 04/12 21:40 (1.18.1 trên Botkeep): bot khởi động, Gemini 3.5 flash-lite viết xong truyện (503 vài lần, tự thử lại được),
+biên tập viên giữ tiêu đề nháp khi tiêu đề mới dài 13 từ, cảnh 7 tiếng hiệu ứng tự bớt còn 5 — các sửa của 1.18.1 chạy đúng.
+Kaggle chạy 5 phút rồi trả «Kokoro lỗi: No module named 'kokoro'».
+
+Nguyên nhân (đọc log phiên `quetrai/rmvideo-cel`, dựng lại trên Python 3.13 sạch):
+- `kokoro` 0.8.1–0.9.4 và `misaki` 0.9.4 khai báo `Requires-Python <3.13,>=3.10`. Kaggle giờ chạy 3.13
+  (`/usr/local/lib/python3.13/dist-packages`), nên `pip install kokoro` chọn kokoro 0.7.x (khai báo `>=3.7`) — bản này ghim
+  `numpy==1.26.4` và `misaki` cũ, kéo `spacy` → `thinc` → `blis` đời không có bánh xe cp313, phải tự biên dịch:
+  «Cython.Compiler.Errors.CompileError: blis/py.pyx» → «Failed to build 'spacy'». Lệnh cài chạy `-q` và kết quả chỉ in vào log
+  notebook, job đi tiếp rồi chết ở bước đọc giọng.
+- Kokoro 0.9.4 thực ra chạy được trên 3.13: cài `--no-deps --ignore-requires-python`, gói phụ thuộc cài thường (spacy 3.8.18,
+  thinc 8.3.14, blis 1.3.4 đều có bánh xe cp313, numpy 2.x giữ nguyên) mất 9 giây; `rmvideo.cel.tts.synth_lines` đọc 2 câu bằng
+  `am_michael` (3,6 s và 2,2 s, RMS ~0,045), misaki tự tải `en_core_web_sm` 3.8.0 như cũ.
+
+Thay đổi:
+- `kaggle_worker.PIP_CEL`: `pip install -q --no-deps --ignore-requires-python kokoro==0.9.4 misaki==0.9.4 && pip install -q
+  loguru addict regex espeakng-loader num2words phonemizer-fork spacy huggingface_hub transformers soundfile`. Ghim 0.9.4 (bản
+  mới nhất, 04/2025) để bản sau đổi phụ thuộc không làm hỏng âm thầm; chỉ hai gói này bỏ qua trần Python, gói phụ thuộc pip vẫn
+  chọn bản hợp 3.13; torch / numpy / transformers có sẵn trên Kaggle thì để nguyên.
+- `kaggle_worker.kernel_text`: lệnh pip đầu notebook lỗi thì ghi đuôi stderr vào biến môi trường `RM_PIP_ERR`.
+- `rmvideo.cel.job`: thiếu gói khi đọc giọng (`ImportError`) thì lỗi job thêm dòng «ERROR» cuối của pip
+  (`pip_error()`), ví dụ «Kokoro lỗi: No module named 'kokoro' — cài gói trên Kaggle hỏng: ERROR: Failed to build 'spacy' …».
+- Test (`tests/test_cel_kaggle_env.py`): `PIP_CEL` ghim kokoro / misaki bỏ qua trần Python và đủ gói phụ thuộc của kokoro +
+  misaki[en]; đoạn notebook thật ghi `RM_PIP_ERR` khi pip lỗi, để trống khi pip xanh; job báo lỗi pip khi thiếu kokoro.
+
+**Cần làm khi cập nhật lên Botkeep**: không. Phiên Kaggle hỏng của job #51 chỉ tốn giờ CPU, không tốn giờ GPU.
+
 ## 1.18.1 — Hoạt hình cel chạy được trên Kaggle; Gemini mặc định 3.5 flash-lite thay Hydrogen; biên tập viên giữ phần tốt (04/12/2026)
 
 - Sửa job hoạt hình chết trên Kaggle «No module named 'yt_dlp'» (job #50): phiên cel chỉ cài Kokoro, không cần gói của kênh bếp.
