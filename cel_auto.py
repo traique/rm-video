@@ -78,6 +78,11 @@ def voice_for(brief: dict) -> str:
     return str(data()["characters"].get(brief.get("narrator") or "", {}).get("voice") or "am_michael")
 
 
+def sfx_on() -> bool:
+    """CEL_SFX (1.18.0): trộn tiếng hiệu ứng tổng hợp vào video (mặc định bật)."""
+    return str(config.CEL_SFX or "1").strip() != "0"
+
+
 def speed() -> float:
     try:
         return max(0.8, min(1.3, float(config.CEL_SPEED or 1.0)))

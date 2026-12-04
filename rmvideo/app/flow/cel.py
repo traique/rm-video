@@ -1,5 +1,5 @@
 """🎞️ Hoạt hình cel trên Botkeep (1.16.0): đề (cửa + người kể, cel_auto.new_brief) -> Gemini viết truyện Mỹ ngay trên Botkeep
-(rmvideo/cel/story.write: 1 lượt + ≤ 2 lượt viết lại theo bộ kiểm bằng mã) -> MỘT phiên Kaggle CPU đọc giọng Kokoro, vẽ,
+(rmvideo/cel/story.write — 1.18.0: viết lời -> biên tập viên -> dựng cảnh, mỗi bước ≤ 2 lượt viết lại theo bộ kiểm) -> MỘT phiên Kaggle CPU đọc giọng Kokoro, vẽ,
 dựng, kiểm (rmvideo/cel/job.py) -> tải về -> bài đăng YouTube tiếng Anh -> giao như job thường. Không có đường lùi cho phần
 dựng (Botkeep 1,5 vCPU không dựng 2.000 khung nổi): Kaggle lỗi là job lỗi, cel_auto chọn khung giờ khác và báo admin."""
 from __future__ import annotations
@@ -70,7 +70,8 @@ async def _process(job: Job, tmp: str, brief: dict) -> str:
     job.note(f"ℹ️ Gemini viết «{story['title']}»: {len(story['narration'])} câu, {len(story['shots'])} cảnh, "
              f"ước {story.get('est_secs', 0):.0f}s. ")
     voice = cel_auto.voice_for(brief)
-    spec = kaggle_worker.cel_spec(job, story, voice=voice, channel=cel_auto.channel(), speed=cel_auto.speed())
+    spec = kaggle_worker.cel_spec(job, story, voice=voice, channel=cel_auto.channel(), speed=cel_auto.speed(),
+                                  sfx=cel_auto.sfx_on())
     acct = " tài khoản riêng" if kaggle_api.active() else ""
     job.step = (f"Hoạt hình cel: gửi Kaggle CPU{acct} (Kokoro {voice} đọc {len(story['narration'])} câu, dựng "
                 f"{len(story['shots'])} cảnh) — {cel_auto.describe(brief)}")

@@ -5,6 +5,38 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.18.0 — Hoạt hình cel: viết lời → biên tập → dựng cảnh, lọc «giọng AI», tiếng hiệu ứng (04/12/2026)
+
+- Truyện cel viết theo **3 bước Gemini** thay vì một lượt làm tất cả: viết lời (kèm dàn ý), biên tập viên đọc lại như
+  người xem lần đầu rồi sửa, dựng cảnh cho lời đã chốt. Mỗi bước có schema nhỏ và bộ kiểm riêng, viết lại tối đa 2 lượt.
+- Lời nhắc có **luật kể chuyện**: giữa hai câu liền nhau phải chèn được «but / so», con số cụ thể, cú lật ở khoảng giữa,
+  cài chi tiết sớm rồi trả ở cuối, câu kết không giảng đạo lý.
+- Bộ kiểm bắt **cụm «giọng AI»** tiếng Anh («little did I know», «fast forward», «moreover», «moral of the story»…).
+- **Tiếng hiệu ứng** tổng hợp bằng mã (ding, stamp, thud, pop, paper, cash; «vút» khi lia nhanh): tối đa 5 cảnh, vang đúng
+  nhịp đổi tư thế, nằm dưới giọng 6 dB. Tắt bằng `CEL_SFX=0`.
+
+Ý mượn từ repo stickman-video-studio (MIT). Job #48 cho thấy một lượt Gemini làm cả lời lẫn 18–34 cảnh (mark, tư thế, nét mặt,
+nhịp) quá tải: lượt 1 trả 0 câu kể với 27 lỗi, schema lồng nhau bị chê «too many states».
+
+Viết truyện (`rmvideo/cel/story.py`):
+- `write_lines` → `edit_lines` → `write_shots`; `write()` giữ nguyên chữ ký nên `flow/cel` không đổi. Cửa, người kể, kẻ xấu
+  lấy thẳng từ đề, Gemini không phải chép lại.
+- Bước viết lời chỉ thấy tên + mô tả bối cảnh (`places_text`) để truyện xảy ra ở nơi vẽ được; không thấy mark / tư thế.
+- Biên tập viên không bao giờ làm hỏng truyện: lỗi gọi Gemini, trả rỗng, bản sửa không qua bộ kiểm lời hoặc thêm lỗi nhỏ
+  so với bản nháp → giữ bản nháp. Vấn đề biên tập viên tìm thấy ghi vào `edit_notes` (story.json, report.json).
+- Bước dựng cảnh: danh sách câu đánh số kèm dấu «[2 beats]» cho câu ≥ 7 từ; schema chỉ còn mảng cảnh.
+- `problems()` = `line_problems()` + `shot_problems()`; job Kaggle vẫn kiểm lại cả kịch bản trước khi dựng.
+- `AI_TELLS`: một cụm còn sót sau lượt viết lại cuối tính là lỗi nhỏ (`is_minor`), không bỏ cả truyện. «turns out» cố ý không
+  bị cấm (cách nói tự nhiên, tiêu đề cũng dùng).
+
+Tiếng hiệu ứng (`rmvideo/cel/sfx.py`, chạy trên Kaggle):
+- 7 tiếng tổng hợp bằng NumPy, không tệp tải về (không dùng bộ tiếng myinstants của stickman vì bản quyền không rõ).
+- Mỗi cảnh có trường `sfx` (mặc định `none`; kịch bản cũ không có trường này vẫn đạt). Bộ kiểm: tên phải có trong kho, tối đa
+  `SFX_MAX` = 5 cảnh có tiếng.
+- Tiếng vang ở nhịp (beat) đầu của cảnh, cùng mốc `build_shots` dùng để đổi tư thế / nét mặt, nên lệch hình ≤ 1 khung.
+- Mức: RMS bằng 0,5 × RMS giọng (−6 dB như kế hoạch), × 0,7 nếu lúc đó đang có lời; chặn đỉnh trước khi chuẩn −14 LUFS.
+- Cài đặt `CEL_SFX` (mặc định bật) → `cel_spec(sfx=…)` → `job.run_sync`. `report.json` có `sfx` (giây, tên, cảnh, có duck không).
+
 ## 1.17.2 — Gemini nhận khuôn truyện hoạt hình; ffmpeg tự kiểm tra quá giờ báo rõ, thử lại (04/12/2026)
 
 Job #48 (04/12 06:01, sau khi 1.17.1 hết lỗi 404): Gemini từ chối schema truyện cel `400 INVALID_ARGUMENT «The specified schema

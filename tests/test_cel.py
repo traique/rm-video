@@ -249,8 +249,11 @@ def test_story_door_rotation_avoids_recent_and_alternates_narrator():
         if "dale" in d["narrators"]:
             assert b["narrator"] == "dale"                      # luân phiên: truyện trước Maya kể
     prompt = story.prompt_for(story.brief_for(stories, None, random.Random(1)), stories)
-    assert "Maple Court" in prompt and "- dale = Dale" in prompt and "diner:" in prompt and "sit" in prompt
-    assert "landlord_rent" not in prompt.split("recent titles")[0] or True
+    assert "Maple Court" in prompt and "- dale = Dale" in prompt and "- diner:" in prompt and "WORDS ONLY" in prompt
+    assert "Marks:" not in prompt and "poses:" not in prompt                  # 1.18.0: bước viết lời không thấy kho cảnh
+    shots = story.shots_prompt_for(story.example_story())
+    assert "diner:" in shots and "(seated)" in shots and "sit" in shots and "1. My landlord" in shots
+    assert "ding | stamp" in shots.replace("none | ", "")
 
 
 def test_tts_helpers_silent_engine_and_track_assembly(tmp_path):
@@ -290,6 +293,7 @@ def test_cel_job_preview_renders_video_with_audio_and_report(tmp_path):
     assert probe["audio"] and probe["dur"] > 2.0 and abs(probe["dur"] - res["qa"]["dur"]) < 0.5
     rep = json.load(open(res["files"]["report.json"], encoding="utf-8"))
     assert rep["fps"] == 6 and len(rep["durs"]) == 2 and len(rep["shots"]) == 2
+    assert [x["sfx"] for x in rep["sfx"]] == ["whoosh"] and any("tiếng hiệu ứng: 1" in s for s in logs)   # cảnh 1 lia nhanh
     assert not [p for p in rep["problems"] if p.startswith("dài")]         # bản xem thử cố ý ngắn: không bắt lỗi thời lượng
     assert res["qa"]["motion"] >= job.MOTION_MIN, res["qa"]
     assert res["title"] == st["title"] and len(res["titles"]) == 3
@@ -320,9 +324,10 @@ def test_gemini_schema_ordering_matches_cel_fields(monkeypatch):
     monkeypatch.setattr(prompt_engine, "call_gemini", call_gemini)
     brief = dict(story.brief_for([], door=ex["door"]), narrator=ex["narrator"], villain=ex["villain"])
     asyncio.run(story.write(brief, models=("m1",), log=lambda s: None))
-    (model, sch), = sent
-    props = list(sch["properties"])
-    assert model == "m1" and sch["propertyOrdering"] == props == list(story.schema()["properties"])
+    assert [m for m, _ in sent] == ["m1"] * 3                 # 1.18.0: viết lời, biên tập, dựng cảnh
+    for (_m, sch), want in zip(sent, (story.lines_schema(), story.edit_schema(), story.shots_schema())):
+        assert sch["propertyOrdering"] == list(sch["properties"]) == list(want["properties"])
+    assert list(story.gemini_schema()["properties"]) == list(story.schema()["properties"])
     kids = writer.gemini_schema(kprompts.schema(kstory.load()))
     assert set(kids["propertyOrdering"]) <= set(kids["properties"])
     assert writer.gemini_schema({"type": "object", "properties": {"b": {}, "a": {}}}, order=("a", "zz"))["propertyOrdering"] == ["a", "b"]
@@ -404,8 +409,9 @@ def test_line1_numbers_minor_length_and_json_shape(monkeypatch):
     brief = dict(story.brief_for([], door=ex["door"]), narrator=ex["narrator"], villain=ex["villain"])
     logs: list[str] = []
     got = asyncio.run(story.write(brief, models=("m",), log=logs.append))
-    assert len(sent) == story.REWRITES + 1 and got["minor"] and any("lỗi nhỏ" in s for s in logs)
-    assert '"narration": ["line 1"' in sent[0] and '"door": "' + ex["door"] + '"' in sent[0]
+    # lời: 1 + REWRITES lượt (câu 13 từ không sửa) rồi nhận lỗi nhỏ; biên tập: 1; cảnh: 1
+    assert len(sent) == story.REWRITES + 3 and got["minor"] and any("lỗi nhỏ" in s for s in logs)
+    assert '"narration": ["line 1"' in sent[0] and '"shots": [{"no": 1' in sent[-1]
     import inspect                                               # job Kaggle lọc đúng loại lỗi nhỏ trước khi từ chối
     assert "story_mod.is_minor(e)" in inspect.getsource(cel_job.run_sync)
     assert [e for e in story.problems(got) if not story.is_minor(e)] == []
