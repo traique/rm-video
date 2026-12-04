@@ -112,7 +112,7 @@ def test_cel_package_only_ships_with_cel_jobs(tmp_path):
                        capture_output=True, text=True, env=env, timeout=180)
     assert r.returncode == 0 and r.stdout.strip().endswith("ok"), r.stderr[-2000:]
     text = kaggle_worker.kernel_text({**spec, "jobs": [{"kind": "cel", "story": {}}]})
-    assert "pip install -q kokoro" in text and len(text.encode()) < 990_000
+    assert kaggle_worker.PIP_CEL in text and "kokoro==0.9.4" in text and len(text.encode()) < 990_000
 
 
 PY311_ONLY = ("asyncio.timeout(", "StrEnum", "TaskGroup(", "tomllib", "typing.Self", "datetime.UTC", "except*")

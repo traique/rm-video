@@ -52,7 +52,12 @@ PIP_ANALYZE = ("pip install -q faster-whisper yt-dlp edge-tts && (pip uninstall 
 # đi kèm gói); cài lỗi thì chỉ mất RoFormer, tách bằng Kim_Vocal_2 như cũ. audioread: 0.48.0 import mà không khai báo
 PIP_ROFORMER = "; pip install -q audio-separator==0.48.0 audioread"
 # truyện bé: giọng VieNeu + diffusers (FLUX 4-bit) + huggingface_hub (tải GGUF); llama-server là file đã biên dịch gắn vào
-PIP_CEL = "pip install -q kokoro soundfile"           # 🎞 cel: Kokoro-82M (torch có sẵn trên Kaggle), chạy CPU
+# 🎞 cel: Kokoro-82M (torch, transformers, numpy có sẵn trên Kaggle), chạy CPU. kokoro / misaki >= 0.8 khai báo Python < 3.13
+# mà Kaggle đã lên 3.13 (job #51, 04/12): «pip install kokoro» lùi về kokoro 0.7.x ghim numpy==1.26.4, kéo spacy / thinc / blis
+# đời cũ phải tự biên dịch -> hỏng sau 4 phút, job chết «No module named 'kokoro'». Cài 0.9.4 bỏ qua trần Python (đo trên
+# 3.13: cài 9 giây, đọc được), các gói phụ thuộc của kokoro + misaki[en] cài thường (gói đã có sẵn thì pip để nguyên).
+PIP_CEL = ("pip install -q --no-deps --ignore-requires-python kokoro==0.9.4 misaki==0.9.4 && pip install -q loguru addict "
+           "regex espeakng-loader num2words phonemizer-fork spacy huggingface_hub transformers soundfile")
 PIP_KIDS = PIP + " && pip install -q 'diffusers>=0.36' accelerate bitsandbytes sentencepiece protobuf peft 'huggingface_hub<1.0'"  # hub<1.0: transformers 4.57.6 đòi (đo 18/11: hub 2.4 làm diffusers không import được)
 KIDS_TIMEOUT = 125 * 60          # truyện bé: chờ máy (đo 18/11: 16-60 phút, giờ cao điểm) + cài + tải GGUF 20GB + 3 model + viết + vẽ + dựng
 KIDS_RUN_RESERVE = 50 * 60       # giờ chạy cần cho một truyện (đo 18/11: ~20 phút, nạp FLUX từ ổ gắn 7-8 phút): chưa được cấp máy khi chỉ còn ngần này thì bỏ
@@ -600,6 +605,8 @@ APP = "/tmp/rm_app"
 zipfile.ZipFile(io.BytesIO(base64.b64decode("{bundle_b64(spec)}"))).extractall(APP)
 r = subprocess.run({pip!r}, shell=True, capture_output=True, text=True)
 print(r.stdout[-1500:], r.stderr[-1500:])
+import os
+os.environ["RM_PIP_ERR"] = r.stderr[-1500:] if r.returncode else ""
 sys.path.insert(0, APP)
 import kaggle_job
 kaggle_job.main(json.loads(base64.b64decode("{spec_b64}").decode()))
