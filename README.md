@@ -524,7 +524,8 @@ giờ GPU, không model riêng). Kế hoạch, lý do, «3 nhà tù của Shorts
 - **Luồng**: `cel_auto` thấy còn khung giờ Mỹ trống → Gemini viết truyện trên Botkeep theo 3 bước (1.18.0): **viết lời** (luật
   «chuỗi chứ không liệt kê», lọc cụm «giọng AI»), **biên tập viên** đọc lại như người xem lần đầu rồi sửa (tiêu đề mới hỏng thì giữ
   tiêu đề nháp; lời sửa còn lỗi thì sửa lại một lượt, vẫn lỗi thì giữ bản nháp), **dựng cảnh** cho lời đã chốt (mỗi câu một
-  cảnh); mỗi bước kiểm bằng mã, viết lại ≤ 2 lượt. Model: `CEL_GEMINI_MODEL` (trống = `KIDS_GEMINI_MODEL`, mặc định
+  cảnh); mỗi bước kiểm bằng mã, viết lại ≤ 2 lượt, lấy lượt ít lỗi thật nhất (lượt sau tệ hơn hay Gemini lỗi giữa chừng
+  thì dùng lượt trước); câu lệch 1–2 từ, một cụm «giọng AI», câu kết không gọi lại câu đầu là lỗi nhỏ, vẫn nhận. Model: `CEL_GEMINI_MODEL` (trống = `KIDS_GEMINI_MODEL`, mặc định
   gemini-3.5-flash-lite), quá tải thì `CEL_GEMINI_REVISE_MODEL`, `GEMINI_MODEL`, rồi `GEMINI_FALLBACK_MODELS` → một
   phiên Kaggle CPU đọc Kokoro từng câu, dựng ~2.000 khung song song, ghép tiếng + tiếng hiệu ứng, −14 LUFS, kiểm → tải về
   (~20 MB) → xếp YouTube hẹn công khai đúng giờ. Đo 03/12: truyện 71 s dựng 12,7 phút trên 4 nhân.
