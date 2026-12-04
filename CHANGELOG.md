@@ -37,6 +37,11 @@ Tiếng hiệu ứng (`rmvideo/cel/sfx.py`, chạy trên Kaggle):
 - Mức: RMS bằng 0,5 × RMS giọng (−6 dB như kế hoạch), × 0,7 nếu lúc đó đang có lời; chặn đỉnh trước khi chuẩn −14 LUFS.
 - Cài đặt `CEL_SFX` (mặc định bật) → `cel_spec(sfx=…)` → `job.run_sync`. `report.json` có `sfx` (giây, tên, cảnh, có duck không).
 
+CI (`.github/workflows/test.yml`):
+- Gộp PR vào nhánh chính: nếu cây mã bản gộp giống hệt đầu PR và PR đã test xanh thì bỏ qua lượt test thứ hai, đóng zip
+  Botkeep ngay. Lượt #241 (04/12) chạy lại đúng mã PR #49 đã xanh và bị huỷ sau 25 phút vì máy chủ apt tải ffmpeg 45 kB/s,
+  chặn zip dù mã không đổi. Đẩy thẳng, mã khác đầu PR, hay lỗi gọi API GitHub thì vẫn test đầy đủ như cũ.
+
 ## 1.17.2 — Gemini nhận khuôn truyện hoạt hình; ffmpeg tự kiểm tra quá giờ báo rõ, thử lại (04/12/2026)
 
 Job #48 (04/12 06:01, sau khi 1.17.1 hết lỗi 404): Gemini từ chối schema truyện cel `400 INVALID_ARGUMENT «The specified schema
