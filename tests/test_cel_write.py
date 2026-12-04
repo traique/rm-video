@@ -48,8 +48,8 @@ def test_three_steps_editor_fix_reaches_shots(monkeypatch):
     tell["narration"][7] = "Fast forward, he gave me twelve days."
     edited = {"problems": ["line 6: 'So I did.' only reads as a list item"], "title": ex["title"], "titles": ex["titles"],
               "narration": [*ex["narration"][:5], "So I read all eleven pages.", *ex["narration"][6:]]}
-    many = {"shots": [dict(s, sfx="pop") for s in ex["shots"]]}               # tiếng ở mọi cảnh: bị bắt, viết lại
-    g = FakeGemini(monkeypatch, lines=[tell, draft], edit=[edited], shots=[many, {"shots": ex["shots"]}])
+    nowide = {"shots": [dict(s, size="medium" if s["size"] == "wide" else s["size"]) for s in ex["shots"]]}
+    g = FakeGemini(monkeypatch, lines=[tell, draft], edit=[edited], shots=[nowide, {"shots": ex["shots"]}])
     logs: list[str] = []
     st = asyncio.run(story.write(_brief(ex), models=("m",), log=logs.append))
     assert g.labels() == ["Lời kể cel", "Lời kể cel", "Biên tập cel", "Cảnh cel", "Cảnh cel"]
@@ -58,7 +58,7 @@ def test_three_steps_editor_fix_reaches_shots(monkeypatch):
     assert "A chain, not a list" in g.calls[0][1] and "A chain, not a list" in g.calls[2][1]
     assert "8. Fast forward" not in g.calls[2][1] and "8. He gave me twelve days." in g.calls[2][1]
     assert "6. So I read all eleven pages." in g.calls[3][1]           # cảnh dựng trên lời ĐÃ biên tập
-    assert "too many sound effects" in g.calls[4][1]
+    assert "use at least one wide shot" in g.calls[4][1]
     assert st["narration"][5] == "So I read all eleven pages." and st["edit_notes"] == edited["problems"]
     assert st["plan"] == ex["plan"] and st["door"] == ex["door"] and story.problems(st) == []
     assert sum(1 for s in st["shots"] if s["sfx"] != "none") == 4 and st["est_secs"] > 30
@@ -75,8 +75,58 @@ def test_editor_never_breaks_a_passing_draft(monkeypatch, bad):
     logs: list[str] = []
     st = asyncio.run(story.write(_brief(ex), models=("m",), log=logs.append))
     assert st["narration"] == ex["narration"] and "edit_notes" not in st
-    assert g.labels() == ["Lời kể cel", "Biên tập cel", "Cảnh cel"]
+    edits = 2 if bad == "short" else 1                     # 1.18.1: bản sửa hỏng được gửi lại MỘT lượt, rồi mới giữ nháp
+    assert g.labels() == ["Lời kể cel"] + ["Biên tập cel"] * edits + ["Cảnh cel"]
     assert any("giữ bản nháp" in s for s in logs)
+
+
+def test_editor_long_titles_keep_the_edited_narration(monkeypatch):
+    """Job #49: biên tập viên sửa lời tốt nhưng tiêu đề > 12 từ — trước đây bỏ cả bản sửa."""
+    ex = story.example_story()
+    long = "Mr. Haskett charged me six thousand two hundred dollars for a car with zero brakes so I checked"
+    edited = {"problems": ["line 6 is a list item"], "title": long, "titles": [long, long, long],
+              "narration": [*ex["narration"][:5], "So I read all eleven pages.", *ex["narration"][6:]]}
+    g = FakeGemini(monkeypatch, lines=[_lines(ex)], edit=[edited], shots=[{"shots": ex["shots"]}])
+    logs: list[str] = []
+    st = asyncio.run(story.write(_brief(ex), models=("m",), log=logs.append))
+    assert g.labels() == ["Lời kể cel", "Biên tập cel", "Cảnh cel"]
+    assert st["narration"][5] == "So I read all eleven pages." and st["edit_notes"] == ["line 6 is a list item"]
+    assert st["title"] == ex["title"] and st["titles"] == ex["titles"] and story.problems(st) == []
+    assert any("tiêu đề mới không đạt" in s and "giữ tiêu đề nháp" in s for s in logs)
+
+
+def test_editor_gets_one_repair_turn_for_line_limits(monkeypatch):
+    """Job #50: bản sửa có câu 13–15 từ — gửi lại biên tập viên kèm lỗi; bản sửa lại đạt thì nhận (nhận xét lượt đầu)."""
+    ex = story.example_story()
+    tail = [*ex["narration"][6:]]
+    long = {"problems": ["line 6 only reads as a list item"], "title": ex["title"], "titles": ex["titles"],
+            "narration": [*ex["narration"][:5], "So I sat down that night and read all eleven pages of the lease slowly.", *tail]}
+    fixed = {"problems": [], "title": ex["title"], "titles": ex["titles"],
+             "narration": [*ex["narration"][:5], "So I read all eleven pages.", *tail]}
+    g = FakeGemini(monkeypatch, lines=[_lines(ex)], edit=[long, fixed], shots=[{"shots": ex["shots"]}])
+    logs: list[str] = []
+    st = asyncio.run(story.write(_brief(ex), models=("m",), log=logs.append))
+    assert g.labels() == ["Lời kể cel", "Biên tập cel", "Biên tập cel", "Cảnh cel"]
+    assert "line 6 must be 3-12 words (got 15)" in g.calls[2][1] and "PREVIOUS ATTEMPT" in g.calls[2][1]
+    assert "COUNT the words" in g.calls[1][1]
+    assert st["narration"][5] == "So I read all eleven pages." and st["edit_notes"] == ["line 6 only reads as a list item"]
+    assert any("gửi lại biên tập viên" in s for s in logs) and any("(lượt 2)" in s for s in logs)
+
+
+def test_too_many_sfx_are_trimmed_not_rewritten(monkeypatch):
+    """Job #49 / #50: 7 và 9 tiếng -> trước đây bắt viết lại cả phần cảnh; giờ giữ SFX_MAX tiếng rải đều."""
+    ex = story.example_story()
+    many = {"shots": [dict(s, sfx="pop") for s in ex["shots"]]}
+    g = FakeGemini(monkeypatch, lines=[_lines(ex)], edit=[_lines(ex)], shots=[many])
+    logs: list[str] = []
+    st = asyncio.run(story.write(_brief(ex), models=("m",), log=logs.append))
+    assert g.labels() == ["Lời kể cel", "Biên tập cel", "Cảnh cel"]
+    on = [i for i, s in enumerate(st["shots"]) if s["sfx"] != "none"]
+    assert len(on) == story.SFX_MAX and on[0] == 0 and on[-1] == len(st["shots"]) - 1
+    assert min(b - a for a, b in zip(on, on[1:])) >= 3 and story.problems(st) == []
+    assert any(f"giữ {story.SFX_MAX} rải đều" in s for s in logs)
+    shots = [{"sfx": x} for x in ("none", "ding", "none", "stamp", "thud")]
+    assert story.trim_sfx(shots) == [] and [s["sfx"] for s in shots] == ["none", "ding", "none", "stamp", "thud"]
 
 
 def test_failing_steps_raise_with_step_name(monkeypatch):

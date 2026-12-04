@@ -5,6 +5,50 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.18.1 — Hoạt hình cel chạy được trên Kaggle; Gemini mặc định 3.5 flash-lite thay Hydrogen; biên tập viên giữ phần tốt (04/12/2026)
+
+- Sửa job hoạt hình chết trên Kaggle «No module named 'yt_dlp'» (job #50): phiên cel chỉ cài Kokoro, không cần gói của kênh bếp.
+- Model Gemini mặc định cho truyện bé và hoạt hình: gemini-3.5-flash-lite (free ~500 lượt/ngày) thay gemini-4-hydrogen (503
+  quá tải liên tục). Quá tải thì sang gemini-3.1-flash-lite, gemini-3.6-flash.
+- Biên tập viên: tiêu đề mới quá dài thì vẫn nhận lời đã sửa (giữ tiêu đề nháp); lời sửa còn câu quá dài thì sửa lại một lượt.
+- Gemini gắn tiếng hiệu ứng cho quá 5 cảnh thì bot tự giữ 5 tiếng rải đều, không bắt viết lại cả phần cảnh.
+- Lỗi token Kaggle 401 nêu đúng ô cần sửa (`CEL_KAGGLE_API_TOKEN` với kênh hoạt hình).
+
+Log 04/12 (1.18.0 trên Botkeep):
+- Job #50: Gemini viết xong, Kaggle chờ máy 6 phút rồi chết ở `kaggle_job.run_one` → `import core_video` →
+  `rmvideo/media/fetch.py` → `import yt_dlp`. Phiên cel chỉ `pip install kokoro soundfile` (`PIP_CEL`); nhánh cel nằm SAU lệnh
+  nạp `core_video`. Giờ `run_one` rẽ sang `rmvideo.cel.job` trước mọi lệnh nạp của kênh bếp. Test mới
+  (`tests/test_cel_kaggle_env.py`) chạy `run_one` kind=cel trong tiến trình riêng, chặn `yt_dlp` / `edge_tts` / `core_video` /
+  `kokoro` như phiên Kaggle thật.
+- Job #49: `SaveKernel` trả 401 bằng token kênh hoạt hình nhưng lời báo bảo dán vào `KAGGLE_API_TOKEN`. `kaggle_api.token_key()`
+  / `token_label()` theo hồ sơ đang dùng. Job #50 gửi được bằng cùng tài khoản 15 phút sau.
+- gemini-4-hydrogen báo `503 UNAVAILABLE … high demand` ở cả bước biên tập lẫn bước viết lời.
+- Biên tập viên bị bỏ cả bản sửa: job #49 vì 3 tiêu đề > 12 từ, job #50 vì câu 13–15 từ. Bước dựng cảnh phải viết lại cả 18–26
+  cảnh chỉ vì 7 / 9 tiếng hiệu ứng (lẫn với lỗi thật: 5 bối cảnh, ít phản ứng).
+
+Viết truyện (`rmvideo/cel/story.py`):
+- `edit_lines`: lỗi tiêu đề (`_TITLE_ERR`) → thay bằng tiêu đề nháp (đã qua bộ kiểm) rồi kiểm lại lời. Bản sửa còn lỗi → gửi lại
+  biên tập viên một lượt (`EDIT_TURNS` = 2) kèm «PREVIOUS ATTEMPT» + lỗi; vẫn không đạt mới giữ bản nháp. `edit_notes` lấy nhận
+  xét của lượt đầu. Lời nhắc biên tập thêm bước 5: đếm từ từng câu / tiêu đề, câu dài thì tách đôi.
+- `trim_sfx()`: quá `SFX_MAX` tiếng thì giữ `SFX_MAX` tiếng rải đều (luôn gồm tiếng đầu và cuối), log cảnh bị bỏ tiếng. Bộ kiểm
+  `shot_problems` vẫn giữ luật (job Kaggle kiểm lại).
+
+Model Gemini:
+- `KIDS_GEMINI_MODEL` mặc định `gemini-3.5-flash-lite` (`CEL_GEMINI_MODEL` trống dùng ô này). Theo các trang tổng hợp hạn mức
+  (Google không công bố chính thức, mỗi dự án mỗi khác): 3.5 flash-lite ~15 lượt/phút, ~500 lượt/ngày; 3.8 flash ~5 lượt/phút,
+  ~20 lượt/ngày — không đủ cho truyện bé + hoạt hình mỗi ngày, nên chỉ nên đặt riêng cho `CEL_GEMINI_MODEL` nếu muốn thử.
+- `flow/cel.models()` thêm `GEMINI_FALLBACK_MODELS` sau ba ô model (các ô mặc định giờ trùng nhau, trước đây quá tải là hết đường).
+- `writer.GeminiBackend`: model nháp và model sửa trùng nhau thì quá tải sang model dự phòng chung đầu tiên còn rảnh.
+
+CI (`.github/workflows/test.yml`):
+- Gộp PR vào nhánh chính: nếu cây mã bản gộp giống hệt đầu PR và PR đã test xanh thì bỏ qua lượt test thứ hai, đóng zip
+  Botkeep ngay. Lượt #241 (04/12) chạy lại đúng mã PR #49 đã xanh và bị huỷ sau 25 phút vì máy chủ apt tải ffmpeg 45 kB/s,
+  chặn zip dù mã không đổi. Đẩy thẳng, mã khác đầu PR, hay lỗi gọi API GitHub thì vẫn test đầy đủ như cũ.
+
+**Cần làm khi cập nhật lên Botkeep**: không bắt buộc. Nếu từng tự gõ `gemini-4-hydrogen` vào ô «Model Gemini viết nháp truyện
+bé» (`KIDS_GEMINI_MODEL`) hoặc «Model Gemini viết truyện hoạt hình» (`CEL_GEMINI_MODEL`) trên web thì giá trị đã lưu vẫn thắng
+mặc định mới: gõ `-` vào ô đó rồi Lưu để về mặc định.
+
 ## 1.18.0 — Hoạt hình cel: viết lời → biên tập → dựng cảnh, lọc «giọng AI», tiếng hiệu ứng (04/12/2026)
 
 - Truyện cel viết theo **3 bước Gemini** thay vì một lượt làm tất cả: viết lời (kèm dàn ý), biên tập viên đọc lại như

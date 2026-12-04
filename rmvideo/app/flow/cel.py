@@ -24,10 +24,13 @@ def _log(s: str) -> None:
 
 
 def models() -> list[str]:
-    """Model Gemini theo thứ tự thử: CEL_GEMINI_MODEL (trống = model nháp truyện bé), model dự phòng, rồi GEMINI_MODEL —
-    không trùng (1.17.1: log job #47 gọi gemini-3.5-flash-lite hai lần, lần hai dưới tên «model mặc định»)."""
+    """Model Gemini theo thứ tự thử: CEL_GEMINI_MODEL (trống = model nháp truyện bé), model dự phòng, GEMINI_MODEL, rồi
+    GEMINI_FALLBACK_MODELS — không trùng (1.17.1: log job #47 gọi gemini-3.5-flash-lite hai lần, lần hai dưới tên «model
+    mặc định»). 1.18.1: cả ba ô đều là gemini-3.5-flash-lite (mặc định mới) thì quá tải là hết đường, nên thêm các model dự
+    phòng chung (3.1-flash-lite, 3.6-flash) — mỗi model một hạn mức riêng."""
     order = [config.CEL_GEMINI_MODEL or config.KIDS_GEMINI_MODEL,
-             config.CEL_GEMINI_REVISE_MODEL or config.KIDS_GEMINI_REVISE_MODEL, config.GEMINI_MODEL]
+             config.CEL_GEMINI_REVISE_MODEL or config.KIDS_GEMINI_REVISE_MODEL, config.GEMINI_MODEL,
+             *prompt_engine.fallback_models()]
     return list(dict.fromkeys(m.strip() for m in order if (m or "").strip())) or [""]
 
 

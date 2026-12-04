@@ -10,9 +10,42 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 25                  # bình thường ~7 phút; treo (vd ffmpeg không dừng) thì huỷ thay vì chạy tới 6 giờ
+    permissions:
+      contents: read
+      actions: read                      # bước «đã test trong PR?» đọc lượt chạy của PR
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
+      # Gộp PR vào nhánh chính: nếu bản gộp có CÂY MÃ giống hệt đầu PR và đầu PR đã có lượt test (pull_request) xanh thì bỏ
+      # qua các bước dưới, job botkeep đóng zip ngay. 04/12 (#241) lượt test thứ hai trên đúng mã đã xanh ở PR #49 bị huỷ
+      # sau 25 phút vì máy chủ apt tải ffmpeg 45 kB/s — zip Botkeep bị chặn dù mã không đổi. Đẩy thẳng (không qua PR), mã
+      # khác đầu PR (nhánh chính đã có commit mới) hay lỗi gọi API -> chạy test đầy đủ như cũ.
+      - name: mã này đã test xanh trong PR?
+        id: gate
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          skip=false
+          tree=$(git rev-parse "HEAD^{tree}")
+          prs=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null) | .number' 2>/dev/null | grep -Ex '[0-9]+' || true)
+          for pr in $prs; do
+            head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha 2>/dev/null | grep -Ex '[0-9a-f]{40}' || true)
+            [ -n "$head" ] || continue
+            ht=$(gh api "repos/$REPO/commits/$head" --jq .commit.tree.sha 2>/dev/null | grep -Ex '[0-9a-f]{40}' || true)
+            ok=$(gh api "repos/$REPO/actions/workflows/test.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count 2>/dev/null | grep -Ex '[0-9]+' || echo 0)
+            echo "PR #$pr: đầu ${head:0:7}, cây ${ht:0:7} (bản gộp ${tree:0:7}), lượt test PR xanh: $ok"
+            if [ -n "$ht" ] && [ "$ht" = "$tree" ] && [ "$ok" -gt 0 ]; then skip=true; break; fi
+          done
+          if [ "$skip" = true ]; then
+            echo "::notice::Mã giống hệt PR #$pr đã test xanh — bỏ qua test, đóng zip Botkeep ngay"
+          else
+            echo "Chưa có PR nào test xanh đúng mã này — chạy test đầy đủ"
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.skip != 'true'
         with:
           # Botkeep (log: .local/lib/python3.13) và Kaggle (đo: Python 3.13) đều chạy 3.13. Mã gửi Kaggle vẫn được kiểm
           # cú pháp 3.10 trong tests/test_kaggle_bundle.py nên Kaggle có đổi bản Python cũ hơn cũng báo ngay.
@@ -20,21 +53,27 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - name: ffmpeg (bản của hệ thống, không tải static-ffmpeg mỗi lần chạy)
+        if: steps.gate.outputs.skip != 'true'
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version | head -1            # ubuntu-latest đổi bản ffmpeg theo hệ điều hành (26.04: FFmpeg 8)
       # pillow: chỉ phần dựng truyện bé dùng (thẻ chữ, hạt bokeh, kiểm ảnh) — chạy trên Kaggle, ảnh Kaggle có sẵn; Botkeep
       # không cần nên không thêm vào requirements.txt (ổ Botkeep 2GB)
       - run: pip install -r requirements.txt pytest pytest-xdist pytest-timeout ruff mypy pillow
+        if: steps.gate.outputs.skip != 'true'
       - run: ruff check .
+        if: steps.gate.outputs.skip != 'true'
       - name: kiểm kiểu gói rmvideo
+        if: steps.gate.outputs.skip != 'true'
         run: if [ -d rmvideo ]; then mypy; fi
       - name: pytest song song (máy GitHub 4 lõi)
+        if: steps.gate.outputs.skip != 'true'
         # --timeout: test nào quá 5 phút thì báo lỗi kèm vết gọi hàm (chỗ treo) thay vì treo cả job
         run: pytest -q -n auto --timeout=300
   botkeep:
-    # Sau mỗi lần gộp vào nhánh chính (test đã xanh): nhánh `botkeep` = mã chạy bot + zip phẳng vừa trình giải nén của
-    # Botkeep (scripts/botkeep_zip.py). Nội dung không đổi thì không đẩy. Không tạo bản phát hành, không đổi phiên bản.
+    # Sau mỗi lần gộp vào nhánh chính (test đã xanh ở lượt này, hoặc ở PR nếu đúng cây mã đó — bước gate): nhánh
+    # `botkeep` = mã chạy bot + zip phẳng vừa trình giải nén của Botkeep (scripts/botkeep_zip.py). Nội dung không đổi thì
+    # không đẩy. Không tạo bản phát hành, không đổi phiên bản.
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/ccr-0f4ff082-rshcy5'
     runs-on: ubuntu-latest

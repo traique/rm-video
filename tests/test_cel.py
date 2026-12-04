@@ -341,10 +341,27 @@ def test_cel_models_are_unique(monkeypatch):
     monkeypatch.setattr(config, "KIDS_GEMINI_MODEL", "gemini-4-hydrogen")
     monkeypatch.setattr(config, "KIDS_GEMINI_REVISE_MODEL", "gemini-3.5-flash-lite")
     monkeypatch.setattr(config, "GEMINI_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setattr(config, "GEMINI_FALLBACK_MODELS", "")
     assert flow_cel.models() == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
     monkeypatch.setattr(config, "CEL_GEMINI_MODEL", "x")
     monkeypatch.setattr(config, "GEMINI_MODEL", "y")
     assert flow_cel.models() == ["x", "gemini-3.5-flash-lite", "y"]
+
+
+def test_default_gemini_models_avoid_hydrogen(monkeypatch):
+    """1.18.1: gemini-4-hydrogen 503 liên tục (04/12) -> mặc định gemini-3.5-flash-lite (free tier rộng); cả ba ô cùng một
+    model thì cel vẫn có model dự phòng chung khi quá tải."""
+    import config
+    from rmvideo.app import settings
+    from rmvideo.app.flow import cel as flow_cel
+    defaults = {s.key: s.default for s in settings.SCHEMA}
+    assert defaults["KIDS_GEMINI_MODEL"] == "gemini-3.5-flash-lite" and defaults["CEL_GEMINI_MODEL"] == ""
+    assert not [k for k, v in defaults.items() if "hydrogen" in str(v)]
+    for k in ("CEL_GEMINI_MODEL", "CEL_GEMINI_REVISE_MODEL"):
+        monkeypatch.setattr(config, k, "")
+    for k in ("KIDS_GEMINI_MODEL", "KIDS_GEMINI_REVISE_MODEL", "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS"):
+        monkeypatch.setattr(config, k, defaults[k])
+    assert flow_cel.models() == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
 
 
 def test_gemini_schema_has_no_array_bounds_but_keeps_enums():

@@ -73,6 +73,23 @@ def test_calls_carry_profile_token_and_owner(two_accounts, monkeypatch):
     assert kaggle_api.quota_cached()["gpu_left"] == 1.0
 
 
+def test_401_names_the_token_setting_of_the_active_account(two_accounts, monkeypatch):
+    """1.18.1 (job #49): tài khoản riêng của kênh hoạt hình bị 401 mà lời báo bảo sửa KAGGLE_API_TOKEN."""
+    class R:
+        status_code = 401
+        text = ""
+
+        def json(self):
+            return {}
+    monkeypatch.setattr(kaggle_api.requests, "post", lambda url, **kw: R())
+    with kaggle_api.account("cel"), pytest.raises(KaggleError) as e:
+        kaggle_api.push("rmvideo-cel", "x", "print(1)", gpu=False)
+    assert "CEL_KAGGLE_API_TOKEN" in str(e.value) and "kênh hoạt hình cel" in str(e.value)
+    with pytest.raises(KaggleError) as e:
+        kaggle_api.push("rmvideo-worker", "x", "print(1)", gpu=False)
+    assert "dán vào KAGGLE_API_TOKEN" in str(e.value) and "tài khoản chính" in str(e.value)
+
+
 async def _in_thread():
     return await asyncio.to_thread(kaggle_api.active)
 

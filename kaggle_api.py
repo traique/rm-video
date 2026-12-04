@@ -99,6 +99,19 @@ def token() -> str:
     return profile_token(name) if name else main_token()
 
 
+def token_key() -> str:
+    """Khoá Cài đặt chứa token đang dùng — lời báo lỗi 401 chỉ đúng ô cần sửa (1.18.1: job #49 của kênh hoạt hình bị 401
+    bằng CEL_KAGGLE_API_TOKEN mà lời báo bảo dán vào KAGGLE_API_TOKEN)."""
+    name = active()
+    return PROFILES[name][0] if name else "KAGGLE_API_TOKEN"
+
+
+def token_label() -> str:
+    """«của kênh hoạt hình cel» / «tài khoản chính» — ghép vào lời báo lỗi token."""
+    name = active()
+    return f"của {PROFILES[name][2]}" if name else "tài khoản chính"
+
+
 def typed_user() -> str:
     """Tên tài khoản người dùng điền cho hồ sơ đang dùng (chỉ dự phòng khi không hỏi được chủ token)."""
     name = active()
@@ -213,8 +226,8 @@ def _call(method: str, body: dict, service: str = KERNELS, timeout: float = 120)
     except ValueError:
         d = {}
     if r.status_code in (401, 403):
-        raise KaggleError(f"Token Kaggle sai hoặc hết hạn ({r.status_code}). Tạo token mới trong Kaggle -> Settings "
-                          "-> API Tokens rồi dán vào KAGGLE_API_TOKEN.")
+        raise KaggleError(f"Token Kaggle {token_label()} sai hoặc hết hạn ({r.status_code}). Tạo token mới trong Kaggle -> "
+                          f"Settings -> API Tokens rồi dán vào {token_key()}.")
     if r.status_code >= 400:
         raise KaggleError(f"Kaggle lỗi {r.status_code} ở {method}: {str(d)[:200] or r.text[:200]}")
     return d

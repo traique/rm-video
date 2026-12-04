@@ -214,6 +214,7 @@ Work in this order:
 2. Read it aloud as a first-time viewer and list every concrete issue in "problems" (one short item each, name the line numbers): a pair of lines where only "and then" fits; a vague line with no person, number or object; a late or missing turn; a planted detail that never pays off; an ending that lectures or trails off; numbers that don't add up; AI-sounding filler; three lines in a row with the same opening or length.
 3. Rewrite the whole narration to fix them. Keep what already works word for word; keep the characters, places and numbers unless they are wrong. You may merge, split, reorder, add or remove lines, but stay inside the line and word limits. Do not make it longer to explain more.
 4. If the draft has no real problems, return it unchanged with "problems" empty; do not change lines just to change them.
+5. Before answering, COUNT the words of every line you wrote and of every title: each line {lw0}-{lw1} words (a longer line becomes two lines, never one long one), each title at most 12 words. A version that breaks a limit is thrown away and the draft is used instead.
 
 JSON SHAPE (exact keys):
 {{"problems": ["..."], "title": "...", "titles": ["...", "...", "..."], "narration": ["line 1", "line 2", "..."]}}
@@ -645,7 +646,7 @@ def numbered(lines: Sequence[str], beats: bool = False) -> str:
 def edit_prompt_for(st: dict, brief: dict) -> str:
     """Bước 2: lời nhắc biên tập viên (bản nháp đã qua bộ kiểm lời)."""
     return EDIT_PROMPT.format(**_head(brief, "edit the narration of"), title=st["title"], plan=st.get("plan") or "-",
-                              draft=numbered(st["narration"]))
+                              draft=numbered(st["narration"]), lw0=LINE_WORDS[0], lw1=LINE_WORDS[1])
 
 
 def shots_prompt_for(st: dict) -> str:
@@ -748,41 +749,81 @@ async def write_lines(brief: dict, models: Sequence[str], stories: Sequence[dict
     return _accept(st, errs, "Lời kể cel", log)
 
 
+_TITLE_ERR = re.compile(r"^(title|give 3 titles|at least one title)")
+EDIT_TURNS = 2             # bản sửa + một lượt sửa lỗi bộ kiểm (1.18.1)
+
+
 async def edit_lines(st: dict, brief: dict, models: Sequence[str], log: Callable[[str], None] = logging.info) -> dict:
     """Bước 2: biên tập viên đọc bản nháp như người xem lần đầu, ghi vấn đề rồi viết lại. Bản sửa phải qua bộ kiểm lời
-    (không lỗi thật, không nhiều lỗi nhỏ hơn bản nháp); không thì GIỮ bản nháp — lượt này không bao giờ làm hỏng truyện."""
-    try:
-        raw = await _ask(edit_prompt_for(st, brief), models, log, edit_schema(), "Biên tập cel")
-    except Exception as e:
-        log(f"Biên tập cel: lỗi gọi Gemini ({str(e)[:160]}), giữ bản nháp")
-        return st
-    d = _loads(raw)
-    found = [_clean(x) for x in (d.get("problems") or []) if _clean(x)]
-    ed = {**st, **{k: v for k, v in _parse(d).items() if k in ("title", "titles", "narration")}}
-    if not ed["narration"]:
-        log("Biên tập cel: không trả lời kể, giữ bản nháp")
-        return st
-    if not ed["titles"]:
-        ed["title"], ed["titles"] = st["title"], st["titles"]
-    errs = line_problems(ed, brief)
-    old = len(st.get("minor") or [])
-    if [e for e in errs if not is_minor(e)] or len(errs) > old:
-        log(f"Biên tập cel: bản sửa không qua bộ kiểm ({'; '.join(errs[:3])}), giữ bản nháp")
-        return st
-    changed = sum(1 for a, b in zip(ed["narration"], st["narration"]) if a != b) + abs(len(ed["narration"]) - len(st["narration"]))
-    log(f"Biên tập cel: {len(found)} vấn đề" + (f" ({'; '.join(found[:3])})" if found else "")
-        + f", sửa {changed} câu — {_show_lines(ed)}")
-    ed["edit_notes"] = found[:12]
-    ed["minor"] = errs
-    if not errs:
-        ed.pop("minor")
-    return ed
+    (không lỗi thật, không nhiều lỗi nhỏ hơn bản nháp); không thì GIỮ bản nháp — lượt này không bao giờ làm hỏng truyện.
+    1.18.1 (job #49, #50): tiêu đề mới hỏng (> 12 từ) thì vẫn nhận lời đã sửa với tiêu đề nháp; lời sửa còn lỗi (câu 13–15
+    từ) thì gửi lại biên tập viên MỘT lượt kèm lỗi, trước đây bỏ cả bản sửa ngay."""
+    base = edit_prompt_for(st, brief)
+    prompt = base
+    found: list[str] = []
+    errs: list[str] = []
+    for turn in range(EDIT_TURNS):
+        try:
+            raw = await _ask(prompt, models, log, edit_schema(), "Biên tập cel")
+        except Exception as e:
+            log(f"Biên tập cel: lỗi gọi Gemini ({str(e)[:160]}), giữ bản nháp")
+            return st
+        d = _loads(raw)
+        found = found or [_clean(x) for x in (d.get("problems") or []) if _clean(x)]     # lượt sửa lỗi: giữ nhận xét đầu
+        ed = {**st, **{k: v for k, v in _parse(d).items() if k in ("title", "titles", "narration")}}
+        if not ed["narration"]:
+            log("Biên tập cel: không trả lời kể, giữ bản nháp")
+            return st
+        if not ed["titles"]:
+            ed["title"], ed["titles"] = st["title"], st["titles"]
+        errs = line_problems(ed, brief)
+        bad_titles = [e for e in errs if _TITLE_ERR.match(e)]
+        if bad_titles:                                     # tiêu đề nháp đã qua bộ kiểm: giữ nó, vẫn xét lời đã sửa
+            log(f"Biên tập cel: tiêu đề mới không đạt ({'; '.join(bad_titles[:2])}), giữ tiêu đề nháp")
+            ed["title"], ed["titles"] = st["title"], st["titles"]
+            errs = line_problems(ed, brief)
+        old = len(st.get("minor") or [])
+        if not [e for e in errs if not is_minor(e)] and len(errs) <= old:
+            changed = sum(1 for a, b in zip(ed["narration"], st["narration"]) if a != b) + abs(len(ed["narration"]) - len(st["narration"]))
+            log(f"Biên tập cel: {len(found)} vấn đề" + (f" ({'; '.join(found[:3])})" if found else "")
+                + f", sửa {changed} câu" + (f" (lượt {turn + 1})" if turn else "") + f" — {_show_lines(ed)}")
+            ed["edit_notes"] = found[:12]
+            ed["minor"] = errs
+            if not errs:
+                ed.pop("minor")
+            return ed
+        if turn + 1 < EDIT_TURNS:
+            log(f"Biên tập cel: bản sửa còn {len(errs)} lỗi ({'; '.join(errs[:3])}), gửi lại biên tập viên")
+            prev = {"problems": found, "title": ed["title"], "titles": ed["titles"], "narration": ed["narration"]}
+            prompt = base + "\n\nPREVIOUS ATTEMPT:\n" + json.dumps(prev, ensure_ascii=False) + "\n\n" \
+                + REWRITE.format(problems="\n".join(f"- {e}" for e in errs[:25]))
+    log(f"Biên tập cel: bản sửa không qua bộ kiểm ({'; '.join(errs[:3])}), giữ bản nháp")
+    return st
+
+
+def trim_sfx(shots: list[dict], keep: int = SFX_MAX) -> list[int]:
+    """Gemini gắn tiếng cho quá `keep` cảnh (job #49: 7, #50: 9): giữ `keep` tiếng rải đều, luôn giữ tiếng đầu và cuối
+    (móc mở đầu, mặt kẻ xấu cuối truyện), các cảnh khác thành «none» — thay vì bắt viết lại cả 18–26 cảnh. Sửa tại chỗ;
+    trả số thứ tự (từ 1) các cảnh bị bỏ tiếng."""
+    idx = [i for i, sh in enumerate(shots) if str(sh.get("sfx") or "none") != "none"]
+    if len(idx) <= keep:
+        return []
+    picked = {idx[round(k * (len(idx) - 1) / (keep - 1))] for k in range(keep)} if keep > 1 else set(idx[:keep])
+    dropped = [i for i in idx if i not in picked]
+    for i in dropped:
+        shots[i]["sfx"] = "none"
+    return [i + 1 for i in dropped]
 
 
 async def write_shots(st: dict, models: Sequence[str], log: Callable[[str], None] = logging.info) -> dict:
     """Bước 3: dựng cảnh cho lời đã chốt (một cảnh mỗi câu), kiểm bằng shot_problems, viết lại ≤ REWRITES lượt."""
     def parse(raw: str) -> dict:
-        return {**st, "shots": _parse_shots(_loads(raw).get("shots"))}
+        shots = _parse_shots(_loads(raw).get("shots"))
+        n = sum(1 for x in shots if x.get("sfx", "none") != "none")
+        cut = trim_sfx(shots)
+        if cut:
+            log(f"Cảnh cel: {n} tiếng hiệu ứng, giữ {SFX_MAX} rải đều (bỏ tiếng ở cảnh {', '.join(map(str, cut))})")
+        return {**st, "shots": shots}
     got, errs = await _turns(shots_prompt_for(st), shots_schema(), models, log, "Cảnh cel", parse, shot_problems,
                              lambda s: f"{len(s['shots'])} cảnh cho {len(s['narration'])} câu, "
                                        f"{sum(1 for x in s['shots'] if x.get('sfx', 'none') != 'none')} tiếng",

@@ -399,9 +399,12 @@ JOB_TMP = "/tmp/rm_job"        # thư mục tạm từng việc (+ "_0", "_1"…
 
 
 async def run_one(spec: dict, tmp: str) -> dict:
+    os.makedirs(tmp, exist_ok=True)
+    if spec.get("kind") == "cel":                       # 🎞 hoạt hình cel (CPU): Kokoro + vẽ bằng code (rmvideo/cel/job.py).
+        from rmvideo.cel import job as cel_job          # Rẽ TRƯỚC khi nạp core_video: phiên cel chỉ cài kokoro (PIP_CEL),
+        return await cel_job.run(spec, tmp)             # không có yt_dlp / edge_tts (job #50, 1.18.1)
     import core_video
     from rmvideo.media import filtergraph
-    os.makedirs(tmp, exist_ok=True)
     # tông màu Botkeep đã tự chọn cho job này (BRAND_LOOK=auto): video Kaggle dựng cùng tông với ảnh bìa Botkeep làm.
     # Mỗi việc chạy trong asyncio.run riêng (ngữ cảnh riêng): việc không mang sẵn thì renderer tự đo trên nguồn.
     if spec.get("look") in filtergraph.LOOKS or spec.get("look") == "goc":
@@ -418,9 +421,6 @@ async def run_one(spec: dict, tmp: str) -> dict:
     if kind == "kids_motion_test":                      # đo thử ảnh -> video LTX cho truyện bé (rmvideo/kids/motion.py)
         from rmvideo.kids import motion
         return await motion.test_run(spec, tmp)
-    if kind == "cel":                                   # 🎞 hoạt hình cel (CPU): Kokoro + vẽ bằng code (rmvideo/cel/job.py)
-        from rmvideo.cel import job as cel_job
-        return await cel_job.run(spec, tmp)
     if kind == "photo":
         import slideshow
         images = [await fetch(r, tmp, f"img{k}") for k, r in enumerate(spec["images"])]
