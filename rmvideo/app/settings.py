@@ -644,8 +644,14 @@ SCHEMA: tuple[Setting, ...] = (
     # ----- 🎞️ hoạt hình cel (kênh YouTube #3 cho khán giả Mỹ, docs/KE_HOACH_HOAT_HINH_CEL.md, 1.16.0) -----
     S("CEL_AUTO", "0", "cel", "Tự động làm + đăng hoạt hình cel",
       options=(("0", "Tắt (làm tay bằng nút «🎞️ Làm 1 truyện ngay», soát vài video đầu)"),
-               ("1", "Bật: làm trước cho các khung giờ Mỹ trong 36 giờ tới, hẹn YouTube kênh hoạt hình")),
+               ("1", "Bật: làm trước cho các khung giờ Mỹ trong CEL_AHEAD_DAYS ngày tới, hẹn YouTube kênh hoạt hình")),
       choices=ON_OFF, live=True),
+    S("CEL_AHEAD_DAYS", "4", "cel", "Làm sẵn video trước bao nhiêu ngày",
+      help="1-14. Kaggle chạy được thì bot làm liên tục cho mọi khung giờ trống trong chừng này ngày tới và hẹn sẵn trên "
+           "YouTube: kho bù cho lúc Kaggle treo (chiều 05/12 hàng chờ Kaggle đứng cả buổi). Mặc định 4 ngày = 8 video với "
+           "2 khung / ngày. Kaggle chưa cấp máy thì bot thử lại sau 30 phút, 1, 2, 3 giờ… không dừng kênh. Số lớn: kho dày "
+           "hơn nhưng truyện viết sớm hơn, «Tự học» theo lượt xem chậm hơn chừng ấy ngày.",
+      validate=_int_range("CEL_AHEAD_DAYS", 1, 14), live=True),
     S("CEL_TIMES", "06:30,17:30", "cel", "Giờ đăng YouTube (giờ Mỹ)",
       help="Theo múi giờ ở ô dưới (mặc định New York), cách nhau dấu phẩy; mỗi giờ là một video / ngày. Ứng viên: 06:30 "
            "(sáng dậy, bờ Tây còn 03:30 nhưng Shorts chạy nhóm thử vài giờ), 12:00 (nghỉ trưa), 17:30 (tan làm, bờ Tây 14:30), "
@@ -879,7 +885,7 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",
     "KIDS_TAGLINE",
     "KIDS_HASHTAGS", "KIDS_KEYWORDS", "KIDS_TITLE_TAG", "KIDS_CTA", "KIDS_MOTION", "KIDS_ENDING", "KIDS_FX", "KIDS_SUBS", "KIDS_BGM_LINKS", "KIDS_BGM",
-    "CEL_AUTO", "CEL_TIMES", "CEL_TZ", "CEL_CHANNEL_NAME", "CEL_HASHTAGS", "CEL_TTS", "CEL_VOICE", "CEL_SPEED", "CEL_SFX", "CEL_GEMINI_MODEL",
+    "CEL_AUTO", "CEL_AHEAD_DAYS", "CEL_TIMES", "CEL_TZ", "CEL_CHANNEL_NAME", "CEL_HASHTAGS", "CEL_TTS", "CEL_VOICE", "CEL_SPEED", "CEL_SFX", "CEL_GEMINI_MODEL",
     "CEL_GEMINI_REVISE_MODEL", "CEL_LEARN", "CEL_YT_REFRESH_TOKEN",
     "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "GEMINI_ASR_MODEL", "OPENROUTER_MODEL", "GROQ_WHISPER_MODEL", "ASR_ORDER",
     "ASR_VOCAB",

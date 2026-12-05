@@ -5,6 +5,28 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.20.0 — Hoạt hình cel: làm sẵn video nhiều ngày khi Kaggle chạy được, Kaggle treo thì chờ chứ không dừng kênh (05/12/2026)
+
+- Kaggle chạy được thì bot làm liên tục cho mọi khung giờ trống trong 4 ngày tới (trước đây 36 giờ), hẹn sẵn trên YouTube.
+  Số video hẹn sẵn là kho bù cho lúc Kaggle treo. Ô cài đặt mới «Làm sẵn video trước bao nhiêu ngày» (`CEL_AHEAD_DAYS`, 1–14).
+- Kaggle không cấp máy thì không còn tính là lỗi: bot thử lại sau 30 phút, 1, 2 rồi 3 giờ một lần, không dừng kênh, không
+  bắt gõ `cel_resume`. Báo admin lần đầu kèm số video còn trong kho, và báo lại khi kho đã hết.
+- Lệnh `cel` và mục 🎞️ trên web hiện «Kho video»: còn bao nhiêu video đã hẹn, tới giờ nào.
+
+Chiều 05/12 (job #57): Kaggle không cấp máy cho phiên nào gửi qua API từ khoảng 13:20 giờ Việt Nam, trên cả hai tài khoản
+quetrai và traique, CPU lẫn GPU, kể cả notebook một dòng gửi bằng công cụ dòng lệnh chính thức `kaggle kernels push`
+(xếp hàng 10–30 phút, không log, không file đầu ra). Phiên cel bỏ sau 35 phút chờ, ba lần như vậy là kênh tự dừng.
+
+Thay đổi:
+- `cel_auto.py`: `ahead_days()` / `horizon_secs()` theo `CEL_AHEAD_DAYS` (mặc định 4, chặn 1–14); `free_slots` duyệt đủ số ngày
+  thay vì 3 ngày cố định. `kaggle_busy()` nhận «chờ máy quá», «đang chờ máy» (quá giờ job lúc còn chờ), «session count»,
+  «kín N phiên»; `_fail(busy=True)`: `busy_fails` + `next_try` = 30 × 2^(n−1) phút, tối đa 3 giờ, không đụng `streak` /
+  `net_fails`, không dừng; lỗi mạng vẫn xếp lỗi mạng. Làm xong một video, `cel_resume` hay tự chạy lại đều xoá `busy_fails`.
+  `stock()` / `stock_text()`: video đã hẹn ở tương lai.
+- `rmvideo/app/settings.py`, `config.py`, `.env.example`: `CEL_AHEAD_DAYS`.
+- `tests/test_cel_auto.py`: 4 / 14 ngày ra 8 / 28 khung; Kaggle bận lùi 30/60/120/180 phút, không dừng, báo admin lần đầu và
+  khi hết kho; lỗi mạng thắng Kaggle bận; làm xong xoá đếm.
+
 ## 1.19.0 — Hoạt hình cel: giọng kể có biểu cảm (thở dài, cười, hắng giọng), lời kể tự nhiên hơn, đạo cụ đúng tư thế (05/12/2026)
 
 - Giọng kể mới (Chatterbox Turbo): đọc có nhấn nhá và có tiếng thở dài, cười khẽ, cười, hắng giọng, ho… đúng chỗ Gemini đánh

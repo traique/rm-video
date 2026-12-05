@@ -76,8 +76,16 @@ def test_free_slots_in_us_time_and_tick_makes_a_cel_job(monkeypatch):
     monkeypatch.setattr(config, "CEL_TIMES", "06:30,17:30")
     st = cel_auto.load_state()
     now = _ts(20, "10:00")
-    got = cel_auto.free_slots(st, now)
+    got = cel_auto.free_slots(st, now, 36 * 3600)
     assert got[0] == (_ts(20, "17:30"), "17:30") and got[1] == (_ts(21, "06:30"), "06:30") and len(got) == 3
+    got = cel_auto.free_slots(st, now)                                  # mặc định CEL_AHEAD_DAYS=4: 8 khung
+    assert len(got) == 8 and got[-1] == (_ts(24, "06:30"), "06:30")
+    monkeypatch.setattr(config, "CEL_AHEAD_DAYS", "14")
+    assert len(cel_auto.free_slots(st, now)) == 28 and cel_auto.free_slots(st, now)[-1][0] == _ts(3, "06:30", 1, 2027)
+    for bad, want in (("0", 1), ("99", 14), ("x", 4)):
+        monkeypatch.setattr(config, "CEL_AHEAD_DAYS", bad)
+        assert cel_auto.ahead_days() == want
+    monkeypatch.setattr(config, "CEL_AHEAD_DAYS", "4")
     assert cel_auto._at(got[0][0]).endswith("EST")
     monkeypatch.setattr(config, "CEL_TZ", "America/Los_Angeles")
     assert cel_auto.free_slots(st, now)[0][0] == _ts(20, "17:30") + 3 * 3600         # bờ Tây: muộn hơn 3 giờ
@@ -131,7 +139,7 @@ def test_finish_pending_enqueues_youtube_with_us_slot(monkeypatch, tmp_path):
     assert "storytime" in it["tags"] and "Maple Court Stories" in it["tags"]
     st = cel_auto.load_state()
     assert st["pending"] is None and st["posts"][-1]["job"] == job.id and st["streak"] == 0
-    assert sent and "YouTube" in sent[0] and "Đã hẹn" in cel_auto.status_text(now)
+    assert sent and "YouTube" in sent[0] and "còn 1 video đã hẹn" in cel_auto.status_text(now)
     # trễ khung: sang khung trống kế tiếp
     st["pending"] = {"job": job.id, "slot_ts": _ts(20, "09:50"), "slot": "09:50"}
     cel_auto._POSTED.clear()
@@ -269,3 +277,89 @@ def test_commands_and_settings_for_cel(monkeypatch):
     snap = schema.snapshot({k: config.EDITABLE[k] for k in config.EDITABLE})
     assert not [k for k in snap if k.startswith("CEL_")]                     # không gửi sang Kaggle qua cài đặt chung
     assert any(g[0] == "cel" for g in schema.GROUPS)
+
+
+def test_kaggle_busy_backs_off_without_pausing_and_keeps_making_ahead(monkeypatch):
+    """1.20.0: Kaggle không cấp máy (05/12: hàng chờ đứng cả buổi chiều) không tính vào chuỗi lỗi, không dừng kênh; thử lại
+    sau 30, 60, 120, 180, 180 phút; báo admin lần đầu kèm kho video còn lại. Làm được thì xoá đếm."""
+    from state import queue
+    _on(monkeypatch)
+    sent: list = []
+
+    async def notify(text):
+        sent.append(text)
+    import state
+    monkeypatch.setattr(state, "notify_admin", notify)
+    now = _ts(20, "10:00")
+    st = cel_auto.load_state()
+    st["posts"] += [{"job": 90, "time": _ts(20, "17:30")}, {"job": 91, "time": _ts(21, "06:30")}]
+    cel_auto.save_state(st)
+    errors = ("Kaggle chờ máy quá 35 phút",
+              "Quá thời gian cho phép (55 phút) ở bước «Kaggle: đang chờ máy (54 phút)», đã hủy.",
+              "Kaggle không nhận notebook: Maximum batch CPU session count of 5 reached",
+              "Kaggle chờ máy quá 35 phút", "Kaggle chờ máy quá 35 phút", "Kaggle chờ máy quá 35 phút")
+    waits = []
+    for err in errors:
+        job = job_factory.cel(brief={}, source="auto")
+        job.status, job.error = "error", err
+        monkeypatch.setitem(queue.jobs, job.id, job)
+        st = cel_auto.load_state()
+        st["pending"] = {"job": job.id, "slot_ts": _ts(21, "17:30"), "slot": "17:30"}
+        cel_auto.save_state(st)
+        asyncio.run(cel_auto.tick(now))
+        st = cel_auto.load_state()
+        waits.append(round((st["next_try"] - now) / 60))
+    assert waits == [30, 60, 120, 180, 180, 180]
+    assert not st["paused"] and st["streak"] == 0 and st["net_fails"] == 0 and st["busy_fails"] == 6
+    assert len(sent) == 1 and "Kaggle chưa cấp máy" in sent[0] and "còn 2 video đã hẹn" in sent[0]
+    msg = asyncio.run(cel_auto.tick(now + 60))
+    assert msg.startswith("Kaggle chưa cấp máy") and "còn 2 video đã hẹn" in msg and msg.startswith(cel_auto.QUIET)
+    assert "Kaggle chưa cấp máy 6 lần liền" in cel_auto.status_text(now + 60)
+    assert cel_auto.kaggle_busy("Kaggle chờ máy quá 35 phút") and not cel_auto.kaggle_busy("Kaggle trả về video không đạt")
+    # hết giờ chờ: tạo job cho khung trống SỚM nhất (khung đã có video thì bỏ qua)
+    monkeypatch.setattr(queue, "pending", 0)
+    put: list = []
+    monkeypatch.setattr(queue, "put", lambda job, force=False: put.append(job) or 1)
+    msg = asyncio.run(cel_auto.tick(now + 4 * 3600, random.Random(2)))
+    assert put and cel_auto.load_state()["pending"]["slot_ts"] == _ts(21, "17:30")
+    # hết kho mà Kaggle vẫn bận: báo admin lần nữa
+    st = cel_auto.load_state()
+    st["posts"] = []
+    st["pending"]["job"] = put[0].id
+    cel_auto.save_state(st)
+    put[0].status, put[0].error = "error", "Kaggle chờ máy quá 35 phút"
+    monkeypatch.setitem(queue.jobs, put[0].id, put[0])
+    asyncio.run(cel_auto.tick(now + 4 * 3600 + 60))
+    assert len(sent) == 2 and "KHÔNG còn video nào đã hẹn" in sent[1]
+
+
+def test_net_error_wins_over_busy_and_success_clears_busy_count(monkeypatch, tmp_path):
+    from state import queue
+    _on(monkeypatch)
+
+    async def notify(text):
+        return None
+    import state
+    monkeypatch.setattr(state, "notify_admin", notify)
+    now = _ts(20, "10:00")
+    job = job_factory.cel(brief={}, source="auto")
+    job.status, job.error = "error", "Kaggle: đang chờ máy — Không gọi được Kaggle: Connection reset"
+    monkeypatch.setitem(queue.jobs, job.id, job)
+    st = cel_auto.load_state()
+    st["pending"] = {"job": job.id, "slot_ts": _ts(20, "17:30"), "slot": "17:30"}
+    st["busy_fails"] = 3
+    cel_auto.save_state(st)
+    asyncio.run(cel_auto.tick(now))
+    st = cel_auto.load_state()
+    assert st["net_fails"] == 1 and st["busy_fails"] == 3
+    vid = tmp_path / "v.mp4"
+    vid.write_bytes(b"0" * 2000)
+    ok = job_factory.cel(brief={"door": "landlord_rent", "narrator": "dale", "villain": "haskett"}, source="auto")
+    ok.status, ok.post = "done", "📌 T\n\n▶ YouTube Shorts:\nTitle here.\n\nDesc.\n\n#shorts"
+    ok.parts = [{"label": "Video", "path": str(vid), "token": "t"}]
+    monkeypatch.setitem(queue.jobs, ok.id, ok)
+    st["pending"] = {"job": ok.id, "slot_ts": _ts(20, "17:30"), "slot": "17:30"}
+    cel_auto.save_state(st)
+    asyncio.run(cel_auto.tick(now))
+    st = cel_auto.load_state()
+    assert st["busy_fails"] == 0 and st["net_fails"] == 0 and st["posts"][-1]["job"] == ok.id
