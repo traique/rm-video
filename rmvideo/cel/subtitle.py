@@ -186,7 +186,7 @@ class Subtitler:
         frame.alpha_composite(im, dest=(x, y))
 
     def safe_violations(self) -> list[str]:
-        """Thẻ nào ra ngoài vùng an toàn (lề 90 px, đáy 380 px) hay nháy (< SUB_FLASH) / quá dài."""
+        """Thẻ nào ra ngoài vùng an toàn (lề SUB_MARGIN, đáy SUB_BOTTOM) hay nháy (< SUB_FLASH) / quá dài."""
         bad = []
         for c in self.cards:
             im, (x, _y) = self._render(c.text)

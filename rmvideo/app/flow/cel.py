@@ -73,10 +73,12 @@ async def _process(job: Job, tmp: str, brief: dict) -> str:
     job.note(f"ℹ️ Gemini viết «{story['title']}»: {len(story['narration'])} câu, {len(story['shots'])} cảnh, "
              f"ước {story.get('est_secs', 0):.0f}s. ")
     voice = cel_auto.voice_for(brief)
+    engine = cel_auto.tts()
     spec = kaggle_worker.cel_spec(job, story, voice=voice, channel=cel_auto.channel(), speed=cel_auto.speed(),
-                                  sfx=cel_auto.sfx_on())
+                                  sfx=cel_auto.sfx_on(), tts=engine)
     acct = " tài khoản riêng" if kaggle_api.active() else ""
-    job.step = (f"Hoạt hình cel: gửi Kaggle CPU{acct} (Kokoro {voice} đọc {len(story['narration'])} câu, dựng "
+    who = f"Chatterbox giọng mẫu {voice}" if engine == "chatterbox" else f"Kokoro {voice}"
+    job.step = (f"Hoạt hình cel: gửi Kaggle CPU{acct} ({who} đọc {len(story['narration'])} câu, dựng "
                 f"{len(story['shots'])} cảnh) — {cel_auto.describe(brief)}")
     res = await kaggle_worker.produce(spec, tmp, on_step=lambda s: setattr(job, "step", s))
     return await asyncio.to_thread(finish_cel, job, brief, story, res)

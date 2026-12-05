@@ -663,14 +663,21 @@ SCHEMA: tuple[Setting, ...] = (
       help="Cách nhau dấu phẩy, quan trọng xếp trước; đứng trước các thẻ Gemini gợi ý theo truyện (tối đa 6). YouTube lấy "
            "12 thẻ đầu và bỏ qua HẾT hashtag khi một video có hơn 15.",
       validate=_max_len("CEL_HASHTAGS", 400), live=True),
+    S("CEL_TTS", "chatterbox", "cel", "Máy đọc giọng kể",
+      help="Chatterbox (1.19.0): giọng có nhấn nhá, đọc được tiếng thở dài / cười khẽ / hắng giọng mà Gemini gắn vào lời "
+           "([sigh], [chuckle]…), mỗi câu có máy nghe kiểm, lệch thì đọc lại. Chậm hơn Kokoro ~3 phút mỗi video trên Kaggle "
+           "CPU. Không nạp được thì tự đọc Kokoro. Kokoro: giọng đều như trước 1.19.0, bỏ các thẻ.",
+      options=(("chatterbox", "Chatterbox — có biểu cảm (mặc định)"), ("kokoro", "Kokoro — đều, nhanh")),
+      choices=("chatterbox", "kokoro"), live=True),
     S("CEL_VOICE", "", "cel", "Giọng Kokoro",
-      help="Trống = theo người kể (Dale: am_michael, Maya: af_heart — data.json). Chọn một giọng thì mọi truyện đọc giọng đó.",
+      help="Trống = theo người kể (Dale: am_michael, Maya: af_heart — data.json). Chọn một giọng thì mọi truyện đọc giọng đó. "
+           "Chatterbox bắt chước chất giọng này từ một đoạn mẫu Kokoro đọc.",
       options=(("", "Theo người kể (mặc định)"), ("am_michael", "am_michael — nam Mỹ, trầm ấm"),
                ("am_adam", "am_adam — nam Mỹ, trẻ"), ("am_fenrir", "am_fenrir — nam Mỹ, khoẻ"),
                ("bm_george", "bm_george — nam Anh"), ("af_heart", "af_heart — nữ Mỹ, tự nhiên"),
                ("af_bella", "af_bella — nữ Mỹ, ấm"), ("af_sarah", "af_sarah — nữ Mỹ, rõ"), ("bf_emma", "bf_emma — nữ Anh")),
       choices=("", "am_michael", "am_adam", "am_fenrir", "bm_george", "af_heart", "af_bella", "af_sarah", "bf_emma")),
-    S("CEL_SPEED", "1", "cel", "Tốc độ đọc Kokoro",
+    S("CEL_SPEED", "1", "cel", "Tốc độ đọc giọng kể",
       help="0.8–1.3. Lời kể ngôi thứ nhất kiểu Shorts Mỹ nhanh hơn kể chuyện bình thường một chút: 1.05–1.1 nếu video hay dài "
            "quá 95 giây.", validate=_float_range("CEL_SPEED", 0.8, 1.3)),
     S("CEL_SFX", "1", "cel", "Tiếng hiệu ứng",
@@ -872,7 +879,7 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",
     "KIDS_TAGLINE",
     "KIDS_HASHTAGS", "KIDS_KEYWORDS", "KIDS_TITLE_TAG", "KIDS_CTA", "KIDS_MOTION", "KIDS_ENDING", "KIDS_FX", "KIDS_SUBS", "KIDS_BGM_LINKS", "KIDS_BGM",
-    "CEL_AUTO", "CEL_TIMES", "CEL_TZ", "CEL_CHANNEL_NAME", "CEL_HASHTAGS", "CEL_VOICE", "CEL_SPEED", "CEL_SFX", "CEL_GEMINI_MODEL",
+    "CEL_AUTO", "CEL_TIMES", "CEL_TZ", "CEL_CHANNEL_NAME", "CEL_HASHTAGS", "CEL_TTS", "CEL_VOICE", "CEL_SPEED", "CEL_SFX", "CEL_GEMINI_MODEL",
     "CEL_GEMINI_REVISE_MODEL", "CEL_LEARN", "CEL_YT_REFRESH_TOKEN",
     "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "GEMINI_ASR_MODEL", "OPENROUTER_MODEL", "GROQ_WHISPER_MODEL", "ASR_ORDER",
     "ASR_VOCAB",

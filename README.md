@@ -515,7 +515,7 @@ cộng chờ máy 0–60 phút; 2 truyện/ngày ≈ 4–5 giờ GPU/tuần. B�
 ## 🎞️ Hoạt hình cel «Maple Court» cho khán giả Mỹ (1.16.0)
 
 Kênh YouTube Shorts thứ ba, chỉ YouTube, khán giả Mỹ: truyện «trả đũa / đòi công bằng» kiểu AITA kể ngôi thứ nhất bằng tiếng
-Anh, 60–90 giây, hoạt hình cắt dán nét mực **vẽ bằng mã** (không ảnh AI), giọng Kokoro, chạy trên **CPU** Kaggle (không tốn
+Anh, 60–90 giây, hoạt hình cắt dán nét mực **vẽ bằng mã** (không ảnh AI), giọng Chatterbox Turbo có biểu cảm (1.19.0; Kokoro dự phòng), chạy trên **CPU** Kaggle (không tốn
 giờ GPU, không model riêng). Kế hoạch, lý do, «3 nhà tù của Shorts» và rủi ro: `docs/KE_HOACH_HOAT_HINH_CEL.md`.
 
 - **Thế giới cố định**: thị trấn Maple Court; người kể Dale (nhân viên văn phòng) / Maya (y tá) luân phiên, kẻ xấu Mr. Haskett
@@ -527,10 +527,17 @@ giờ GPU, không model riêng). Kế hoạch, lý do, «3 nhà tù của Shorts
   cảnh); mỗi bước kiểm bằng mã, viết lại ≤ 2 lượt, lấy lượt ít lỗi thật nhất (lượt sau tệ hơn hay Gemini lỗi giữa chừng
   thì dùng lượt trước); câu lệch 1–2 từ, một cụm «giọng AI», câu kết không gọi lại câu đầu là lỗi nhỏ, vẫn nhận. Model: `CEL_GEMINI_MODEL` (trống = `KIDS_GEMINI_MODEL`, mặc định
   gemini-3.5-flash-lite), quá tải thì `CEL_GEMINI_REVISE_MODEL`, `GEMINI_MODEL`, rồi `GEMINI_FALLBACK_MODELS` → một
-  phiên Kaggle CPU đọc Kokoro từng câu, dựng ~2.000 khung song song, ghép tiếng + tiếng hiệu ứng, −14 LUFS, kiểm → tải về
+  phiên Kaggle CPU đọc giọng từng câu, dựng ~2.000 khung song song, ghép tiếng + tiếng hiệu ứng, −14 LUFS (đo hai lượt), kiểm → tải về
   (~20 MB) → xếp YouTube hẹn công khai đúng giờ. Đo 03/12: truyện 71 s dựng 12,7 phút trên 4 nhân. Kiểm (1.18.4): sai
   thời lượng / cỡ khung / thiếu tiếng hay khung đơ (< 75 % khung động) thì bỏ; nhịp hình dưới mục tiêu (< 90 % khung động,
   < 10 đổi / 10 s) chỉ ghi chú. Phụ đề ≤ 3 từ mỗi thẻ, chia trong lúc đọc từng câu (không trễ dồn), thẻ quá rộng tách đôi.
+- **Giọng kể** (`CEL_TTS`, 1.19.0): `chatterbox` (mặc định) = Chatterbox Turbo (MIT) bắt chước chất giọng Kokoro của người kể
+  (Dale `am_michael`, Maya `af_heart`, hoặc `CEL_VOICE`) từ một đoạn mẫu 14 giây, đọc có nhấn nhá và đọc thẻ biểu cảm Gemini
+  gắn vào lời (`[sigh]`, `[chuckle]`, `[laugh]`, `[clear throat]`, `[gasp]`, `[groan]`, `[cough]`, tối đa 4 mỗi truyện,
+  `rmvideo/cel/vtags.py`). Mỗi câu có máy nghe (faster-whisper base.en) chép lại và so với lời, lệch thì đọc lại tới 3 lần;
+  vẫn lệch thì câu đó đọc Kokoro; không nạp được Chatterbox thì cả truyện đọc Kokoro (ghi chú vào job). Chậm hơn Kokoro ~3–4
+  phút mỗi video, lần đầu tải thêm ~3 GB model. `kokoro` = giọng đều như trước. Phụ đề không bao giờ hiện thẻ. Nghỉ giữa câu
+  theo nhịp (lâu hơn sau câu hỏi, câu bỏ lửng, câu chốt ngắn, trước câu cuối).
 - **Tiếng hiệu ứng** (`CEL_SFX=1`, 1.18.0): tổng hợp bằng NumPy (`rmvideo/cel/sfx.py`, không tệp tải về nên không lo bản
   quyền): Gemini gắn ding / stamp / thud / pop / paper / cash cho tối đa 5 cảnh (gắn thừa thì bot giữ 5
   tiếng rải đều, gồm tiếng đầu và cuối), tiếng vang đúng nhịp đổi tư thế đầu của
@@ -542,7 +549,7 @@ giờ GPU, không model riêng). Kế hoạch, lý do, «3 nhà tù của Shorts
 - **Tài khoản Kaggle riêng** (1.17.0, tuỳ chọn): điền `CEL_KAGGLE_API_TOKEN` (+ `CEL_KAGGLE_USERNAME` dự phòng) ở nhóm 🔑 —
   phiên CPU của kênh đi bằng tài khoản Kaggle thứ hai, không chiếm chỗ và không chịu hàng chờ / giờ nghỉ GPU của tài khoản
   chính (mọi lời gọi của job — gửi, chờ, huỷ, tải — trong `kaggle_api.account("cel")`). Tài khoản phải xác minh số điện
-  thoại (notebook cần Internet để tải Kokoro), không cần GPU. Trống = dùng chung. `kaggle_test` báo cả hai tài khoản.
+  thoại (notebook cần Internet để tải model giọng), không cần GPU. Trống = dùng chung. `kaggle_test` báo cả hai tài khoản.
 - **Tự học**: `CEL_LEARN=1` đọc lượt xem 24 h từng Short (youtube.json), đủ 4 video thì cửa xem nhiều được chọn nhiều hơn và
   vài dòng số liệu vào lời nhắc viết truyện.
 - Thử ở máy thường không cần model giọng: `python scripts/cel_story_demo.py --tts silent --fps 30` (truyện mẫu 22 câu →

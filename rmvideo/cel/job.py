@@ -1,4 +1,5 @@
-"""(Kaggle CPU) Một việc «cel» (C3): kịch bản JSON đã viết trên Botkeep (story.py) -> Kokoro đọc từng câu -> thời lượng câu
+"""(Kaggle CPU) Một việc «cel» (C3): kịch bản JSON đã viết trên Botkeep (story.py) -> Chatterbox Turbo đọc từng câu có
+thẻ biểu cảm (1.19.0; Kokoro dự phòng, tts.py) -> thời lượng câu
 quyết định cảnh -> dựng song song từng cảnh (shot.compose + hậu kỳ + phụ đề, pipe vào ffmpeg) -> lia nhanh giữa cảnh ->
 nối -> ghép tiếng + tiếng hiệu ứng (sfx.py, 1.18.0), −14 LUFS -> kiểm bằng mã (prompt 11 + 3 nhà tù) -> result.json + cover.jpg + story.json + report.json.
 
@@ -31,6 +32,8 @@ DUR_MIN, DUR_MAX = 30.0, 95.0
 MOTION_MIN, MOTION_HARD = 0.90, 0.75
 CHANGES_MIN, CHANGES_HARD = 10.0, 5.0
 LOUDNORM = "loudnorm=I=-14:TP=-1.0:LRA=9"
+TARGET_LUFS = -14.0
+LIMITER = "alimiter=limit=0.891:attack=5:release=60:level=false"     # chặn đỉnh −1 dBFS
 
 # trạng thái dùng chung cho các tiến trình con (fork): đặt TRƯỚC khi tạo Pool
 _G: dict = {}
@@ -70,12 +73,53 @@ def _render_shot(idx: int) -> dict:
     return {"idx": idx, "path": path, "spf": spf, "n": n, "secs": round(time.time() - t1, 1), **keep}
 
 
+def measure_lufs(path: str) -> tuple[float, float] | None:
+    """(độ to tích hợp LUFS, đỉnh thật dBTP) của tệp tiếng — lượt 1 của chuẩn âm lượng hai lượt. None nếu đo hỏng / im lặng."""
+    r = subprocess.run([render.FFMPEG, "-hide_banner", "-nostats", "-i", path, "-af",
+                        "loudnorm=I=-14:TP=-1.0:LRA=11:print_format=json", "-f", "null", "-"], capture_output=True, text=True)
+    txt = r.stderr or ""
+    i = txt.rfind("{")
+    try:
+        d = json.loads(txt[i: txt.index("}", i) + 1])
+        lufs, tp = float(d["input_i"]), float(d["input_tp"])
+    except (ValueError, KeyError):
+        return None
+    return (lufs, tp) if -70.0 < lufs < 0.0 else None
+
+
+def normalize_track(track: str, out: str, target: float = TARGET_LUFS) -> str | None:
+    """Đưa đường tiếng (mono) về đúng `target` LUFS, đỉnh ≤ −1 dBFS; trả đường dẫn tệp mới, None nếu đo hỏng.
+
+    1.19.0 (job #56, 05/12): loudnorm một lượt (động) đoán khi chưa nghe hết bài, video ra −15,7 LUFS thay vì −14 — YouTube
+    chỉ hạ video to, không nâng video nhỏ, nên video nhỏ tiếng hơn video bên cạnh. Giờ: đo (lượt 1) -> cộng đúng chừng ấy dB
+    + chặn đỉnh -> đo lại, còn lệch quá 0,4 dB (bộ chặn đỉnh ăn bớt khi phải nâng nhiều) thì bù thêm một lần. Ghép sang
+    stereo (aresample, mỗi kênh −3 dB) giữ nguyên độ to đo được của bản mono."""
+    src = track
+    for k in range(3):
+        m = measure_lufs(src)
+        if m is None:
+            return None
+        gain = max(-20.0, min(30.0, target - m[0]))
+        if k and abs(gain) <= 0.4:
+            return src
+        dst = f"{out}.{k}.wav"
+        r = subprocess.run([render.FFMPEG, "-y", "-loglevel", "error", "-i", src, "-af",
+                            f"volume={gain:.2f}dB,{LIMITER}", "-c:a", "pcm_s16le", dst], capture_output=True, text=True)
+        if r.returncode != 0:
+            return None
+        src = dst
+    return src
+
+
 def _mux(video: str, track: str, out: str) -> None:
-    """Ghép tiếng (−14 LUFS, 48 kHz stereo) và nén bản ra cuối (render.FINAL: medium, crf 23, tune animation, ≤ 12 Mb/s):
-    đoạn trung gian ghi veryfast gần như không mất gì; bản 71 s đo 03/12: 21 MB (89 s nén trên 4 nhân) thay vì 408 MB."""
-    cmd = [render.FFMPEG, "-y", "-loglevel", "error", "-i", video, "-i", track, "-filter_complex",
-           f"[1:a]{LOUDNORM},aresample=48000:ochl=stereo[a]", "-map", "0:v", "-map", "[a]", *render.FINAL, "-c:a", "aac",
-           "-b:a", "160k", "-shortest", "-movflags", "+faststart", out]
+    """Ghép tiếng (−14 LUFS đo hai lượt, 48 kHz stereo) và nén bản ra cuối (render.FINAL: medium, crf 23, tune animation,
+    ≤ 12 Mb/s): đoạn trung gian ghi veryfast gần như không mất gì; bản 71 s đo 03/12: 21 MB (89 s nén trên 4 nhân) thay vì
+    408 MB."""
+    norm = normalize_track(track, os.path.splitext(track)[0] + "_norm")
+    af = "anull" if norm else LOUDNORM          # đo hỏng: loudnorm một lượt như trước 1.19.0
+    cmd = [render.FFMPEG, "-y", "-loglevel", "error", "-i", video, "-i", norm or track, "-filter_complex",
+           f"[1:a]{af},aresample=48000:ochl=stereo[a]", "-map", "0:v", "-map", "[a]", *render.FINAL,
+           "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("ffmpeg ghép tiếng lỗi: " + r.stderr[-400:])
@@ -142,7 +186,9 @@ def run_sync(spec: dict, tmp: str, log: Log | None = None) -> dict:
     preview = spec.get("preview") or {}
     fps = int(preview.get("fps") or FPS)
     n_shots = int(preview.get("shots") or 0)
-    engine = str(spec.get("tts") or "kokoro")
+    engine = str(spec.get("tts") or "chatterbox")
+    if engine not in tts.ENGINES:
+        engine = "chatterbox"
     voice = str(spec.get("voice") or story_mod.data()["characters"][st["narrator"]]["voice"])
     procs = int(spec.get("procs") or render.procs_for())
     t: dict = {}
@@ -152,14 +198,27 @@ def run_sync(spec: dict, tmp: str, log: Log | None = None) -> dict:
         lines = lines[:n_shots]
     # ---- giọng
     t0 = time.time()
-    log(f"Kokoro đọc {len(lines)} câu bằng giọng {voice}" if engine != "silent" else f"im lặng thay giọng ({len(lines)} câu)")
+    who = {"chatterbox": f"Chatterbox (giọng mẫu {voice})", "kokoro": f"Kokoro giọng {voice}"}.get(engine, "")
+    log(f"{who} đọc {len(lines)} câu" if engine != "silent" else f"im lặng thay giọng ({len(lines)} câu)")
+    vstats: dict = {}
     try:
-        clips = tts.synth_lines(lines, voice, os.path.join(tmp, "tts"), engine, float(spec.get("speed") or 1.0), log)
+        clips = tts.synth_lines(lines, voice, os.path.join(tmp, "tts"), engine, float(spec.get("speed") or 1.0), log,
+                                stats=vstats)
     except Exception as e:
         pe = pip_error() if isinstance(e, ImportError) else ""
-        return {"ok": False, "kind": "cel", "error": f"Kokoro lỗi: {str(e)[:300]}" + (f" — cài gói trên Kaggle hỏng: {pe}" if pe else "")}
+        what = "Kokoro" if engine == "kokoro" else "giọng đọc"
+        return {"ok": False, "kind": "cel", "error": f"{what} lỗi: {str(e)[:300]}" + (f" — cài gói trên Kaggle hỏng: {pe}" if pe else "")}
+    finally:
+        tts.release()
     durs = [d for _, d in clips]
     t["tts"] = round(time.time() - t0, 1)
+    if vstats.get("fallback"):
+        notes.append("giọng: " + vstats["fallback"])
+    if vstats.get("kokoro_lines"):
+        notes.append(f"giọng: câu {', '.join(map(str, vstats['kokoro_lines']))} Chatterbox đọc lệch 3 lần, đọc bằng Kokoro")
+    if vstats.get("engine") == "chatterbox":
+        log(f"giọng xong {t['tts']:.0f}s, đọc lại {vstats.get('retries', 0)} lần, khớp thấp nhất "
+            f"{min(vstats.get('match') or [1.0]):.2f}")
     # ---- cảnh
     sub_st = {**st, "narration": lines, "shots": st["shots"][:len(lines)]}
     shots = story_mod.build_shots(sub_st, durs)
@@ -236,7 +295,8 @@ def run_sync(spec: dict, tmp: str, log: Log | None = None) -> dict:
     sheet = render.contact_sheet([Image.fromarray(r["mid"]) for r in results], cols=6, labels=[s.label for s in shots])
     contact = os.path.join(tmp, "contact.jpg")
     sheet.convert("RGB").save(contact, quality=85)
-    report = {"title": st["title"], "voice": voice, "engine": engine, "fps": fps, "durs": durs, "starts": starts,
+    report = {"title": st["title"], "voice": voice, "engine": vstats.get("engine", engine), "voice_stats": vstats,
+              "fps": fps, "durs": durs, "starts": starts,
               "qa": measures, "problems": probs, "warnings": warns, "timings": t, "notes": notes, "shots": [s.label for s in shots],
               "sfx": sounds, "edit_notes": st.get("edit_notes") or []}
     rep_path = os.path.join(tmp, "report.json")

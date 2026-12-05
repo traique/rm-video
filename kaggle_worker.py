@@ -56,8 +56,14 @@ PIP_ROFORMER = "; pip install -q audio-separator==0.48.0 audioread"
 # mà Kaggle đã lên 3.13 (job #51, 04/12): «pip install kokoro» lùi về kokoro 0.7.x ghim numpy==1.26.4, kéo spacy / thinc / blis
 # đời cũ phải tự biên dịch -> hỏng sau 4 phút, job chết «No module named 'kokoro'». Cài 0.9.4 bỏ qua trần Python (đo trên
 # 3.13: cài 9 giây, đọc được), các gói phụ thuộc của kokoro + misaki[en] cài thường (gói đã có sẵn thì pip để nguyên).
+# 1.19.0: + Chatterbox Turbo (giọng có biểu cảm, rmvideo/cel/tts.py) và faster-whisper (máy nghe kiểm câu). chatterbox-tts
+# 0.1.7 ghim torch==2.6.0 / transformers==5.2.0 / gradio — cài --no-deps, dùng torch có sẵn của Kaggle (đo trên Python 3.13
+# với torch 2.15, transformers 5.26: chạy được, cần transformers >= 5). Nối bằng «;»: phần này hỏng thì Kokoro vẫn cài xong
+# và job tự đọc Kokoro (tts.synth_lines ghi chú lý do).
+PIP_CBX = ("; pip install -q --no-deps chatterbox-tts==0.1.7 && pip install -q 'transformers>=5.2' librosa s3tokenizer "
+           "diffusers resemble-perth conformer==0.3.2 safetensors pyloudnorm omegaconf einops faster-whisper")
 PIP_CEL = ("pip install -q --no-deps --ignore-requires-python kokoro==0.9.4 misaki==0.9.4 && pip install -q loguru addict "
-           "regex espeakng-loader num2words phonemizer-fork spacy huggingface_hub transformers soundfile")
+           "regex espeakng-loader num2words phonemizer-fork spacy huggingface_hub transformers soundfile" + PIP_CBX)
 PIP_KIDS = PIP + " && pip install -q 'diffusers>=0.36' accelerate bitsandbytes sentencepiece protobuf peft 'huggingface_hub<1.0'"  # hub<1.0: transformers 4.57.6 đòi (đo 18/11: hub 2.4 làm diffusers không import được)
 KIDS_TIMEOUT = 125 * 60          # truyện bé: chờ máy (đo 18/11: 16-60 phút, giờ cao điểm) + cài + tải GGUF 20GB + 3 model + viết + vẽ + dựng
 KIDS_RUN_RESERVE = 50 * 60       # giờ chạy cần cho một truyện (đo 18/11: ~20 phút, nạp FLUX từ ổ gắn 7-8 phút): chưa được cấp máy khi chỉ còn ngần này thì bỏ
@@ -823,12 +829,13 @@ def kids_spec(job, brief: dict, music: dict | None = None, story: dict | None = 
     return spec
 
 
-def cel_spec(job, story: dict, voice: str = "", channel: dict | None = None, speed: float = 1.0, sfx: bool = True) -> dict:
+def cel_spec(job, story: dict, voice: str = "", channel: dict | None = None, speed: float = 1.0, sfx: bool = True,
+             tts: str = "chatterbox") -> dict:
     """Việc hoạt hình cel (1.16.0): kịch bản JSON đã viết + kiểm trên Botkeep (rmvideo/cel/story.py) -> Kaggle CPU đọc giọng
     Kokoro (voice: tên giọng Kokoro, trống = giọng của người kể trong data.json; speed: tốc độ đọc), vẽ, dựng, kiểm
     (rmvideo/cel/job.py). Không GPU, không notebook model, không logo / âm hiệu kênh bếp. sfx: trộn tiếng hiệu ứng
-    tổng hợp (CEL_SFX, 1.18.0)."""
-    spec = {"kind": "cel", "slug": SLUG_CEL, "title": "rmvideo cel", "job": job.id, "story": story, "voice": voice,
+    tổng hợp (CEL_SFX, 1.18.0). tts: máy đọc (CEL_TTS, 1.19.0) — chatterbox | kokoro."""
+    spec = {"kind": "cel", "slug": SLUG_CEL, "title": "rmvideo cel", "job": job.id, "story": story, "voice": voice, "tts": tts,
             "speed": float(speed or 1.0), "sfx": bool(sfx), "channel": channel or {},
             "fetch_files": ["cover.jpg", "story.json", "report.json", "contact.jpg"]}
     spec = _common(spec)

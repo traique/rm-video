@@ -553,7 +553,7 @@ def prop_letter(seed: int, res: float = 1.0, ink: float = INK_W) -> Part:
         cv.stroke(ln, k * 0.5, sd + 1 + j, color=INK_SOFT, taper=False)
     st = rotate(rounded_rect(96 * r, 160 * r, 156 * r, 196 * r, 4 * r), 12, 126 * r, 178 * r)
     cv.shape(st, C["cream"], k * 0.7, sd + 20, ink_color=C["red"])
-    return Part("prop", cv.image(), (96 * r, 60 * r), z=33)
+    return Part("prop_letter", cv.image(), (96 * r, 60 * r), z=33)
 
 
 def prop_phone(seed: int, res: float = 1.0, ink: float = INK_W) -> Part:
@@ -569,7 +569,7 @@ def prop_phone(seed: int, res: float = 1.0, ink: float = INK_W) -> Part:
     for j in range(3):
         ln = rotate([(44 * r, (84 + j * 18) * r), ((76 - 10 * (j % 2)) * r, (84 + j * 18) * r)], -8, 60 * r, 95 * r)
         cv.stroke(ln, k * 0.45, sd + 1 + j, color=C["blue_dark"], taper=False)
-    return Part("prop", cv.image(), (60 * r, 110 * r), z=33)
+    return Part("prop_phone", cv.image(), (60 * r, 110 * r), z=33)
 
 
 def prop_coffee(seed: int, res: float = 1.0, ink: float = INK_W) -> Part:
@@ -583,10 +583,27 @@ def prop_coffee(seed: int, res: float = 1.0, ink: float = INK_W) -> Part:
     cv.shape([(34 * r, 70 * r), (96 * r, 70 * r), (92 * r, 104 * r), (38 * r, 104 * r)], C["hair_light"], k * 0.7, sd + 1)   # bao giấy
     cv.shape(rounded_rect(24 * r, 30 * r, 106 * r, 48 * r, 6 * r), C["hair"], k * 0.8, sd + 2)                                # nắp
     cv.fill(ellipse(65 * r, 30 * r, 40 * r, 6 * r), C["hair_light"])
-    return Part("prop", cv.image(), (65 * r, 100 * r), z=33)
+    return Part("prop_coffee", cv.image(), (65 * r, 100 * r), z=33)
+
+
+def prop_none(seed: int, res: float = 1.0, ink: float = INK_W) -> Part:
+    from PIL import Image
+    return Part("prop_none", Image.new("RGBA", (2, 2), (0, 0, 0, 0)), (1.0, 1.0), z=33)
 
 
 PROPS = {"letter": prop_letter, "phone": prop_phone, "coffee": prop_coffee}
+
+# 1.19.0 (job #56, 05/12): đạo cụ theo TƯ THẾ, không chỉ theo nhân vật. Dale / Haskett luôn cầm lá thư nên «my phone
+# buzzed» (phone_ear) áp lá thư lên tai che nửa mặt, «wiped his forehead» (facepalm) và «think» đè lá thư lên mặt. Đo bằng
+# mặt nạ (đầu ∩ đạo cụ / đầu, góc ba phần tư): lá thư che mặt 32 % ở facepalm, 21 % think, 16 % phone_ear; điện thoại của Maya
+# ở phone_ear < 3 %. phone_ear -> điện thoại; facepalm / think (bàn tay đã chạm mặt) -> tay không.
+POSE_PROP: dict[str, str] = {"phone_ear": "phone", "facepalm": "none", "think": "none"}
+
+
+def prop_for(pose: str, default: str) -> str:
+    """Đạo cụ cầm ở tư thế `pose` (kể cả biến thể ngồi sit_*): «none» = tay không; còn lại là đạo cụ riêng của nhân vật."""
+    base = pose[4:] if pose.startswith("sit_") else pose
+    return POSE_PROP.get(base, default)
 
 
 # ----------------------------------------------------------------------------------------------------------- dựng
@@ -603,8 +620,10 @@ def build(look: Look, view: str = "front", res: float = 1.0, ink: float = INK_W,
         ch.add(f"hand_{side}", hand(look, side, res, ink), parent=f"arm_{side}_lo", at="wrist")
         ch.add(f"leg_{side}_up", thigh(look, side, res, ink), parent="torso", at=f"hip_{side}")
         ch.add(f"leg_{side}_lo", shin(look, side, res, ink), parent=f"leg_{side}_up", at="knee")
-    if prop and look.prop:
-        ch.add("prop", PROPS[look.prop](look.seed, res, ink), parent="hand_r", at="grip")
+    if prop and look.prop:          # biến thể đầu tiên = đạo cụ riêng (mặc định); các biến thể khác chọn theo tư thế (prop_for)
+        for kind in (look.prop, *(k for k in PROPS if k != look.prop)):
+            ch.add("prop", PROPS[kind](look.seed, res, ink), parent="hand_r", at="grip")
+        ch.add("prop", prop_none(look.seed, res, ink), parent="hand_r", at="grip")
     return ch
 
 
