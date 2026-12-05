@@ -46,7 +46,8 @@ SUB_FILL = (255, 226, 26)  # #ffe21a
 SUB_STROKE = INK
 SUB_STROKE_W = 6
 SUB_SHADOW = 3
-SUB_BOTTOM = 380           # mép dưới chữ cách đáy khung
+SUB_BOTTOM = 500           # mép dưới chữ cách đáy khung. 1.19.0: 380 -> 500 (đáy chữ ~1420 px, ~74 % chiều cao): ở 380 dòng
+                           # chữ nằm sát / dưới tên kênh + tiêu đề mà Shorts phủ lên đáy khung trên nhiều điện thoại
 SUB_MARGIN = 90
 SUB_SIZE = 80              # 72–88 px
 SUB_FADE = 3               # khung vào / ra

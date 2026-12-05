@@ -56,7 +56,7 @@ def test_three_steps_editor_fix_reaches_shots(monkeypatch):
     assert g.calls[0][2] == list(story.lines_schema()["properties"]) and "shots" not in g.calls[0][2]
     assert "sounds AI-written («Fast forward»)" in g.calls[1][1]             # lượt viết lại nhận đúng lỗi giọng AI
     assert "A chain, not a list" in g.calls[0][1] and "A chain, not a list" in g.calls[2][1]
-    assert "8. Fast forward" not in g.calls[2][1] and "8. He gave me twelve days." in g.calls[2][1]
+    assert "8. Fast forward" not in g.calls[2][1] and "8. [sigh] He gave me twelve." in g.calls[2][1]
     assert "6. So I read all eleven pages." in g.calls[3][1]           # cảnh dựng trên lời ĐÃ biên tập
     assert "use at least one wide shot" in g.calls[4][1]
     assert st["narration"][5] == "So I read all eleven pages." and st["edit_notes"] == edited["problems"]
@@ -107,7 +107,7 @@ def test_editor_gets_one_repair_turn_for_line_limits(monkeypatch):
     logs: list[str] = []
     st = asyncio.run(story.write(_brief(ex), models=("m",), log=logs.append))
     assert g.labels() == ["Lời kể cel", "Biên tập cel", "Biên tập cel", "Cảnh cel"]
-    assert "line 6 must be 3-12 words (got 15)" in g.calls[2][1] and "PREVIOUS ATTEMPT" in g.calls[2][1]
+    assert "line 6 must be 2-12 words (got 15)" in g.calls[2][1] and "PREVIOUS ATTEMPT" in g.calls[2][1]
     assert "COUNT the words" in g.calls[1][1]
     assert st["narration"][5] == "So I read all eleven pages." and st["edit_notes"] == ["line 6 only reads as a list item"]
     assert any("gửi lại biên tập viên" in s for s in logs) and any("(lượt 2)" in s for s in logs)
@@ -187,7 +187,7 @@ def test_best_rewrite_turn_is_kept_when_a_later_turn_is_worse(monkeypatch):
     st = asyncio.run(story.write(_brief(ex), models=("m",), log=logs.append))
     assert g.labels() == ["Lời kể cel"] * 3 + ["Biên tập cel", "Cảnh cel"]
     assert st["narration"] == ok["narration"] and len(st["minor"]) == 1
-    assert st["minor"][0].startswith("line 9 must be 3-12 words (got 13)")
+    assert st["minor"][0].startswith("line 9 must be 2-12 words (got 13)")
     assert any("dùng bản lượt 2" in s for s in logs) and any("lỗi nhỏ" in s for s in logs)
     assert [e for e in story.problems(st) if not story.is_minor(e)] == []      # job Kaggle cũng nhận
 

@@ -17,6 +17,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+from rmvideo.cel import vtags
 from rmvideo.cel.camera import Cam, drift, push
 from rmvideo.cel.cast import FACES, human
 from rmvideo.cel.sets import SETS, info
@@ -30,7 +31,7 @@ TRANSITIONS = ("cut", "whip", "match")
 WORDS_PER_SEC = 2.75                 # lời kể Mỹ bình thường; dùng để ước lượng thời lượng trước khi có âm thanh
 MIN_LINES, MAX_LINES = 18, 34
 MIN_WORDS, MAX_WORDS = 120, 240      # ≈ 45–85 giây
-LINE_WORDS = (3, 12)
+LINE_WORDS = (2, 12)                 # 1.19.0: 3 -> 2 («He refused.», «Zero days.» — câu chốt ngắn nhất là câu mạnh nhất)
 DOOR_RECENT = 4
 REWRITES = 2
 LINE_SLACK = 2                       # sau lượt viết lại cuối: câu lệch độ dài ≤ chừng này từ vẫn nhận (1.17.2, job #48)
@@ -41,7 +42,17 @@ NUM_RE = re.compile(r"\d|\$|\b(one|two|three|four|five|six|seven|eight|nine|ten|
                     r"january|february|march|april|june|july|august|september|october|november|december|"
                     r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|christmas|thanksgiving|halloween)\b", re.I)
 TIMEOUT = 150.0
-TAIL = 0.25                          # giây nghỉ sau mỗi câu (cảnh dài hơn âm thanh chừng này)
+TAIL = 0.25                          # giây nghỉ sau mỗi câu (cảnh dài hơn âm thanh chừng này); xem tails()
+# 1.19.0 (job #56): nghỉ đều 0,25 s sau MỌI câu nghe như máy đọc danh sách. Người kể thật dừng lâu hơn sau câu hỏi, câu bỏ
+# lửng, câu chốt ngắn và trước câu cuối; câu cuối dứt nhanh để video lặp lại.
+PAUSE_LONG = 0.45                    # sau «...» / «—» (bỏ lửng)
+PAUSE_MID = 0.40                     # sau câu hỏi, sau câu ≤ 4 từ (để câu chốt «ngấm»)
+PAUSE_SETUP = 0.40                   # trước câu cuối
+SHORT_LINE = 4
+SHORT_MIN = 2                        # nhịp (lỗi nhỏ): ≥ chừng này câu ≤ SHORT_LINE từ
+LONG_LINE, LONG_MIN = 9, 2           # ≥ 2 câu từ 9 từ
+FLAT_RUN = 4                         # không quá 3 câu liền nhau lệch nhau ≤ 1 từ
+QUOTE_RE = re.compile(r"[\"“”]")
 WHIP_N = 5
 CTA_RE = re.compile(r"\b(subscribe|like and|hit (the )?like|smash|comment below|follow (me|us|for)|thanks for watching|"
                     r"share this|link in (my )?bio|part (two|2)|stay tuned|let me know)\b", re.I)
@@ -157,11 +168,12 @@ CAST (use these ids exactly; nobody else exists):
 THIS STORY:
 - door (topic): {door_en}
 - narrator: {narrator} (first person "I"); villain: {villain}; ally: sam (optional, 0-3 lines)
-- the narration is spoken by one voice ({narrator}); other characters never speak, they REACT on screen (the narrator may quote them in a short line)
+- the narration is spoken by one voice ({narrator}); other characters never speak, they REACT on screen; the narrator QUOTES them in short lines (He said, "Read your lease, buddy.")
 """
 
-SHAPE = """- Line 1 drops into the crisis with a number or a date ("My landlord raised my rent $400 the day I got laid off."). No greeting, no "so this happened".
+SHAPE = """- Line 1 drops into the crisis with a number, a price or a time from THIS story ({hook_example}). No greeting, no "so this happened". Never copy an example line.
 - Then escalation (villain does something worse), the narrator keeps receipts / finds a rule / brings a witness, the turn, the payback by contract, paperwork, skill or witness (never violence, never illegal), the villain's face, and a LAST LINE that echoes the FIRST line's words (loop ending, so the video replays).
+- The payback must COST the villain something beyond undoing what he did (a refund with interest, a fine, a credit, a public correction, everyone else he did it to gets it too), and the viewer hears in one line WHY he had to fold (what the rule, receipt or witness would have cost him).
 - {min_lines}-{max_lines} narration lines, {min_words}-{max_words} words total, each line {lw0}-{lw1} words, plain spoken American English, specific numbers, dry humor, no swearing, no CTA (never say subscribe / like / comment / part 2 / thanks for watching), no real brands or companies, no ethnicity / religion / politics.
 - titles: 3 options, ≤ 12 words, at least one in the shape "X — so I Y" or "How ..." or "... until ..."."""
 
@@ -171,7 +183,11 @@ CRAFT = """- A chain, not a list: between any two neighbouring lines you must be
 - Plant one detail early (a clause, a receipt, a habit, a camera) and pay it off at the end, changed.
 - One short emotion beat right before the turn ("I just smiled.").
 - Escalate in threes; land the biggest beat on the shortest line.
-- Mix short and long lines; never three lines in a row with the same opening word or the same length.
+- RHYTHM (checked by code): mix short and long lines. At least {short_min} punch lines of {lw0}-{short} words ("He gave me zero.", "So I did."), at least 2 lines of 9+ words, never 4 lines in a row within one word of the same length, never three lines in a row with the same opening word. One sentence per line is fine, but two short sentences in one line ("Page nine. Sixty days' notice.") read like a person talking.
+- Quote people: at least one short quoted line from the villain or Sam in the narrator's voice (He said, "That's just business, buddy."). A story with no quotes sounds like a police report.
+- Every line is something an American would actually SAY out loud. No translated or written-English phrasing ("he laughed one dry ha" -> "he gave one dry laugh"; "opened my PDF lease" -> "pulled up my lease"). The cast notes (quirks, speech) are hints for what people do, not lines to paste.
+- Places and time must be clear to someone who only hears the lines: when the scene moves (a phone call, a new room, "three days later") one line says so, and nobody is suddenly in a room the story never went to.
+- VOICE (optional, makes the narrator sound human): you may put up to {max_tags} sound tags in the lines, from exactly this list: {tags}. Put a tag where a person telling this to a friend would really make that sound: a [sigh] before the bad news sinks in, a [chuckle] right before the payback, a [clear throat] before reading the fine print. At most one per line, never in line 1, never in two lines in a row. Tags are not words: never write "sighs" or "*laughs*".
 - The last line bites: a consequence or a small twist that echoes line 1. Never a moral, a lesson or advice.
 - Sound like a person telling it to a friend, not like an AI. Never use: {tells}."""
 
@@ -211,8 +227,8 @@ DRAFT «{title}» (plan: {plan}):
 
 Work in this order:
 1. Check the shape first: does line 1 promise the payback the story delivers? Does the turn land around the middle? Does a detail planted early pay off at the end? Is any line doing no job (decoration, an emotion nothing caused, a fact said twice)?
-2. Read it aloud as a first-time viewer and list every concrete issue in "problems" (one short item each, name the line numbers): a pair of lines where only "and then" fits; a vague line with no person, number or object; a late or missing turn; a planted detail that never pays off; an ending that lectures or trails off; numbers that don't add up; AI-sounding filler; three lines in a row with the same opening or length.
-3. Rewrite the whole narration to fix them. Keep what already works word for word; keep the characters, places and numbers unless they are wrong. You may merge, split, reorder, add or remove lines, but stay inside the line and word limits. Do not make it longer to explain more.
+2. Read it aloud as a first-time American viewer and list every concrete issue in "problems" (one short item each, name the line numbers): a pair of lines where only "and then" fits; a vague line with no person, number or object; a late or missing turn; a planted detail that never pays off; a jump in place or time the listener can't follow (a phone call that turns into a face-to-face scene, a room the story never went to); the viewer never hears WHY the villain folds; the villain loses nothing beyond what he took; an ending that lectures or trails off; numbers that don't add up; AI-sounding filler; a phrase no American would say out loud; flat rhythm (lines all about the same length, no short punch lines, no quoted line).
+3. Rewrite the whole narration to fix them. Keep what already works word for word (sound tags included); keep the characters, places and numbers unless they are wrong. You may merge, split, reorder, add or remove lines, but stay inside the line and word limits. Do not make it longer to explain more.
 4. If the draft has no real problems, return it unchanged with "problems" empty; do not change lines just to change them.
 5. Before answering, COUNT the words of every line you wrote and of every title: each line {lw0}-{lw1} words (a longer line becomes two lines, never one long one), each title at most 12 words. A version that breaks a limit is thrown away and the draft is used instead.
 
@@ -227,7 +243,7 @@ CAST (ids): {cast}
 STORY: narrator {narrator} (speaks every line, first person); villain {villain}; ally sam (optional, 0-3 shots). Others never speak, they REACT (face + pose).
 PLAN: {plan}
 
-NARRATION (FINAL, do not change it). Return exactly ONE shot per line, in order (shot n ↔ line n); "[2 beats]" marks lines that need at least 2 beats:
+NARRATION (FINAL, do not change it). Return exactly ONE shot per line, in order (shot n ↔ line n); "[2 beats]" marks lines that need at least 2 beats. Tags like [sigh] / [chuckle] / [laugh] inside a line are sounds the narrator makes: give the narrator the matching face on that shot's first beat (sigh -> neutral or angry, chuckle / laugh -> smile, gasp -> surprised):
 {lines}
 
 CATALOG:
@@ -326,7 +342,8 @@ def schema() -> dict:
 # ------------------------------------------------------------------------------------------------------- bộ kiểm
 
 def words(s: str) -> list[str]:
-    return re.findall(r"[A-Za-z0-9$'’]+", s)
+    """Từ của câu đã bỏ thẻ biểu cảm ([sigh] không phải một từ)."""
+    return re.findall(r"[A-Za-z0-9$'’]+", vtags.spoken(s))
 
 
 def content_words(s: str) -> set[str]:
@@ -434,6 +451,14 @@ def line_problems(st: dict, brief: dict | None = None) -> list[str]:
                 out.append(f"line {i + 1} names a real brand ({br}); use a generic word")
         for hit, fix in tells(line):
             out.append(f"line {i + 1} sounds AI-written («{hit}»): {fix}")
+        bad = vtags.unknown(line)
+        if bad:
+            out.append(f"line {i + 1} has unknown sound tag(s) {bad}: use only {' '.join(f'[{t}]' for t in vtags.TAGS)}")
+        if len(vtags.found(line)) > 1:
+            out.append(f"line {i + 1} has more than one sound tag")
+        if re.search(r"\*[a-z ]+\*|\((sighs|laughs|chuckles|coughs)\)", line, re.I):
+            out.append(f"line {i + 1} writes a sound as text: use a [tag] instead")
+    out += rhythm_problems(lines)
     if lines:
         if not NUM_RE.search(lines[0]):
             out.append("line 1 must contain a number, date or dollar amount")
@@ -441,6 +466,10 @@ def line_problems(st: dict, brief: dict | None = None) -> list[str]:
             out.append("line 1 must drop into the crisis, no greeting or 'so'")
         if n >= 2 and len(content_words(lines[0]) & content_words(lines[-1])) < 1:
             out.append("the last line must echo the first line's words (loop ending)")
+        if vtags.found(lines[0]):
+            out.append("line 1 must not have a sound tag (the hook starts on the first word)")
+    if vtags.count(lines) > vtags.MAX_TAGS:
+        out.append(f"at most {vtags.MAX_TAGS} sound tags in the whole story (got {vtags.count(lines)})")
     if brief:
         for key in ("door", "narrator", "villain"):
             if brief.get(key) and st.get(key) != brief[key]:
@@ -461,6 +490,32 @@ def line_problems(st: dict, brief: dict | None = None) -> list[str]:
     for br in BRANDS:
         if any(br in t.lower() for t in st["titles"]) or br in st["description"].lower():
             out.append(f"title/description names a real brand ({br})")
+    return out
+
+
+def rhythm_problems(lines: Sequence[str]) -> list[str]:
+    """Nhịp lời kể (1.19.0, job #56: 20 câu đều 5–9 từ, không câu trích nào -> nghe như máy đọc danh sách). Mọi lỗi ở đây là
+    lỗi nhỏ (is_minor): Gemini được xin sửa, còn sót thì truyện vẫn đi."""
+    out: list[str] = []
+    if len(lines) < 6:
+        return out
+    ks = [len(words(x)) for x in lines]
+    if sum(1 for k in ks if k <= SHORT_LINE) < SHORT_MIN:
+        out.append(f"rhythm: needs at least {SHORT_MIN} short punch lines of {LINE_WORDS[0]}-{SHORT_LINE} words")
+    if sum(1 for k in ks if k >= LONG_LINE) < LONG_MIN:
+        out.append(f"rhythm: needs at least {LONG_MIN} longer lines of {LONG_LINE}+ words")
+    for i in range(len(ks) - FLAT_RUN + 1):
+        run = ks[i:i + FLAT_RUN]
+        if max(run) - min(run) <= 1:
+            out.append(f"rhythm: lines {i + 1}-{i + FLAT_RUN} are all the same length ({min(run)}-{max(run)} words); "
+                       f"break the pattern")
+            break
+    for i in range(len(lines) - 1):
+        if vtags.found(lines[i]) and vtags.found(lines[i + 1]):
+            out.append(f"rhythm: sound tags in two lines in a row (lines {i + 1}-{i + 2})")
+            break
+    if not any(QUOTE_RE.search(x) for x in lines):
+        out.append("rhythm: quote someone at least once (He said, \"...\")")
     return out
 
 
@@ -627,8 +682,27 @@ def _head(brief: dict, what: str) -> dict:
             "door": brief["door"], "door_en": brief.get("door_en") or door_by_id(brief["door"])["en"],
             "narrator": brief["narrator"], "villain": brief["villain"],
             "shape": SHAPE.format(min_lines=MIN_LINES, max_lines=MAX_LINES, min_words=MIN_WORDS, max_words=MAX_WORDS,
-                                  lw0=LINE_WORDS[0], lw1=LINE_WORDS[1]),
-            "craft": CRAFT.format(tells=TELLS_TEXT)}
+                                  lw0=LINE_WORDS[0], lw1=LINE_WORDS[1], hook_example=hook_example(brief["door"])),
+            "craft": CRAFT.format(tells=TELLS_TEXT, short_min=SHORT_MIN, lw0=LINE_WORDS[0], short=SHORT_LINE,
+                                  max_tags=vtags.MAX_TAGS, tags=" ".join(f"[{t}]" for t in vtags.TAGS))}
+
+
+# 1.19.0 (job #56): lời nhắc có MỘT câu mẫu mở đầu («My landlord raised my rent $400 the day I got laid off.») và Gemini chép
+# gần nguyên văn cho truyện chủ nhà («My landlord raised my rent $400 on Tuesday.») -> mọi truyện cùng cửa sẽ mở y hệt. Giờ
+# mẫu lấy từ một cửa KHÁC cửa đang viết, chỉ để chỉ dáng câu.
+HOOK_EXAMPLES = {
+    "landlord_rent": "My landlord raised my rent $400 the day I got laid off.",
+    "boss_hr": "My boss docked me eight hours for a dentist appointment he approved.",
+    "hoa_neighbor": "The HOA fined me $250 because my grass was half an inch too tall.",
+    "karen_customer": "A woman threw a $3 coupon at me and asked for my manager's manager.",
+    "tips_restaurant": "A table of twelve tipped me a dollar and a Bible tract.",
+    "used_car": "The dealer added $1,900 in fees after I signed.",
+    "wedding": "My cousin charged her wedding guests $150 a plate. I was a bridesmaid.",
+}
+
+
+def hook_example(door: str, rnd: random.Random | None = None) -> str:
+    return (rnd or random.Random()).choice([v for k, v in HOOK_EXAMPLES.items() if k != door])
 
 
 def prompt_for(brief: dict, stories: Sequence[dict] = (), hints: Sequence[str] = ()) -> str:
@@ -697,9 +771,9 @@ _LOOP_ERR = "the last line must echo the first line's words"
 
 def is_minor(err: str) -> bool:
     """Lỗi nhỏ chấp nhận được ở lượt cuối: một câu dài / ngắn hơn giới hạn tối đa LINE_SLACK từ (job #48: 13 / 12 từ),
-    một cụm «giọng AI» còn sót (1.18.0), hoặc câu cuối không gọi lại câu đầu (1.18.3, job #52: lượt 3 chỉ còn lỗi này mà
-    bỏ cả truyện) — truyện kém đi chút ít nhưng vẫn kể trọn, không đáng bỏ."""
-    if _TELL_ERR.match(err) or err.startswith(_LOOP_ERR):
+    một cụm «giọng AI» còn sót (1.18.0), câu cuối không gọi lại câu đầu (1.18.3, job #52: lượt 3 chỉ còn lỗi này mà
+    bỏ cả truyện), hoặc nhịp chưa đạt (1.19.0: rhythm_problems) — truyện kém đi chút ít nhưng vẫn kể trọn, không đáng bỏ."""
+    if _TELL_ERR.match(err) or err.startswith(_LOOP_ERR) or err.startswith("rhythm:"):
         return True
     m = _LEN_ERR.match(err)
     return m is not None and LINE_WORDS[0] - LINE_SLACK <= int(m.group(1)) <= LINE_WORDS[1] + LINE_SLACK
@@ -861,15 +935,35 @@ async def write(brief: dict, models: Sequence[str] = ("",), stories: Sequence[di
     st = await write_lines(brief, models, stories, hints, log)
     st = await edit_lines(st, brief, models, log)
     st = await write_shots(st, models, log)
-    st["premise"] = st["narration"][0] if st["narration"] else ""
+    st["premise"] = vtags.spoken(st["narration"][0]) if st["narration"] else ""
     st["est_secs"] = round(est_seconds(st), 1)
     return st
 
 
 def est_seconds(st: dict) -> float:
-    n = len(st["narration"])
-    return sum(len(words(x)) for x in st["narration"]) / WORDS_PER_SEC + n * TAIL + WHIP_N / 30.0 * sum(
+    return sum(est_durs(st)) + sum(tails(st["narration"])) + WHIP_N / 30.0 * sum(
         1 for s in st["shots"] if s["transition_out"] == "whip")
+
+
+def tails(lines: Sequence[str]) -> list[float]:
+    """Giây nghỉ sau từng câu (cảnh dài hơn âm thanh câu chừng này): TAIL, dài hơn sau câu bỏ lửng / câu hỏi / câu chốt
+    ngắn và trước câu cuối; câu cuối TAIL để video lặp lại liền."""
+    out = []
+    n = len(lines)
+    for i, line in enumerate(lines):
+        t = vtags.spoken(line).rstrip("\"”' ")
+        p = TAIL
+        if i == n - 1:
+            out.append(TAIL)
+            continue
+        if t.endswith(("...", "…", "—", "-")):
+            p = PAUSE_LONG
+        elif t.endswith("?") or len(words(line)) <= SHORT_LINE:
+            p = PAUSE_MID
+        if i == n - 2:
+            p = max(p, PAUSE_SETUP)
+        out.append(p)
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ JSON -> Shot
@@ -912,12 +1006,20 @@ def _camera(size: str, move: str, focus: tuple[float, float], dur: float, flip: 
     return lambda t: drift(t, dur, hx - d, hx + d, y=hy, zoom=1.0, zoom_to=0.96)
 
 
-def build_shots(st: dict, durs: Sequence[float], tail: float = TAIL) -> list[Shot]:
-    """Kịch bản đã đạt + thời lượng âm thanh từng câu -> list Shot (cảnh i dài durs[i] + tail)."""
+def build_shots(st: dict, durs: Sequence[float], tail: float | Sequence[float] | None = None) -> list[Shot]:
+    """Kịch bản đã đạt + thời lượng âm thanh từng câu -> list Shot (cảnh i dài durs[i] + nghỉ sau câu i). tail: None = theo
+    nhịp câu (tails), một số = nghỉ đều, một dãy = nghỉ từng câu."""
     shots: list[Shot] = []
     whip_dir = 1
+    n = len(st["shots"])
+    if tail is None:
+        pauses = tails(st["narration"][:n])
+    elif isinstance(tail, (int, float)):
+        pauses = [float(tail)] * n
+    else:
+        pauses = [float(x) for x in tail]
     for i, sh in enumerate(st["shots"]):
-        dur = float(durs[i]) + tail
+        dur = float(durs[i]) + (pauses[i] if i < len(pauses) else TAIL)
         si = info(sh["set"])
         chars: list[CharSpec] = []
         for j, c in enumerate(sh["chars"]):
@@ -959,12 +1061,12 @@ def starts(shots: Sequence[Shot], fps: int = 30, whip_n: int = WHIP_N) -> list[f
 def narration_lines(st: dict, shots: Sequence[Shot], durs: Sequence[float], fps: int = 30) -> list[tuple[str, float, float]]:
     """(câu, t0, t1) theo mốc toàn cục để cắt phụ đề (subtitle.cards_for) — t1 = hết âm thanh câu đó."""
     t0s = starts(shots, fps)
-    return [(line, t0s[i], t0s[i] + float(durs[i])) for i, line in enumerate(st["narration"])]
+    return [(vtags.spoken(line), t0s[i], t0s[i] + float(durs[i])) for i, line in enumerate(st["narration"])]
 
 
 def est_durs(st: dict) -> list[float]:
-    """Thời lượng ước lượng từng câu khi chưa có âm thanh (2,75 từ / giây, tối thiểu 1,2 giây)."""
-    return [max(1.2, len(words(x)) / WORDS_PER_SEC) for x in st["narration"]]
+    """Thời lượng ước lượng từng câu khi chưa có âm thanh (2,75 từ / giây, tối thiểu 1,2 giây; + TAG_SECS mỗi thẻ)."""
+    return [max(1.2, len(words(x)) / WORDS_PER_SEC) + vtags.TAG_SECS * len(vtags.found(x)) for x in st["narration"]]
 
 
 # ------------------------------------------------------------------------------------------------------ mẫu
@@ -974,15 +1076,15 @@ def example_story() -> dict:
     nar = [
         "My landlord raised my rent $400 the day I got laid off.",            # 1
         "Mr. Haskett slid the notice under my door at 7 a.m.",                 # 2
-        "He said, look buddy, that's just business.",                          # 3
+        "He said, \"Look, buddy, that's just business.\"",                      # 3
         "I asked for the clause in my lease.",                                  # 4
-        "He jabbed the paper and said, read your lease.",                      # 5
+        "He jabbed the paper and said, \"Read your lease.\"",                  # 5
         "So I did. All eleven pages.",                                          # 6
         "Page nine: rent increases need ninety days written notice.",         # 7
-        "He gave me twelve days.",                                              # 8
+        "[sigh] He gave me twelve.",                                            # 8 (thẻ biểu cảm, 1.19.0)
         "Page ten: the Birchwood had no city inspection since 2019.",          # 9
         "My neighbor Maya had screenshots of the broken heater.",              # 10
-        "Sam said, send me the PDF.",                                            # 11
+        "Sam said, \"Send me the PDF.\"",                                        # 11
         "Sam reads tenant law for fun.",                                        # 12
         "That clause is unenforceable, which is lawyer for lol.",              # 13
         "Haskett showed up Friday with a new paper.",                           # 14
@@ -990,8 +1092,8 @@ def example_story() -> dict:
         "I handed him a letter from the city inspector.",                       # 16
         "Nine violations. Fines of $250 a day each.",                           # 17
         "His one ha had no smile in it.",                                        # 18
-        "He wiped his forehead with the handkerchief.",                         # 19
-        "The rent went back to the old number.",                                # 20
+        "He wiped his forehead.",                                                # 19
+        "[chuckle] The rent went back to the old number.",                      # 20
         "He also paid for the heater.",                                          # 21
         "My landlord raised my rent $400 the day I got laid off.",             # 22
     ]

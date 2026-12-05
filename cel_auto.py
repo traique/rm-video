@@ -78,6 +78,12 @@ def voice_for(brief: dict) -> str:
     return str(data()["characters"].get(brief.get("narrator") or "", {}).get("voice") or "am_michael")
 
 
+def tts() -> str:
+    """CEL_TTS (1.19.0): máy đọc giọng kể — chatterbox (mặc định, có biểu cảm) | kokoro."""
+    v = str(getattr(config, "CEL_TTS", "") or "chatterbox").strip().lower()
+    return v if v in ("chatterbox", "kokoro") else "chatterbox"
+
+
 def sfx_on() -> bool:
     """CEL_SFX (1.18.0): trộn tiếng hiệu ứng tổng hợp vào video (mặc định bật)."""
     return str(config.CEL_SFX or "1").strip() != "0"

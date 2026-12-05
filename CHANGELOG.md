@@ -5,6 +5,71 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.19.0 — Hoạt hình cel: giọng kể có biểu cảm (thở dài, cười, hắng giọng), lời kể tự nhiên hơn, đạo cụ đúng tư thế (05/12/2026)
+
+- Giọng kể mới (Chatterbox Turbo): đọc có nhấn nhá và có tiếng thở dài, cười khẽ, cười, hắng giọng, ho… đúng chỗ Gemini đánh
+  dấu trong lời. Vẫn giữ chất giọng nhân vật (Dale trầm, Maya nữ). Mỗi câu có máy nghe kiểm lại, đọc lệch thì đọc lại.
+  Không nạp được giọng mới thì tự đọc giọng cũ (Kokoro), video vẫn ra. Cài đặt mới «Máy đọc giọng kể» (`CEL_TTS`).
+- Lời kể bớt «máy»: Gemini phải trộn câu ngắn / câu dài, có câu trích lời nhân vật, nói như người Mỹ nói, cảnh chuyển chỗ thì
+  phải nói rõ, kẻ xấu phải mất thêm gì đó và người xem phải nghe vì sao hắn chịu thua. Câu mở không còn chép câu mẫu.
+- Nghỉ giữa câu theo nhịp (lâu hơn sau câu hỏi, câu chốt ngắn, trước câu cuối) thay vì đều nhau như đọc danh sách.
+- Nghe điện thoại thì cầm điện thoại (trước đây áp lá thư lên tai); lau trán / suy nghĩ thì tay không, lá thư không còn che mặt.
+- Âm lượng đúng −14 LUFS (job #56 ra −15,7, nhỏ hơn video khác); phụ đề đặt cao hơn để không lẫn vào tên kênh / tiêu đề Shorts.
+
+Xem video job #56 (1.18.4, «My landlord raised my rent $400 on Tuesday», 56 s) như người Mỹ (máy nghe chép lại lời đúng
+100 %, đọc từng khung 1 giây):
+- Lời: 20 câu đều 5–9 từ, câu nào cũng «I did X.», không câu trích nào → nghe như máy đọc danh sách. Câu không giống người Mỹ
+  nói («He laughed one dry ha», «tapped his paper on my door frame», «opened my PDF lease», «on my office computer»). Cao trào
+  hẫng: «my phone buzzed» rồi bỗng ngồi trong văn phòng Haskett. Không nói vì sao Haskett chịu thua, hắn không mất gì thêm;
+  chi tiết «còn $300» cài từ đầu không dùng lại. Câu mở chép gần nguyên câu mẫu trong lời nhắc.
+- Hình: Dale / Haskett có đạo cụ cố định (lá thư) → «my phone buzzed» (phone_ear) áp lá thư lên tai, «wiped his forehead»
+  (facepalm) đè lá thư lên mặt, cận cảnh 2,6 s / 13 s lá thư che miệng / mắt. Đo bằng mặt nạ (đầu ∩ đạo cụ / đầu): lá thư che
+  32 % mặt ở facepalm, 21 % think, 16 % phone_ear.
+- Tiếng: −15,7 LUFS tích hợp (loudnorm một lượt hụt), đỉnh −3,7 dBTP. Phụ đề mép dưới cách đáy 380 px (~77 % chiều cao),
+  sát vùng tên kênh + tiêu đề Shorts phủ lên.
+
+Thay đổi:
+- `rmvideo/cel/tts.py`: engine `chatterbox` (mặc định) — Chatterbox Turbo (Resemble AI, MIT, 350M, `ResembleAI/chatterbox-turbo`,
+  chỉ tải tệp bản Turbo ~3 GB) chạy CPU. Giọng: `reference()` cho Kokoro đọc `REF_TEXT` (~14 s) bằng giọng của người kể rồi
+  Chatterbox bắt chước (`prepare_conditionals`). `best_take`: mỗi câu đọc tới `TRIES` 3 lần với hạt giống khác nhau, máy nghe
+  faster-whisper base.en (`heard`) chép lại, `match` so chữ (difflib, bỏ số / thẻ / dấu câu — máy nghe viết «$400» khi lời là
+  «four hundred dollars») × `dur_ok` (thời lượng hợp số chữ); ≥ `MATCH_OK` 0,75 thì dừng, không thì lấy lần khớp nhất; dưới
+  `MATCH_MIN` 0,5 thì câu đó đọc Kokoro. Không nạp được Chatterbox (thiếu gói, tải model hỏng) thì cả truyện đọc Kokoro,
+  `stats["fallback"]` thành ghi chú job. Vá lỗi «expected scalar type Double but found Float» của chatterbox-tts 0.1.7 với
+  librosa / numpy mới (chuẩn độ to của mẫu trả float64). `CEL_SPEED` cho Chatterbox: co giãn thời gian (librosa). `release()`
+  bỏ model khỏi bộ nhớ trước khi tách tiến trình dựng hình.
+- `rmvideo/cel/vtags.py` (mới): thẻ `[sigh] [chuckle] [laugh] [gasp] [groan] [clear throat] [cough]`, tối đa 4 mỗi truyện;
+  `spoken()` bỏ thẻ cho phụ đề, đếm từ, bộ kiểm, Kokoro.
+- `rmvideo/cel/story.py`: lời nhắc — câu mở lấy mẫu từ cửa KHÁC (`HOOK_EXAMPLES`, `hook_example`), «payback phải làm kẻ xấu
+  mất thêm và người xem nghe vì sao hắn chịu thua», RHYTHM, trích lời, «câu người Mỹ nói thật», chỗ / thời gian rõ, thẻ giọng;
+  biên tập viên soát thêm nhảy chỗ / thời gian, thiếu lý do chịu thua, kẻ xấu không mất gì, câu không giống người Mỹ nói, nhịp
+  phẳng; người dựng cảnh khớp mặt với thẻ (sigh → mệt / giận, chuckle → cười). Bộ kiểm: thẻ lạ, > 1 thẻ / câu, thẻ ở câu 1,
+  > 4 thẻ, viết tiếng thành chữ («*sighs*») là lỗi; `rhythm_problems` (≥ 2 câu ≤ 4 từ, ≥ 2 câu ≥ 9 từ, không 4 câu liền dài
+  bằng nhau ± 1, có câu trích, thẻ không ở hai câu liền) là lỗi nhỏ — Gemini được xin sửa, còn sót vẫn nhận. Câu 2–12 từ (cũ
+  3–12). `tails()`: nghỉ sau câu 0,25 s, 0,45 s sau câu bỏ lửng, 0,40 s sau câu hỏi / câu ≤ 4 từ / trước câu cuối, câu cuối
+  0,25 s. Ước lượng thời lượng tính cả thẻ. Truyện mẫu có 2 thẻ + 3 câu trích.
+- `rmvideo/cel/cast/human.py` + `shot.py`: mỗi nhân vật có đủ biến thể đạo cụ (`prop_letter`, `prop_phone`, `prop_coffee`,
+  `prop_none`); `prop_for(tư thế)`: phone_ear → điện thoại, facepalm / think → tay không, còn lại đạo cụ riêng; đổi khi tay đã
+  chuyển được nửa đường (`pose_name_at`). Lá thư che mặt: 32 / 21 / 16 % → dưới 5 %.
+- `rmvideo/cel/job.py`: chuẩn âm lượng hai lượt (`normalize_track`: đo → cộng đúng dB + chặn đỉnh −1 dBFS → đo lại, lệch > 0,4
+  dB thì bù), tiếng job #56 đo lại: −14,2 LUFS stereo. Đo hỏng thì loudnorm một lượt như cũ.
+- `rmvideo/cel/__init__.py`: `SUB_BOTTOM` 380 → 500 (đáy chữ ~1420 px, ~74 % chiều cao).
+- `kaggle_worker.PIP_CBX`: `chatterbox-tts==0.1.7 --no-deps` (gói ghim torch 2.6 / transformers 5.2 / gradio — dùng torch có
+  sẵn của Kaggle) + `transformers>=5.2`, librosa, s3tokenizer, diffusers, resemble-perth, conformer, pyloudnorm, omegaconf,
+  einops, faster-whisper; nối sau phần Kokoro bằng «;» nên hỏng phần này Kokoro vẫn cài. `cel_spec(tts=…)`, `CEL_TTS`
+  (chatterbox | kokoro), `cel_auto.tts()`.
+- Test mới `tests/test_cel_voice.py` (thẻ, luật thẻ, nhịp job #56 bị bắt / truyện mẫu đạt, nghỉ theo nhịp, phụ đề không hiện
+  thẻ, lời nhắc mới, so chữ, đọc lại tới khi máy nghe khớp, lùi về Kokoro, đạo cụ theo tư thế, đạo cụ không che mặt, âm lượng
+  hai lượt ±0,6 LU, vị trí phụ đề); `tests/test_cel.py`, `tests/test_cel_write.py` theo giới hạn câu mới / truyện mẫu mới.
+- Dựng thử trọn truyện mẫu (22 câu, 2 thẻ, 3 câu trích) bằng mã mới trên máy 4 nhân (Python 3.13, torch 2.15 CPU, đang chạy
+  thêm test cùng lúc): giọng 325 s cho 62 s lời (đọc lại 1 lần, khớp thấp nhất 0,86, không câu nào phải đọc Kokoro), dựng
+  1965 khung 600 s, video 66,3 s, 97,7 % khung động, 24,4 đổi / 10 s, ĐẠT; −14,2 LUFS, đỉnh −1,8 dBTP. Máy nghe small.en
+  chép lại đúng cả 22 câu. Chatterbox cài + nạp được với torch / transformers mới nhất (35 s nạp, ~3 giây máy / giây tiếng khi
+  máy rảnh).
+
+**Cần làm khi cập nhật lên Botkeep**: không. Mặc định dùng giọng mới; muốn giọng cũ thì chọn «Kokoro» ở «Máy đọc giọng kể».
+Gõ `cel_now` để thử: job đầu tải thêm ~3 GB model giọng trên Kaggle, mỗi video lâu hơn trước khoảng 4–6 phút.
+
 ## 1.18.4 — Hoạt hình cel: phụ đề khớp giọng, máy đẩy / kéo luôn chuyển động, không bỏ video vì hụt chỉ số nhịp hình (05/12/2026)
 
 - Sửa phụ đề trễ dần so với giọng: video job #53 (58 s) tới cuối thì phụ đề chậm giọng khoảng 15 giây. Giờ phụ đề mỗi câu

@@ -211,7 +211,7 @@ def test_story_validator_accepts_example_and_rejects_broken():
 
 
 def test_story_to_shots_uses_marks_sit_poses_and_timing():
-    """C2: JSON -> Shot: một cảnh mỗi câu, dài = âm thanh + TAIL, mark ngồi -> tư thế sit_*, cận cảnh res=2 + mờ nền,
+    """C2: JSON -> Shot: một cảnh mỗi câu, dài = âm thanh + nghỉ sau câu (story.tails), mark ngồi -> tư thế sit_*, cận cảnh res=2 + mờ nền,
     whip đổi chiều luân phiên; mốc toàn cục của phụ đề khớp cảnh."""
     from rmvideo.cel import story
     from rmvideo.cel.cast import human
@@ -220,7 +220,9 @@ def test_story_to_shots_uses_marks_sit_poses_and_timing():
     durs = story.est_durs(st)
     shots = story.build_shots(st, durs)
     assert len(shots) == len(st["narration"]) == len(durs)
-    assert all(abs(s.dur - (d + story.TAIL)) < 1e-6 for s, d in zip(shots, durs))
+    pauses = story.tails(st["narration"])                                    # 1.19.0: nghỉ theo nhịp câu
+    assert all(abs(s.dur - (d + p)) < 1e-6 for s, d, p in zip(shots, durs, pauses))
+    assert pauses[-1] == story.TAIL and max(pauses) > story.TAIL
     first = shots[0]
     assert first.chars[0].res == 2.0 and first.blur_bg > 0 and first.chars[0].faces[0][1] == "neutral"
     assert any(f == "surprised" for _, f in first.chars[0].faces)

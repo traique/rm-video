@@ -1,6 +1,6 @@
 """C3: dựng trọn một truyện cel ở máy thường (không Kaggle), giọng Kokoro nếu cài, không thì «silent».
 
-    python scripts/cel_story_demo.py [--tts silent|kokoro] [--fps 30] [--shots 0] [--procs N] [--out samples/cel/story]
+    python scripts/cel_story_demo.py [--tts silent|kokoro|chatterbox] [--fps 30] [--shots 0] [--procs N] [--out samples/cel/story]
     python scripts/cel_story_demo.py --story path/to/story.json
 
 Không có --story: dùng kịch bản mẫu story.example_story()."""

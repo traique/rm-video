@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from rmvideo.cel import FPS, H, W
 from rmvideo.cel.anim import Blinker, bob, breathe, face_at, pose_at
 from rmvideo.cel.camera import Cam
+from rmvideo.cel.cast import human
 from rmvideo.cel.rig import Character, Mat, blit_layer, mat_mul
 from rmvideo.cel.sets import Layer
 
@@ -95,6 +96,16 @@ def tint(img: Image.Image, f: tuple[float, float, float]) -> Image.Image:
     return out
 
 
+def pose_name_at(poses: Sequence[tuple[float, str]], t: float, dur: float) -> str:
+    """Tên tư thế đang giữ ở giây t: tư thế mới thay tư thế cũ khi đã chuyển được nửa đường (đổi đạo cụ lúc tay đang
+    đi giữa hai tư thế, mắt không bắt được)."""
+    name = poses[0][1] if poses else "rest"
+    for k, (t0, n) in enumerate(poses):
+        if k == 0 or t >= t0 + dur / 2:
+            name = n
+    return name
+
+
 def layer_matrix(cam: Cam, layer: Layer, img: Image.Image) -> Mat:
     return mat_mul(cam.matrix(layer.parallax), (1.0, 0.0, W / 2 - img.width / 2, 0.0, 1.0, H / 2 - img.height / 2))
 
@@ -120,7 +131,11 @@ def compose(shot: Shot, t: float, stage: Stage, static: bool = False, silhouette
             pose["head"] = pose.get("head", 0.0) + bob(t, 1.2, 1.3 + 0.2 * i)
         off = {"torso": breathe(tt, 3.0)} if not static else None
         pos = c.pos(tt) if callable(c.pos) else c.pos
-        ch.draw(frame, pos, pose, c.scale / c.res, flip=c.flip, offsets=off, active={"head": f"head_{face}"}, cam=cm,
+        active = {"head": f"head_{face}"}
+        if "prop" in ch.slots:          # 1.19.0: đạo cụ theo tư thế (phone_ear cầm điện thoại, facepalm / think tay không)
+            default = ch.slots["prop"][0].name.removeprefix("prop_")
+            active["prop"] = "prop_" + human.prop_for(pose_name_at(c.poses, tt, c.pose_dur), default)
+        ch.draw(frame, pos, pose, c.scale / c.res, flip=c.flip, offsets=off, active=active, cam=cm,
                 silhouette=silhouette)                   # bộ phận vẽ ở res× -> chia lại để kích thước thế giới không đổi
     for L, img in layers:
         if L.parallax > 1.0:
