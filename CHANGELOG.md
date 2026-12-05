@@ -61,6 +61,11 @@ Thay đổi:
 - Test mới `tests/test_cel_voice.py` (thẻ, luật thẻ, nhịp job #56 bị bắt / truyện mẫu đạt, nghỉ theo nhịp, phụ đề không hiện
   thẻ, lời nhắc mới, so chữ, đọc lại tới khi máy nghe khớp, lùi về Kokoro, đạo cụ theo tư thế, đạo cụ không che mặt, âm lượng
   hai lượt ±0,6 LU, vị trí phụ đề); `tests/test_cel.py`, `tests/test_cel_write.py` theo giới hạn câu mới / truyện mẫu mới.
+- Dựng thử trọn truyện mẫu (22 câu, 2 thẻ, 3 câu trích) bằng mã mới trên máy 4 nhân (Python 3.13, torch 2.15 CPU, đang chạy
+  thêm test cùng lúc): giọng 325 s cho 62 s lời (đọc lại 1 lần, khớp thấp nhất 0,86, không câu nào phải đọc Kokoro), dựng
+  1965 khung 600 s, video 66,3 s, 97,7 % khung động, 24,4 đổi / 10 s, ĐẠT; −14,2 LUFS, đỉnh −1,8 dBTP. Máy nghe small.en
+  chép lại đúng cả 22 câu. Chatterbox cài + nạp được với torch / transformers mới nhất (35 s nạp, ~3 giây máy / giây tiếng khi
+  máy rảnh).
 
 **Cần làm khi cập nhật lên Botkeep**: không. Mặc định dùng giọng mới; muốn giọng cũ thì chọn «Kokoro» ở «Máy đọc giọng kể».
 Gõ `cel_now` để thử: job đầu tải thêm ~3 GB model giọng trên Kaggle, mỗi video lâu hơn trước khoảng 4–6 phút.
