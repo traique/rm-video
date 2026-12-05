@@ -26,8 +26,10 @@ from rmvideo.cel.subtitle import Card, Subtitler, cards_for
 
 Log = Callable[[str], None]
 DUR_MIN, DUR_MAX = 30.0, 95.0
-MOTION_MIN = 0.90
-CHANGES_MIN = 10.0
+# Mục tiêu nhịp hình: hụt thì GHI CHÚ, video vẫn giao. Chỉ dưới mức *_HARD (khung đơ / dựng hỏng) mới bỏ video.
+# 1.18.4 (job #53, 04/12): video 58,5 s dựng xong 15 phút bị bỏ vì 89 % khung động (mục tiêu 90 %).
+MOTION_MIN, MOTION_HARD = 0.90, 0.75
+CHANGES_MIN, CHANGES_HARD = 10.0, 5.0
 LOUDNORM = "loudnorm=I=-14:TP=-1.0:LRA=9"
 
 # trạng thái dùng chung cho các tiến trình con (fork): đặt TRƯỚC khi tạo Pool
@@ -92,11 +94,13 @@ def _probe(path: str) -> dict:
     return info
 
 
-def qa(path: str, fps: int = FPS) -> tuple[dict, list[str]]:
-    """Kiểm bằng mã: dài 30–95 s, 1080×1920, có tiếng, ≥ 90 % khung chuyển động, ≥ 10 «đổi» / 10 s. Trả (số đo, lỗi)."""
+def qa(path: str, fps: int = FPS) -> tuple[dict, list[str], list[str]]:
+    """Kiểm bằng mã: dài 30–95 s, 1080×1920, có tiếng (lỗi), ≥ 90 % khung chuyển động, ≥ 10 «đổi» / 10 s (mục tiêu: hụt
+    là cảnh báo, chỉ dưới MOTION_HARD / CHANGES_HARD mới là lỗi). Trả (số đo, lỗi, cảnh báo)."""
     probs: list[str] = []
+    warns: list[str] = []
     if not os.path.exists(path) or os.path.getsize(path) < 100_000:
-        return {}, ["không có file video"]
+        return {}, ["không có file video"], []
     info = _probe(path)
     if not DUR_MIN <= info["dur"] <= DUR_MAX:
         probs.append(f"dài {info['dur']:.1f}s, cần {DUR_MIN:.0f}-{DUR_MAX:.0f}s")
@@ -107,10 +111,13 @@ def qa(path: str, fps: int = FPS) -> tuple[dict, list[str]]:
     ratio, nfr, diffs = check.motion_ratio(path)
     changes = check.changes_per_10s(diffs, fps)
     if ratio < MOTION_MIN:
-        probs.append(f"chỉ {ratio * 100:.0f}% khung có chuyển động (cần ≥ {MOTION_MIN * 100:.0f}%)")
+        (probs if ratio < MOTION_HARD else warns).append(
+            f"chỉ {ratio * 100:.0f}% khung có chuyển động (mục tiêu ≥ {MOTION_MIN * 100:.0f}%, dưới {MOTION_HARD * 100:.0f}% là hỏng)")
     if changes < CHANGES_MIN:
-        probs.append(f"chỉ {changes:.0f} đổi / 10 giây (cần ≥ {CHANGES_MIN:.0f})")
-    return {"dur": round(info["dur"], 2), "frames": nfr, "motion": round(ratio, 3), "changes_10s": round(changes, 1)}, probs
+        (probs if changes < CHANGES_HARD else warns).append(
+            f"chỉ {changes:.0f} đổi / 10 giây (mục tiêu ≥ {CHANGES_MIN:.0f}, dưới {CHANGES_HARD:.0f} là hỏng)")
+    return ({"dur": round(info["dur"], 2), "frames": nfr, "motion": round(ratio, 3), "changes_10s": round(changes, 1)},
+            probs, warns)
 
 
 def pip_error() -> str:
@@ -157,7 +164,7 @@ def run_sync(spec: dict, tmp: str, log: Log | None = None) -> dict:
     sub_st = {**st, "narration": lines, "shots": st["shots"][:len(lines)]}
     shots = story_mod.build_shots(sub_st, durs)
     starts = story_mod.starts(shots, fps)
-    cards = cards_for(story_mod.narration_lines(sub_st, shots, durs, fps))
+    cards = cards_for(story_mod.narration_lines(sub_st, shots, durs, fps), end=starts[-1] + shots[-1].dur)
     bad_subs = Subtitler(cards).safe_violations()
     if bad_subs:
         notes.append("phụ đề: " + "; ".join(bad_subs[:3]))
@@ -219,9 +226,10 @@ def run_sync(spec: dict, tmp: str, log: Log | None = None) -> dict:
     shutil.rmtree(seg_dir, ignore_errors=True)
     # ---- kiểm + tệp phụ
     t0 = time.time()
-    measures, probs = qa(out, fps)
+    measures, probs, warns = qa(out, fps)
     if n_shots and probs:
         probs = [p for p in probs if not p.startswith("dài")]       # bản xem thử cố ý ngắn
+    notes += [f"nhịp hình dưới mục tiêu: {w}" for w in warns]
     t["qa"] = round(time.time() - t0, 1)
     cover = os.path.join(tmp, "cover.jpg")
     Image.fromarray(results[0]["mid"]).convert("RGB").save(cover, quality=90)
@@ -229,7 +237,7 @@ def run_sync(spec: dict, tmp: str, log: Log | None = None) -> dict:
     contact = os.path.join(tmp, "contact.jpg")
     sheet.convert("RGB").save(contact, quality=85)
     report = {"title": st["title"], "voice": voice, "engine": engine, "fps": fps, "durs": durs, "starts": starts,
-              "qa": measures, "problems": probs, "timings": t, "notes": notes, "shots": [s.label for s in shots],
+              "qa": measures, "problems": probs, "warnings": warns, "timings": t, "notes": notes, "shots": [s.label for s in shots],
               "sfx": sounds, "edit_notes": st.get("edit_notes") or []}
     rep_path = os.path.join(tmp, "report.json")
     with open(rep_path, "w", encoding="utf-8") as fh:

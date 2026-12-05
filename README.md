@@ -528,7 +528,9 @@ giờ GPU, không model riêng). Kế hoạch, lý do, «3 nhà tù của Shorts
   thì dùng lượt trước); câu lệch 1–2 từ, một cụm «giọng AI», câu kết không gọi lại câu đầu là lỗi nhỏ, vẫn nhận. Model: `CEL_GEMINI_MODEL` (trống = `KIDS_GEMINI_MODEL`, mặc định
   gemini-3.5-flash-lite), quá tải thì `CEL_GEMINI_REVISE_MODEL`, `GEMINI_MODEL`, rồi `GEMINI_FALLBACK_MODELS` → một
   phiên Kaggle CPU đọc Kokoro từng câu, dựng ~2.000 khung song song, ghép tiếng + tiếng hiệu ứng, −14 LUFS, kiểm → tải về
-  (~20 MB) → xếp YouTube hẹn công khai đúng giờ. Đo 03/12: truyện 71 s dựng 12,7 phút trên 4 nhân.
+  (~20 MB) → xếp YouTube hẹn công khai đúng giờ. Đo 03/12: truyện 71 s dựng 12,7 phút trên 4 nhân. Kiểm (1.18.4): sai
+  thời lượng / cỡ khung / thiếu tiếng hay khung đơ (< 75 % khung động) thì bỏ; nhịp hình dưới mục tiêu (< 90 % khung động,
+  < 10 đổi / 10 s) chỉ ghi chú. Phụ đề ≤ 3 từ mỗi thẻ, chia trong lúc đọc từng câu (không trễ dồn), thẻ quá rộng tách đôi.
 - **Tiếng hiệu ứng** (`CEL_SFX=1`, 1.18.0): tổng hợp bằng NumPy (`rmvideo/cel/sfx.py`, không tệp tải về nên không lo bản
   quyền): Gemini gắn ding / stamp / thud / pop / paper / cash cho tối đa 5 cảnh (gắn thừa thì bot giữ 5
   tiếng rải đều, gồm tiếng đầu và cuối), tiếng vang đúng nhịp đổi tư thế đầu của

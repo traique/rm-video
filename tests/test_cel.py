@@ -17,7 +17,7 @@ from rmvideo.cel.ink import Canvas, ink_stroke
 from rmvideo.cel.post import Post
 from rmvideo.cel.rig import mat_apply, mat_inv, mat_mul, mat_trs
 from rmvideo.cel.shot import CharSpec, Shot, Stage, compose
-from rmvideo.cel.subtitle import Subtitler, cards_for, split_words
+from rmvideo.cel.subtitle import SUB_FLASH, Subtitler, cards_for, split_words
 
 
 def test_ink_stroke_is_deterministic_per_seed():
@@ -59,9 +59,11 @@ def test_subtitles_three_words_and_duration_bounds():
     assert all(len(c.split()) <= 3 for c in cards)
     assert cards[0] == "My landlord raised"
     cs = cards_for([("My landlord raised my rent four hundred dollars.", 0.0, 3.0), ("Then he smiled.", 3.0, 4.5)])
-    for c in cs:
-        assert SUB_MIN - 1e-9 <= c.t1 - c.t0 <= SUB_MAX + 1e-9
+    for c in cs:                     # 1.18.4: câu đọc nhanh thì thẻ được ngắn hơn SUB_MIN, nhưng không tràn sang câu sau
+        assert SUB_FLASH - 1e-9 <= c.t1 - c.t0 <= SUB_MAX + 1e-9
         assert len(c.text.split()) <= 3
+    assert all(c.t1 <= 3.0 + 1e-9 for c in cs[:-1]) and cs[-1].t0 == 3.0 and cs[-1].text == "Then he smiled."
+    assert cs[0].t0 == 0.0 and cs[-1].t1 - cs[-1].t0 >= SUB_MIN - 1e-9
     sub = Subtitler(cs)
     assert sub.safe_violations() == []
     for c in cs:
