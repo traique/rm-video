@@ -10,11 +10,14 @@ edge-tts, tách giọng, render) và các model offline thật.
 - Notebook làm tay của hoạt hình cel kiểm Internet ngay khi bấm Run All. Phiên không có Internet thì dừng luôn và chỉ cách bật
   (bảng bên phải → Session options → Internet → On), không chạy 16 phút rồi mới hỏng.
 - Tin báo link notebook nhắc bật Internet trước khi bấm Run All.
+- Gửi video về bot hợp với mạng chậm (đo 07/12: Kaggle → Botkeep chỉ 15–40 KB/giây): gửi từng đoạn 1MB thay vì 4MB; đứt giữa
+  chừng thì hỏi bot đã nhận tới đâu rồi gửi tiếp từ đó, không gửi lại cả đoạn; còn nhận thêm được là không tính lỗi.
 
 Lần chạy tay đầu tiên (07/12): phiên trong trình soạn thảo không có Internet dù notebook lưu «Internet bật», pypi.org không tra
 được tên, không cài được thư viện đọc giọng; cả 3 truyện hỏng sau khoảng 5 phút mỗi truyện, kết quả cũng không gửi về được.
 Thay đổi: `kaggle_manual.notebook(hosts=)` kiểm tên miền nơi cài thư viện và tên miền của bot (`PUBLIC_URL`) trước khi chạy;
-`tests/test_v1210.py`.
+`kaggle_job._put_file` đoạn 1MB, đứt thì `_server_size` (PUT off rất lớn, bot trả 409 kèm số byte đang giữ) rồi gửi tiếp,
+đoạn nhỏ dần tới 128KB, `UP_TRIES` chỉ đếm lỗi liền không tiến; `tests/test_v1210.py`.
 
 ## 1.21.0 — Kaggle kẹt: hoạt hình cel gửi link notebook để bấm Run All, truyện bé nghỉ một ngày rồi thử lại (07/12/2026)
 

@@ -505,9 +505,12 @@ def main(spec: dict, out_dir: str = "/kaggle/working"):
     return results
 
 
-UP_CHUNK = 4 << 20               # đoạn đầu 4MB; bị chặn vì quá cỡ (413, proxy trước bot) thì chia đôi, tối thiểu 256KB
-UP_MIN_CHUNK = 256 << 10
-UP_TRIES = 6
+# 07/12, lần chạy tay đầu tiên có Internet: mạng từ Kaggle vào Botkeep chỉ 15-40 KB/giây, đoạn 4MB mất 2-4 phút và có lần đứt
+# giữa chừng phải gửi lại từ đầu đoạn. Giờ: đoạn 1MB; đứt thì hỏi bot đã nhận tới đâu (bot giữ phần đã nhận) rồi gửi tiếp từ
+# đó, đoạn nhỏ lại; còn tiến là còn gửi (UP_TRIES chỉ đếm số lần lỗi liền mà không tiến được byte nào).
+UP_CHUNK = 1 << 20
+UP_MIN_CHUNK = 128 << 10
+UP_TRIES = 8
 
 
 def upload_results(url: str, out_dir: str, tag: str, fetch_files: list) -> None:
@@ -523,12 +526,25 @@ def upload_results(url: str, out_dir: str, tag: str, fetch_files: list) -> None:
     print(f"rm-video: đã gửi xong kết quả việc{tag or ''} về bot", flush=True)
 
 
+def _server_size(target: str) -> int | None:
+    """Bot đang giữ bao nhiêu byte của file đang gửi (<tên>.part): PUT off rất lớn, bot trả 409 {"size"}. None: không hỏi được."""
+    import urllib.error
+    req = urllib.request.Request(target + "?off=1000000000000000", data=b"", method="PUT")
+    try:
+        with urllib.request.urlopen(req, timeout=60):
+            return None
+    except urllib.error.HTTPError as e:
+        return int(json.loads(e.read() or b"{}").get("size", 0)) if e.code == 409 else None
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
 def _put_file(url: str, name: str, path: str) -> None:
-    """Gửi từng đoạn (PUT ?off=vị trí, đoạn cuối kèm &total=cỡ file); đứt mạng thì gửi lại đúng đoạn đó. Bot trả
-    {"size": số byte đã có}; lệch (409) thì gửi tiếp từ chỗ bot đang có."""
+    """Gửi từng đoạn (PUT ?off=vị trí, đoạn cuối kèm &total=cỡ file). Bot trả {"size": số byte đã có}; lệch (409) thì gửi
+    tiếp từ chỗ bot đang có; quá cỡ (413) thì chia đôi đoạn; đứt mạng / lỗi 5xx thì hỏi bot đã nhận tới đâu rồi gửi tiếp."""
     import urllib.error
     import urllib.parse
-    size, off, chunk = os.path.getsize(path), 0, UP_CHUNK
+    size, off, chunk, fails = os.path.getsize(path), 0, UP_CHUNK, 0
     target = f"{url}/{urllib.parse.quote(name)}"
     with open(path, "rb") as f:
         while True:
@@ -536,28 +552,37 @@ def _put_file(url: str, name: str, path: str) -> None:
             data = f.read(chunk)
             last = off + len(data) >= size
             q = f"?off={off}" + (f"&total={size}" if last else "")
-            for k in range(UP_TRIES):
-                try:
-                    req = urllib.request.Request(target + q, data=data, method="PUT",
-                                                 headers={"Content-Type": "application/octet-stream"})
-                    with urllib.request.urlopen(req, timeout=180) as r:
-                        got = int(json.loads(r.read() or b"{}").get("size", off + len(data)))
-                    break
-                except urllib.error.HTTPError as e:
-                    if e.code == 409:                     # bot đang có chỗ khác: gửi tiếp từ đó
-                        got = int(json.loads(e.read() or b"{}").get("size", 0))
-                        last = False
-                        break
-                    if e.code == 413 and chunk > UP_MIN_CHUNK:
-                        chunk //= 2
-                        got, last = off, False
-                        break
-                    if e.code < 500 or k == UP_TRIES - 1:
-                        raise
-                except (urllib.error.URLError, OSError, ValueError):
-                    if k == UP_TRIES - 1:
-                        raise
-                time.sleep(min(60, 5 * 2 ** k))
-            if last:
-                return
-            off = got
+            err: Exception
+            try:
+                req = urllib.request.Request(target + q, data=data, method="PUT",
+                                             headers={"Content-Type": "application/octet-stream"})
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    got = int(json.loads(r.read() or b"{}").get("size", off + len(data)))
+            except urllib.error.HTTPError as e:
+                if e.code == 409:                         # bot đang có chỗ khác: gửi tiếp từ đó
+                    off = int(json.loads(e.read() or b"{}").get("size", 0))
+                    continue
+                if e.code == 413 and chunk > UP_MIN_CHUNK:
+                    chunk //= 2
+                    continue
+                if e.code < 500:
+                    raise
+                err = e
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                err = e
+            else:
+                if last:
+                    return
+                off, fails = got, 0
+                continue
+            fails += 1
+            if fails >= UP_TRIES:
+                raise err
+            print(f"rm-video: gửi {name} bị đứt ở {off / 1e6:.1f} MB ({str(err)[:80]}), gửi tiếp", flush=True)
+            time.sleep(min(60, 5 * 2 ** (fails - 1)))
+            chunk = max(UP_MIN_CHUNK, chunk // 2)
+            have = _server_size(target)
+            if have is not None and have <= size:
+                if have > off:                            # đoạn đứt giữa chừng nhưng bot đã nhận thêm: vẫn đang tiến
+                    fails = 0
+                off = have

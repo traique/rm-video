@@ -197,6 +197,49 @@ def test_upload_resends_after_lost_reply_and_shrinks_chunk_on_413(monkeypatch, t
     assert open(os.path.join(kaggle_manual.box_dir(tok), "output_0.mp4"), "rb").read() == data
 
 
+def test_upload_resumes_from_what_bot_kept_after_mid_chunk_drop(monkeypatch, tmp_path):
+    """07/12: mạng Kaggle -> Botkeep 15-40 KB/giây, đoạn 4MB đứt giữa chừng thì gửi lại từ đầu đoạn. Giờ hỏi bot đã giữ bao
+    nhiêu (bot ghi phần đã nhận vào .part) rồi gửi tiếp từ đó; còn tiến thì không tính là lỗi."""
+    import io
+    import urllib.error
+    import urllib.parse
+    data = os.urandom(10_000)
+    src = tmp_path / "output_0.mp4"
+    src.write_bytes(data)
+    store = {"part": b"", "final": None}
+    sent = {"bytes": 0, "drops": 0}
+    monkeypatch.setattr(kaggle_job, "UP_CHUNK", 4000)
+    monkeypatch.setattr(kaggle_job, "UP_MIN_CHUNK", 500)
+    monkeypatch.setattr(kaggle_job.time, "sleep", lambda s: None)
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(req.full_url).query)
+        off, body = int(q["off"][0]), req.data or b""
+        have = len(store["part"])
+        if off > have:
+            raise urllib.error.HTTPError(req.full_url, 409, "lệch", {}, io.BytesIO(json.dumps({"size": have}).encode()))
+        sent["bytes"] += len(body)
+        if len(body) > 1500 and sent["drops"] < 3:             # đứt giữa đoạn: bot đã ghi được một nửa
+            sent["drops"] += 1
+            store["part"] = store["part"][:off] + body[:len(body) // 2]
+            raise urllib.error.URLError("Connection reset by peer")
+        store["part"] = store["part"][:off] + body
+        if "total" in q:
+            store["final"] = store["part"]
+        return Resp(json.dumps({"size": len(store["part"])}).encode())
+    monkeypatch.setattr(kaggle_job.urllib.request, "urlopen", urlopen)
+    kaggle_job._put_file("https://bot/kout/t", "output_0.mp4", str(src))
+    assert store["final"] == data and sent["drops"] == 2          # đoạn 4000 -> 2000 (đứt) -> 1000
+    assert sent["bytes"] < len(data) + 3 * 4000                 # không gửi lại cả đoạn đã về
+
+
 # ---------------- cel: lô làm tay ----------------
 
 def _notify(monkeypatch) -> list:
