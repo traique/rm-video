@@ -37,6 +37,7 @@ SLUG_KIDS_LORA = "rmvideo-kids-lora"     # dataset riêng tư giữ bản LoRA �
 _LORA_OK: dict[str, tuple[bool, float]] = {}
 SLUG_KIDS_MODELS = "rmvideo-kids-models"  # chạy một lần (kids_setup): llama.cpp đã biên dịch + FLUX.1-schnell 4-bit
 SLUG_CEL = "rmvideo-cel"                 # 🎞 hoạt hình cel: notebook CPU riêng (không tốn giờ GPU, không đè phiên khác)
+CEL_FETCH = ("cover.jpg", "story.json", "report.json", "contact.jpg")   # file phụ việc cel trả về cạnh video
 # mã gửi kèm notebook: tính tự động từ import thật của kaggle_job.py (rmvideo/services/kaggle_bundle.py)
 BUNDLE = list(kaggle_bundle.files())
 PIP = ("pip install -q --no-deps vieneu sea-g2p && pip install -q onnxruntime kaldi-native-fbank soxr "
@@ -837,7 +838,7 @@ def cel_spec(job, story: dict, voice: str = "", channel: dict | None = None, spe
     tổng hợp (CEL_SFX, 1.18.0). tts: máy đọc (CEL_TTS, 1.19.0) — chatterbox | kokoro."""
     spec = {"kind": "cel", "slug": SLUG_CEL, "title": "rmvideo cel", "job": job.id, "story": story, "voice": voice, "tts": tts,
             "speed": float(speed or 1.0), "sfx": bool(sfx), "channel": channel or {},
-            "fetch_files": ["cover.jpg", "story.json", "report.json", "contact.jpg"]}
+            "fetch_files": list(CEL_FETCH)}
     spec = _common(spec)
     spec.pop("logo_b64", None)
     spec.pop("sting_b64", None)

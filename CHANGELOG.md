@@ -5,6 +5,42 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.21.0 — Kaggle kẹt: hoạt hình cel gửi link notebook để bấm Run All, truyện bé nghỉ một ngày rồi thử lại (07/12/2026)
+
+- 🎞️ Hoạt hình cel: Kaggle không cấp máy chạy nền thì bot viết sẵn 3 truyện, lưu notebook lên Kaggle (không chạy) và gửi
+  link qua Zoom / Telegram. Bạn mở link, bấm Run All, giữ tab mở khoảng 20 phút mỗi truyện. Xong video nào, notebook tự gửi
+  video đó về bot, bot hẹn YouTube đúng khung giờ đã giữ. Cần ô «Link web của bot» (`PUBLIC_URL`) truy cập được từ Internet.
+- Trong lúc làm tay, bot chỉ thử lại hàng chờ chạy nền của Kaggle mỗi ngày một lần; chạy được thì tự động như cũ. Chưa bấm
+  sau 6 giờ thì nhắc một lần; quá 2 ngày thì bỏ các truyện chưa về và trả khung giờ.
+- Cài đặt mới: «Kaggle kẹt thì làm tay» (`CEL_MANUAL`, mặc định bật) và «Số truyện mỗi lần bấm Run All» (`CEL_MANUAL_BATCH`,
+  1–4, mặc định 3).
+- 🧸 Truyện bé: Kaggle không cấp máy GPU (giữ chỗ 4 giờ vẫn xếp hàng, Kaggle tự huỷ phiên đang xếp hàng, hết giờ GPU tuần,
+  kín phiên) không còn tính là lỗi và không dừng kênh. Bot nghỉ 1 ngày rồi mới gửi truyện mới, không gửi rồi bỏ liên tục.
+  Cài đặt mới «Kaggle kẹt: bao nhiêu ngày thử lại một lần» (`KIDS_KAGGLE_RETRY_DAYS`, 1–7). Lệnh `kids_tick` để thử ngay.
+
+05–07/12: hàng chờ chạy nền của Kaggle («Save & Run All») đứng ở Queued rồi bị huỷ, trên cả hai tài khoản, CPU lẫn GPU, gửi
+bằng API, bằng công cụ dòng lệnh chính thức hay bấm tay đều vậy. Chạy trong trình soạn thảo (Edit → Run All) thì được cấp
+máy ngay. API công khai của Kaggle không mở được phiên trong trình soạn thảo và không đọc được file của phiên ấy, nên cần
+một người bấm, và notebook phải tự gửi kết quả về.
+
+Thay đổi:
+- `kaggle_api.push(notebook=, quick=)`: gửi notebook `.ipynb` và `kernelExecutionType: QUICK_SAVE` (chỉ lưu, đo thật 07/12:
+  ~20 giây, không phiên chạy nền nào).
+- `kaggle_manual.py` (mới): notebook một ô chạy kịch bản job ở tiến trình Python riêng (trình soạn thảo đã có vòng sự kiện
+  Jupyter); «hộp» nhận kết quả theo lô (mã 32 byte, chỉ nhận đúng tên file của lô, hết hạn 3 ngày, ghi trên đĩa nên bot khởi
+  động lại vẫn nhận tiếp); `ready()`, `collect()` giống `kaggle_worker._fetch`.
+- `kaggle_job.main`: spec có `upload` thì gửi kết quả từng việc ngay khi xong (`upload_results`: video, file phụ, rồi
+  `result_<k>.json` sau cùng), từng đoạn 4MB có gửi lại, 409 thì gửi tiếp từ chỗ bot đang có, 413 thì chia đôi đoạn.
+- `PUT /kout/<mã>/<tên>?off=&total=` (`routes_media.py`): ghi nối `<tên>.part`, đoạn cuối đủ cỡ thì đổi tên; tối đa 1GB / file.
+- `cel_auto.py`: `st["manual"]` (viết từng truyện mỗi lượt, giữ khung; đẩy notebook `rmvideo-cel-manual` bằng tài khoản kênh;
+  thu từng video bằng job thường `brief.manual`); Kaggle bận và làm tay được thì `next_try` = 1 ngày; video làm tay về không
+  xoá `busy_fails`. Gemini / đẩy notebook lỗi 3 lần liền thì nghỉ 1 giờ; notebook quá 1MB thì bớt truyện cuối.
+  `new_brief(key=)` / `remember_done` tìm truyện của lô theo key.
+- `rmvideo/app/flow/cel.py`: job có `brief.manual` chỉ thu video từ hộp rồi `finish_cel`, không gọi Gemini / Kaggle.
+- `kids_auto.py`: `kaggle_busy()`, `_fail(busy=True)`: `busy_fails`, `next_try` = `KIDS_KAGGLE_RETRY_DAYS` ngày, không đụng
+  `streak`; `watch_parked` ghi `busy_jobs` khi phiên giữ chỗ hết hạn lúc còn Queued hoặc Kaggle huỷ.
+- `tests/test_v1210.py`.
+
 ## 1.20.0 — Hoạt hình cel: làm sẵn video nhiều ngày khi Kaggle chạy được, Kaggle treo thì chờ chứ không dừng kênh (05/12/2026)
 
 - Kaggle chạy được thì bot làm liên tục cho mọi khung giờ trống trong 4 ngày tới (trước đây 36 giờ), hẹn sẵn trên YouTube.

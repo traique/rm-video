@@ -384,7 +384,7 @@ def _ref_slug(d: dict) -> str:
 
 
 def push(slug: str, title: str, text: str, gpu: bool = True, kernel_sources: list | None = None,
-         dataset_sources: list | None = None) -> dict:
+         dataset_sources: list | None = None, notebook: bool = False, quick: bool = False) -> dict:
     """kernel_sources: slug các notebook khác mà notebook này đọc đầu ra (gắn ở /kaggle/input/notebooks/<tên>/<slug>/,
     bản chạy xong gần nhất — đo thật 13/11/2026); dataset_sources: dataset gắn vào /kaggle/input/datasets/... Mục có
     dấu «/» là của người khác (user/slug), không có thì là của chính tài khoản.
@@ -392,15 +392,22 @@ def push(slug: str, title: str, text: str, gpu: bool = True, kernel_sources: lis
     Tiêu đề notebook LUÔN lấy theo slug (`title` chỉ để ghi log): Kaggle đặt lại slug theo tiêu đề. Bản cũ gửi tiêu đề
     video («ĐỒ CHUA GIÒN SẦN SẬT») làm tiêu đề notebook dựng -> Kaggle đổi slug rmvideo-worker thành chua-gi-n-s-n-s-t,
     hỏi trạng thái bằng slug cũ bị 404 «Not found» nên bot bỏ Kaggle, dựng trên Botkeep bằng giọng edge-tts trong khi
-    phiên Kaggle vẫn chạy xong (tốn giờ GPU vô ích) — đúng lỗi job 3 ngày 21/11 (kiểm bằng API 21/11/2026)."""
+    phiên Kaggle vẫn chạy xong (tốn giờ GPU vô ích) — đúng lỗi job 3 ngày 21/11 (kiểm bằng API 21/11/2026).
+
+    notebook=True: `text` là một notebook .ipynb (JSON). quick=True (1.21.0, chỉ đi với notebook — bản script Kaggle báo
+    NotJSONError): «Quick Save» — Kaggle chỉ lưu notebook, KHÔNG chạy (đo thật 07/12/2026: lưu xong ~20 giây, không phiên
+    chạy nền nào), để người dùng mở trình soạn thảo bấm Run All lúc hàng chờ chạy nền của Kaggle kẹt (kaggle_manual.py)."""
     u = user()
-    body = {"slug": f"{u}/{slug}", "newTitle": title_for(slug), "text": text, "language": "python", "kernelType": "script",
+    body = {"slug": f"{u}/{slug}", "newTitle": title_for(slug), "text": text, "language": "python",
+            "kernelType": "notebook" if notebook or quick else "script",
             "isPrivate": True, "enableGpu": gpu, "enableInternet": True,
             "datasetDataSources": [d if "/" in d else f"{u}/{d}" for d in dataset_sources or []],
             "kernelDataSources": [k if "/" in k else f"{u}/{k}" for k in kernel_sources or []],
             "competitionDataSources": [], "modelDataSources": [], "categoryIds": []}
     if gpu:
         body["machineShape"] = "NvidiaTeslaT4"
+    if quick:
+        body["kernelExecutionType"] = "QUICK_SAVE"
     d: dict = {}
     for k in range(PUSH_TRIES):
         try:

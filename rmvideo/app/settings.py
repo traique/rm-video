@@ -597,6 +597,11 @@ SCHEMA: tuple[Setting, ...] = (
       options=(("0", "Tắt (làm tay bằng nút «Làm 1 truyện ngay»)"),
                ("1", "Bật: làm trước cho các khung giờ trong 36 giờ tới, đăng Fanpage truyện bé")),
       choices=ON_OFF, live=True),
+    S("KIDS_KAGGLE_RETRY_DAYS", "1", "kids", "Kaggle kẹt: bao nhiêu ngày thử lại một lần",
+      help="1.21.0. Kaggle không cấp máy GPU (giữ chỗ 4 giờ vẫn chưa chạy, hết giờ GPU tuần, kín phiên) thì không tính là "
+           "lỗi, không dừng kênh; bot nghỉ chừng này ngày rồi mới gửi truyện mới (đỡ tốn lượt gọi Kaggle). 1-7; lệnh "
+           "kids_tick để thử ngay.",
+      validate=_int_range("KIDS_KAGGLE_RETRY_DAYS", 1, 7), live=True),
     S("KIDS_TIMES", "11:30,19:30", "kids", "Giờ đăng Facebook truyện bé",
       help="Giờ Việt Nam, cách nhau dấu phẩy. Mặc định 1.5.0: 11:30 (ba mẹ lướt giờ nghỉ trưa) và 19:30 (giờ kể chuyện trước "
            "khi ngủ, đỉnh Reels buổi tối); trước là 08:00, 19:00.",
@@ -652,6 +657,19 @@ SCHEMA: tuple[Setting, ...] = (
            "2 khung / ngày. Kaggle chưa cấp máy thì bot thử lại sau 30 phút, 1, 2, 3 giờ… không dừng kênh. Số lớn: kho dày "
            "hơn nhưng truyện viết sớm hơn, «Tự học» theo lượt xem chậm hơn chừng ấy ngày.",
       validate=_int_range("CEL_AHEAD_DAYS", 1, 14), live=True),
+    S("CEL_MANUAL", "1", "cel", "Kaggle kẹt thì làm tay (gửi link notebook để bấm Run All)",
+      options=(("1", "Bật: hàng chờ chạy nền kẹt thì bot đẩy notebook lên Kaggle, gửi link qua Zoom / Telegram; bạn bấm Run All"),
+               ("0", "Tắt: chỉ chờ Kaggle, thử lại sau 30 phút, 1, 2, 3 giờ…")),
+      help="1.21.0. Tháng 12 hàng chờ chạy nền của Kaggle (Save & Run All, bot gửi qua API) đứng nhiều giờ rồi tự huỷ, nhưng "
+           "chạy trong trình soạn thảo (Edit → Run All) vẫn có máy ngay. Bật: lần đầu Kaggle không cấp máy, bot viết sẵn "
+           "CEL_MANUAL_BATCH truyện, lưu notebook lên Kaggle (không chạy), gửi link; bạn mở link bấm Run All và giữ tab mở "
+           "(~20 phút / truyện); notebook tự gửi video về bot qua PUBLIC_URL, bot hẹn YouTube đúng khung. Hàng chờ chạy nền "
+           "thử lại mỗi ngày một lần. Cần PUBLIC_URL truy cập được từ Internet.",
+      choices=ON_OFF, live=True),
+    S("CEL_MANUAL_BATCH", "3", "cel", "Số truyện mỗi lần bấm Run All",
+      help="1-4. Mỗi truyện ~20 phút trên máy Kaggle CPU; lô lớn thì ít lần bấm hơn nhưng phải giữ tab lâu hơn (notebook "
+           "Kaggle tối đa 1MB nên không quá 4).",
+      validate=_int_range("CEL_MANUAL_BATCH", 1, 4), live=True),
     S("CEL_TIMES", "06:30,17:30", "cel", "Giờ đăng YouTube (giờ Mỹ)",
       help="Theo múi giờ ở ô dưới (mặc định New York), cách nhau dấu phẩy; mỗi giờ là một video / ngày. Ứng viên: 06:30 "
            "(sáng dậy, bờ Tây còn 03:30 nhưng Shorts chạy nhóm thử vài giờ), 12:00 (nghỉ trưa), 17:30 (tan làm, bờ Tây 14:30), "
@@ -878,14 +896,14 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "AUTO_POST_VERSION", "AUTO_SKIP_ADS", "AUTO_MIN_HEIGHT", "TIKTOK_KIT",
     "AUTO_PLATFORMS", "AUTO_SOURCES", "AUTO_TIKTOK_SOURCES", "ALLOWED_USERS", "ADMIN_CHAT_ID", "NOTIFY_JOBS",
     "ALLOWED_SOURCES", "ZOOM_APP_TYPE", "ZOOM_ALLOWED_USERS", "ZOOM_ADMIN",
-    "KIDS_AUTO", "KIDS_TIMES", "KIDS_YT_TIMES", "KIDS_YT_MADE_FOR_KIDS", "KIDS_LEARN", "KIDS_WEEKLY", "KIDS_WEEKLY_MAX", "KIDS_FB_PAGE_ID", "KIDS_FB_PAGE_TOKEN", "KIDS_YT_REFRESH_TOKEN", "KIDS_TIKTOK_REFRESH_TOKEN",
+    "KIDS_AUTO", "KIDS_KAGGLE_RETRY_DAYS", "KIDS_TIMES", "KIDS_YT_TIMES", "KIDS_YT_MADE_FOR_KIDS", "KIDS_LEARN", "KIDS_WEEKLY", "KIDS_WEEKLY_MAX", "KIDS_FB_PAGE_ID", "KIDS_FB_PAGE_TOKEN", "KIDS_YT_REFRESH_TOKEN", "KIDS_TIKTOK_REFRESH_TOKEN",
     "KIDS_TIKTOK_KIT",
     "KIDS_VOICE", "KIDS_MULTI_VOICE", "KIDS_EN_VOICE", "KIDS_IMAGE_MODEL", "KIDS_LORA", "KIDS_IMAGE_CHECK",
     "KIDS_LLM_PROVIDER", "KIDS_GEMINI_MODEL", "KIDS_GEMINI_REVISE_MODEL", "KIDS_GEMINI_THINKING",
     "KIDS_LLM_PATTERN", "KIDS_LLM_HF", "KIDS_LLM_THINK", "KIDS_KAGGLE_SOURCES", "KIDS_CHANNEL_NAME", "KIDS_WORLD_NAME",
     "KIDS_TAGLINE",
     "KIDS_HASHTAGS", "KIDS_KEYWORDS", "KIDS_TITLE_TAG", "KIDS_CTA", "KIDS_MOTION", "KIDS_ENDING", "KIDS_FX", "KIDS_SUBS", "KIDS_BGM_LINKS", "KIDS_BGM",
-    "CEL_AUTO", "CEL_AHEAD_DAYS", "CEL_TIMES", "CEL_TZ", "CEL_CHANNEL_NAME", "CEL_HASHTAGS", "CEL_TTS", "CEL_VOICE", "CEL_SPEED", "CEL_SFX", "CEL_GEMINI_MODEL",
+    "CEL_AUTO", "CEL_AHEAD_DAYS", "CEL_MANUAL", "CEL_MANUAL_BATCH", "CEL_TIMES", "CEL_TZ", "CEL_CHANNEL_NAME", "CEL_HASHTAGS", "CEL_TTS", "CEL_VOICE", "CEL_SPEED", "CEL_SFX", "CEL_GEMINI_MODEL",
     "CEL_GEMINI_REVISE_MODEL", "CEL_LEARN", "CEL_YT_REFRESH_TOKEN",
     "GEMINI_MODEL", "GEMINI_FALLBACK_MODELS", "GEMINI_ASR_MODEL", "OPENROUTER_MODEL", "GROQ_WHISPER_MODEL", "ASR_ORDER",
     "ASR_VOCAB",

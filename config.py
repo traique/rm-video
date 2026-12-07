@@ -70,6 +70,8 @@ CEL_AUTO: str; CEL_TIMES: str; CEL_TZ: str; CEL_CHANNEL_NAME: str; CEL_HASHTAGS:
 CEL_GEMINI_MODEL: str; CEL_GEMINI_REVISE_MODEL: str; CEL_LEARN: str; CEL_YT_REFRESH_TOKEN: str
 CEL_SFX: str                          # 1.18.0: tiếng hiệu ứng tổng hợp (sfx.py)
 CEL_AHEAD_DAYS: str                   # 1.20.0: làm sẵn video cho khung giờ trong chừng này ngày tới
+CEL_MANUAL: str; CEL_MANUAL_BATCH: str  # 1.21.0: Kaggle kẹt thì làm tay (kaggle_manual.py)
+KIDS_KAGGLE_RETRY_DAYS: str           # 1.21.0: truyện bé — Kaggle kẹt thì chừng này ngày thử lại một lần
 CEL_TTS: str                          # 1.19.0: chatterbox (giọng có biểu cảm) | kokoro
 CEL_KAGGLE_USERNAME: str; CEL_KAGGLE_API_TOKEN: str      # 1.17.0: tài khoản Kaggle riêng của kênh hoạt hình
 KIDS_AUTO: str; KIDS_TIMES: str; KIDS_FB_PAGE_ID: str; KIDS_FB_PAGE_TOKEN: str; KIDS_VOICE: str; KIDS_IMAGE_MODEL: str; KIDS_IMAGE_CHECK: str; KIDS_LORA: str

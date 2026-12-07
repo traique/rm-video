@@ -62,6 +62,14 @@ async def process_cel(job: Job, tmp: str) -> str:
 
 async def _process(job: Job, tmp: str, brief: dict) -> str:
     import cel_auto
+    m = brief.get("manual")
+    if m:                       # 🖐 1.21.0: video của lô làm tay đã gửi về hộp nhận (kaggle_manual.py): chỉ thu + đóng gói
+        import kaggle_manual
+        story = brief["story"]
+        job.step = f"Hoạt hình cel: nhận video làm tay «{str(story.get('title'))[:60]}»"
+        res = await asyncio.to_thread(kaggle_manual.collect, m["token"], int(m["k"]), tmp,
+                                      list(kaggle_worker.CEL_FETCH), str(m.get("spec_token") or ""))
+        return await asyncio.to_thread(finish_cel, job, brief, story, res)
     why = kaggle_worker.enabled()
     if why:
         raise RuntimeError(f"Hoạt hình cel cần Kaggle (CPU): {why}")

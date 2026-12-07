@@ -497,4 +497,67 @@ def main(spec: dict, out_dir: str = "/kaggle/working"):
         with open(os.path.join(out_dir, f"result{tag}.json"), "w", encoding="utf-8") as f:
             json.dump(res, f, ensure_ascii=False, default=_jsonable)
         results.append(res)
+        if spec.get("upload"):                           # bán tự động (1.21.0): gửi ngay kết quả việc này về bot
+            try:
+                upload_results(spec["upload"]["url"], out_dir, tag, list(sp.get("fetch_files") or []))
+            except Exception:
+                logging.error("Không gửi được kết quả việc %s về bot:\n%s", k, traceback.format_exc()[-1500:])
     return results
+
+
+UP_CHUNK = 4 << 20               # đoạn đầu 4MB; bị chặn vì quá cỡ (413, proxy trước bot) thì chia đôi, tối thiểu 256KB
+UP_MIN_CHUNK = 256 << 10
+UP_TRIES = 6
+
+
+def upload_results(url: str, out_dir: str, tag: str, fetch_files: list) -> None:
+    """Chế độ bán tự động (1.21.0, kaggle_manual.py): phiên chạy trong trình soạn thảo Kaggle (Run All) không để lại phiên
+    bản nào cho API đọc, nên notebook tự gửi kết quả về bot (PUT {url}/{tên}). Video + file phụ trước, result.json sau
+    cùng: bot thấy result.json là đủ bộ."""
+    names = [f"output{tag}.mp4"] + [f"{b}{tag}{e}" for b, e in map(os.path.splitext, fetch_files)] + [f"result{tag}.json"]
+    for name in names:
+        path = os.path.join(out_dir, name)
+        if os.path.isfile(path):
+            print(f"rm-video: gửi {name} về bot ({os.path.getsize(path) / 1e6:.1f} MB)", flush=True)
+            _put_file(url, name, path)
+    print(f"rm-video: đã gửi xong kết quả việc{tag or ''} về bot", flush=True)
+
+
+def _put_file(url: str, name: str, path: str) -> None:
+    """Gửi từng đoạn (PUT ?off=vị trí, đoạn cuối kèm &total=cỡ file); đứt mạng thì gửi lại đúng đoạn đó. Bot trả
+    {"size": số byte đã có}; lệch (409) thì gửi tiếp từ chỗ bot đang có."""
+    import urllib.error
+    import urllib.parse
+    size, off, chunk = os.path.getsize(path), 0, UP_CHUNK
+    target = f"{url}/{urllib.parse.quote(name)}"
+    with open(path, "rb") as f:
+        while True:
+            f.seek(off)
+            data = f.read(chunk)
+            last = off + len(data) >= size
+            q = f"?off={off}" + (f"&total={size}" if last else "")
+            for k in range(UP_TRIES):
+                try:
+                    req = urllib.request.Request(target + q, data=data, method="PUT",
+                                                 headers={"Content-Type": "application/octet-stream"})
+                    with urllib.request.urlopen(req, timeout=180) as r:
+                        got = int(json.loads(r.read() or b"{}").get("size", off + len(data)))
+                    break
+                except urllib.error.HTTPError as e:
+                    if e.code == 409:                     # bot đang có chỗ khác: gửi tiếp từ đó
+                        got = int(json.loads(e.read() or b"{}").get("size", 0))
+                        last = False
+                        break
+                    if e.code == 413 and chunk > UP_MIN_CHUNK:
+                        chunk //= 2
+                        got, last = off, False
+                        break
+                    if e.code < 500 or k == UP_TRIES - 1:
+                        raise
+                except (urllib.error.URLError, OSError, ValueError):
+                    if k == UP_TRIES - 1:
+                        raise
+                time.sleep(min(60, 5 * 2 ** k))
+            if last:
+                return
+            off = got
