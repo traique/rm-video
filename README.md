@@ -397,7 +397,9 @@ Cài một lần:
    người kể đọc thay câu «Hẹn gặp lại bé» sau phần ôn từ và in dưới bảng «Hôm nay bé học» (video vẫn ≤ 88 giây).
    Kaggle lâu cấp GPU (giờ cao điểm 30–90 phút) thì job thôi chờ nhưng **phiên vẫn giữ chỗ** tới 4 giờ: bot hỏi trạng thái mỗi 2
    phút, dựng xong thì tạo job thu kết quả về (kể cả job `kids_now`, kể cả sau khi bot khởi động lại); `kids` liệt kê phiên đang
-   giữ chỗ. Dựng xong mà tải / kiểm kết quả lỗi tạm (mạng đứt, máy chủ bot quá tải) cũng giữ chỗ và thu lại sau 5, 10, 30 phút. Nhạc nền do Lyria tạo trên Kaggle (`bgm_kaggle`, xem phần nhạc bếp) vì mạng Botkeep không theo kịp luồng Lyria.
+   giữ chỗ. Dựng xong mà tải / kiểm kết quả lỗi tạm (mạng đứt, máy chủ bot quá tải) cũng giữ chỗ và thu lại sau 5, 10, 30 phút.
+   Kaggle không cấp máy (giữ chỗ hết hạn vẫn xếp hàng, hết giờ GPU tuần, kín phiên) thì không tính lỗi, không dừng kênh: nghỉ
+   `KIDS_KAGGLE_RETRY_DAYS` ngày (mặc định 1) rồi mới thử lại (1.21.0; `kids_tick` để thử ngay). Nhạc nền do Lyria tạo trên Kaggle (`bgm_kaggle`, xem phần nhạc bếp) vì mạng Botkeep không theo kịp luồng Lyria.
 
 Ai viết: `KIDS_LLM_PROVIDER=auto` (mặc định) = **Gemini viết ngay trên Botkeep**, hai model theo vai (`rmvideo/kids/writer.py`):
 bản nháp = `KIDS_GEMINI_MODEL` (mặc định **gemini-3.5-flash-lite** từ 1.18.1, free tier ~500 lượt/ngày; trước đó là
@@ -549,6 +551,11 @@ giờ GPU, không model riêng). Kế hoạch, lý do, «3 nhà tù của Shorts
 - **Kho video** (1.20.0): bot làm sẵn cho mọi khung giờ trống trong `CEL_AHEAD_DAYS` ngày tới (mặc định 4 = 8 video), hẹn
   sẵn trên YouTube; Kaggle chạy được thì làm liên tục tới khi đủ. Kaggle không cấp máy thì thử lại sau 30 phút, 1, 2, 3 giờ…
   không tính là lỗi, không dừng kênh; lệnh `cel` hiện kho còn bao nhiêu video, tới giờ nào.
+- **Kaggle kẹt thì làm tay** (1.21.0, `CEL_MANUAL=1`, cần `PUBLIC_URL` truy cập được từ Internet): hàng chờ chạy nền của
+  Kaggle không cấp máy thì bot viết sẵn `CEL_MANUAL_BATCH` truyện (mặc định 3), lưu notebook `rmvideo-cel-manual` lên Kaggle
+  (Quick Save, không chạy) và gửi link qua Zoom / Telegram. Mở link → đợi phiên bật → **Run All** → giữ tab mở (~20 phút /
+  truyện). Notebook tự gửi từng video về bot (`PUT /kout/...`, `kaggle_manual.py`), bot hẹn YouTube đúng khung đã giữ. Hàng
+  chờ chạy nền thử lại mỗi ngày một lần; chưa bấm sau 6 giờ thì nhắc, quá 2 ngày thì bỏ lô.
 - **Tài khoản Kaggle riêng** (1.17.0, tuỳ chọn): điền `CEL_KAGGLE_API_TOKEN` (+ `CEL_KAGGLE_USERNAME` dự phòng) ở nhóm 🔑 —
   phiên CPU của kênh đi bằng tài khoản Kaggle thứ hai, không chiếm chỗ và không chịu hàng chờ / giờ nghỉ GPU của tài khoản
   chính (mọi lời gọi của job — gửi, chờ, huỷ, tải — trong `kaggle_api.account("cel")`). Tài khoản phải xác minh số điện

@@ -8,8 +8,13 @@ chỗ GPU, không model riêng). Vòng chạy: còn khung giờ Mỹ trống tro
 sớm nhất -> job xong -> xếp YouTube (youtube.enqueue) hẹn công khai đúng giờ. Làm tay: make_now() (nút «🎞️ Làm 1 truyện ngay» / lệnh
 cel_now) tạo job không gắn khung giờ, không tự đăng — soát vài video đầu rồi mới bật CEL_AUTO.
 Trạng thái: cel_auto.json (CEL_STATE) {stories, pending, posts, paused, pause_kind, paused_at, streak, net_fails, next_try,
-busy_fails}. Kaggle chạy được thì làm liên tục tới khi đủ khung (kho video hẹn sẵn trên YouTube); Kaggle không cấp máy
-thì lùi giờ thử lại, không dừng kênh (1.20.0)."""
+busy_fails, manual}. Kaggle chạy được thì làm liên tục tới khi đủ khung (kho video hẹn sẵn trên YouTube); Kaggle không cấp máy
+thì lùi giờ thử lại, không dừng kênh (1.20.0).
+
+🖐 Bán tự động (1.21.0, CEL_MANUAL): hàng chờ chạy nền của Kaggle kẹt thì chỉ thử lại hàng chờ MỖI NGÀY một lần; giữa các
+lần ấy bot viết sẵn một lô CEL_MANUAL_BATCH truyện, Quick Save notebook lên Kaggle (kaggle_manual.py), gửi link qua Zoom /
+Telegram; bạn mở link bấm Run All, notebook tự gửi video về bot, bot thu từng video (job thường, brief.manual) rồi hẹn YouTube
+đúng khung đã giữ."""
 from __future__ import annotations
 
 import asyncio
@@ -19,6 +24,7 @@ import math
 import os
 import random
 import re
+import secrets
 import threading
 import time
 from collections.abc import Callable
@@ -45,6 +51,15 @@ NET_PAUSE = 6
 BUSY_WAIT = 30 * 60
 BUSY_MAX_WAIT = 3 * 3600
 _BUSY_RE = re.compile(r"chờ máy quá|đang chờ máy|session count|kín \d+ phiên", re.I)
+# 🖐 bán tự động (1.21.0)
+SLUG_MANUAL = "rmvideo-cel-manual"   # notebook riêng: phiên chạy nền (rmvideo-cel) huỷ / xoá notebook không đụng tới nó
+API_RETRY = 86400              # đang làm tay: hàng chờ chạy nền của Kaggle thử lại mỗi ngày một lần (đỡ tốn lượt gọi)
+MANUAL_BATCH = 3               # CEL_MANUAL_BATCH mặc định: số truyện mỗi lần bấm Run All (~20 phút / truyện)
+MANUAL_BATCH_MAX = 4            # gói mã ~800KB + mỗi truyện vài chục KB: notebook Kaggle tối đa 1MB
+MANUAL_TTL = 2 * 86400         # lô đã đẩy mà quá chừng này chưa gửi đủ về thì bỏ phần còn lại (khung giờ trả lại)
+MANUAL_REMIND = 6 * 3600       # chưa thấy notebook gửi gì về sau chừng này thì nhắc một lần
+MANUAL_FAILS = 3               # Gemini viết / đẩy notebook lỗi chừng này lần liền thì nghỉ MANUAL_WAIT rồi thử lại
+MANUAL_WAIT = 3600
 MIN_LEARN = 4                  # đủ chừng này video có lượt xem 24h mới ưu tiên cửa
 SHRINK = 2.0                   # điểm cửa co về 0 như có thêm SHRINK video trung bình (ít mẫu thì không vội kết luận)
 BONUS_MAX = 1.5
@@ -117,8 +132,8 @@ def describe(brief: dict) -> str:
 # ---------------- trạng thái ----------------
 
 KEYS: tuple[tuple[str, Any], ...] = (("stories", []), ("pending", None), ("posts", []), ("paused", ""), ("pause_kind", ""), ("paused_at", 0),
-        ("streak", 0), ("net_fails", 0), ("next_try", 0), ("busy_fails", 0))
-TICK_KEYS = ("pending", "posts", "streak", "paused", "pause_kind", "paused_at", "net_fails", "next_try", "busy_fails")
+        ("streak", 0), ("net_fails", 0), ("next_try", 0), ("busy_fails", 0), ("manual", None))
+TICK_KEYS = ("pending", "posts", "streak", "paused", "pause_kind", "paused_at", "net_fails", "next_try", "busy_fails", "manual")
 
 
 def load_state(path: str | None = None) -> dict:
@@ -257,13 +272,17 @@ def hints(st: dict | None = None) -> list[str]:
 
 # ---------------- đề + bộ nhớ truyện ----------------
 
-def new_brief(job: Any = None, rnd: random.Random | None = None, door: str = "") -> dict:
-    """Chọn đề cho một job và ghi vào bộ nhớ NGAY (hai job tạo liền nhau không trùng cửa). door: ép cửa (cel_now <cửa>)."""
+def new_brief(job: Any = None, rnd: random.Random | None = None, door: str = "", key: str = "") -> dict:
+    """Chọn đề cho một job và ghi vào bộ nhớ NGAY (hai job tạo liền nhau không trùng cửa). door: ép cửa (cel_now <cửa>).
+    key: truyện của lô làm tay (chưa có job lúc viết) — remember_done tìm lại bản ghi theo key."""
     with _STATE_LOCK:
         st = load_state()
         brief = story_mod.brief_for(st["stories"], door_bonus(st), rnd, door=door)
-        st["stories"].append({"job": getattr(job, "id", 0), "created_at": time.time(), "door": brief["door"],
-                              "narrator": brief["narrator"], "villain": brief["villain"], "title": ""})
+        rec = {"job": getattr(job, "id", 0), "created_at": time.time(), "door": brief["door"],
+               "narrator": brief["narrator"], "villain": brief["villain"], "title": ""}
+        if key:
+            rec["key"] = brief["key"] = key
+        st["stories"].append(rec)
         save_state(st)
     return brief
 
@@ -271,7 +290,8 @@ def new_brief(job: Any = None, rnd: random.Random | None = None, door: str = "")
 def remember_done(job: Any, brief: dict, story: dict, res: dict | None = None) -> None:
     with _STATE_LOCK:
         st = load_state()
-        hit = next((s for s in reversed(st["stories"]) if s.get("job") == job.id), None)
+        key = brief.get("key")
+        hit = next((s for s in reversed(st["stories"]) if (s.get("key") == key if key else s.get("job") == job.id)), None)
         if hit is None:
             hit = {"job": job.id, "created_at": time.time(), "door": brief.get("door"), "narrator": brief.get("narrator"),
                    "villain": brief.get("villain")}
@@ -306,6 +326,9 @@ def free_slots(st: dict, now: float, horizon: float | None = None) -> list[tuple
     taken = {int(p.get("time", 0)) // 60 for p in st["posts"]}
     if st.get("pending"):
         taken.add(int(st["pending"].get("slot_ts", 0)) // 60)
+    for it in (st.get("manual") or {}).get("items") or []:       # truyện của lô làm tay chưa thu về: giữ khung
+        if not it.get("job"):
+            taken.add(int(it.get("slot_ts", 0)) // 60)
     out = []
     z = tz()
     day0 = datetime.fromtimestamp(now, z).date()
@@ -354,9 +377,18 @@ async def _fail(st: dict, p: dict, now: float, why: str, net: bool = False, busy
     st["pending"] = None
     if busy:
         n = st["busy_fails"] = int(st.get("busy_fails") or 0) + 1
+        left = stock_text(st, now)
+        if not manual_why():                 # 🖐 1.21.0: làm tay trong lúc chờ, hàng chờ chạy nền mỗi ngày thử một lần
+            st["next_try"] = now + API_RETRY
+            at = _at(st["next_try"])
+            logging.warning("Hoạt hình cel: Kaggle chưa cấp máy (lần %d): chuyển sang làm tay, thử lại hàng chờ lúc %s; %s",
+                            n, at, left)
+            await notify_admin(f"⏳ Hoạt hình cel: Kaggle chưa cấp máy chạy nền ({why[:120]}). Bot chuyển sang làm tay: viết "
+                               f"{manual_batch()} truyện, đẩy notebook lên Kaggle rồi gửi link để bạn bấm Run All. Hàng chờ "
+                               f"tự động thử lại lúc {at} (giờ Mỹ); {left}.")
+            return why
         st["next_try"] = now + min(BUSY_MAX_WAIT, BUSY_WAIT * 2 ** (n - 1))
         at = _at(st["next_try"], "%H:%M")
-        left = stock_text(st, now)
         logging.warning("Hoạt hình cel: Kaggle chưa cấp máy (lần %d), thử lại lúc %s; %s", n, at, left)
         if n == 1 or not stock(st, now):
             await notify_admin(f"⏳ Hoạt hình cel: Kaggle chưa cấp máy ({why[:120]}). Bot thử lại lúc {at} (giờ Mỹ), "
@@ -425,13 +457,163 @@ async def _finish_pending(st: dict, now: float) -> str:
     st["posts"].append(rec)
     st["posts"] = st["posts"][-200:]
     st["pending"] = None
-    st["streak"] = st["net_fails"] = st["busy_fails"] = 0
+    st["streak"] = st["net_fails"] = 0
+    if not p.get("manual"):                  # video làm tay về không có nghĩa hàng chờ chạy nền của Kaggle đã chạy lại
+        st["busy_fails"] = 0
     save_tick(st)
     at = _at(when or now)
     logging.info("Hoạt hình cel: video #%s xếp YouTube, %s %s", job.id, "hẹn" if when else "đăng ngay", at)
     await notify_admin(f"🎞️ Đã {'hẹn' if when else 'xếp'} truyện hoạt hình #{job.id} lên YouTube kênh hoạt hình lúc {at}: "
                        f"{title[:80]}")
     return f"đã {'hẹn' if when else 'xếp'} video #{job.id} lúc {at}"
+
+
+# ---------------- 🖐 bán tự động (1.21.0) ----------------
+
+def manual_why() -> str:
+    """Lý do KHÔNG làm tay khi Kaggle kẹt ("" = làm tay được)."""
+    if str(getattr(config, "CEL_MANUAL", "") or "1").strip() == "0":
+        return "CEL_MANUAL=0"
+    import kaggle_manual
+    return kaggle_manual.why_not()
+
+
+def manual_batch() -> int:
+    try:
+        return max(1, min(MANUAL_BATCH_MAX, int(str(getattr(config, "CEL_MANUAL_BATCH", "") or MANUAL_BATCH).strip())))
+    except ValueError:
+        return MANUAL_BATCH
+
+
+async def _manual(st: dict, now: float, rnd: random.Random | None) -> str:
+    """Một bước của lô làm tay (st["manual"]): viết từng truyện -> đẩy notebook + báo link -> thu từng video về (pending)
+    -> xong / quá hạn thì đóng lô. Trả "" khi lô vừa đóng (vòng chạy làm tiếp như thường)."""
+    import kaggle_manual
+    m = st["manual"]
+    if not m.get("link"):                                       # đang gom truyện
+        if float(m.get("wait") or 0) > now:
+            return f"lô làm tay: lỗi nhiều lần, thử lại lúc {_at(m['wait'], '%H:%M')}"
+        slots = free_slots(st, now)
+        want = min(manual_batch(), int(m.get("cap") or MANUAL_BATCH_MAX))
+        if len(m["items"]) < want and slots and int(m.get("fails") or 0) < MANUAL_FAILS:
+            return await _manual_write(st, m, slots[0], rnd)
+        if not m["items"]:
+            if int(m.get("fails") or 0) >= MANUAL_FAILS:          # Gemini lỗi liền: nghỉ một giờ (không gọi liên tục)
+                m.update(fails=0, wait=now + MANUAL_WAIT)
+                return f"lô làm tay: Gemini lỗi {MANUAL_FAILS} lần liền, thử lại lúc {_at(m['wait'], '%H:%M')}"
+            st["manual"] = None
+            return ""
+        return await _manual_push(st, m, now)
+    for it in m["items"]:
+        if not it.get("job") and kaggle_manual.ready(m["token"], it["k"]):
+            return _manual_collect(st, m, it)
+    n, got = len(m["items"]), sum(1 for it in m["items"] if it.get("job"))
+    if got == n:                                                # tick chỉ tới đây khi không còn job thu nào đang làm
+        kaggle_manual.close_box(m["token"])
+        st["manual"] = None
+        logging.info("Hoạt hình cel: đã thu xong lô làm tay (%d truyện)", n)
+        return ""
+    if now > float(m["pushed_at"]) + MANUAL_TTL:
+        from state import notify_admin
+        kaggle_manual.close_box(m["token"])
+        st["manual"] = None
+        msg = (f"lô làm tay đẩy lúc {_at(m['pushed_at'])} quá {MANUAL_TTL // 3600} giờ mới về {got}/{n} truyện: bỏ "
+               f"{n - got} truyện còn lại, trả khung giờ")
+        logging.warning("Hoạt hình cel: %s", msg)
+        await notify_admin(f"⚠️ Hoạt hình cel: {msg}.")
+        return ""
+    if not m.get("reminded") and now > float(m["pushed_at"]) + MANUAL_REMIND and not kaggle_manual.started(m["token"]):
+        from state import notify_admin
+        m["reminded"] = now
+        await notify_admin(f"🖐 Nhắc: notebook làm tay hoạt hình cel ({n} truyện) chưa chạy. Mở {m['link']} → bấm Run All, "
+                           f"giữ tab mở tới khi in «đã gửi xong». Kho YouTube: {stock_text(st, now)}.")
+    return f"chờ bạn bấm Run All trên notebook làm tay ({got}/{n} truyện đã về): {m['link']}"
+
+
+async def _manual_write(st: dict, m: dict, slot: tuple[float, str], rnd: random.Random | None) -> str:
+    """Gemini viết một truyện cho lô làm tay, giữ khung `slot` cho nó."""
+    from rmvideo.app.flow import cel as flow_cel
+    k = len(m["items"])
+    brief = new_brief(None, rnd, key=f"m{m['id']}_{k}")
+    fresh = load_state()
+    try:
+        story = await story_mod.write(brief, flow_cel.models(), fresh["stories"], hints=hints(fresh),
+                                      log=lambda x: logging.info("Hoạt hình cel (lô làm tay): %s", x))
+    except Exception as e:
+        m["fails"] = int(m.get("fails") or 0) + 1
+        logging.warning("Hoạt hình cel: Gemini chưa viết được truyện cho lô làm tay (lần %d): %s", m["fails"], str(e)[:200])
+        return f"lô làm tay: Gemini chưa viết được truyện ({str(e)[:120]})"
+    m["fails"] = 0
+    m["items"].append({"k": k, "brief": brief, "story": story, "slot_ts": slot[0], "slot": slot[1]})
+    logging.info("Hoạt hình cel: lô làm tay %d/%d «%s» cho khung %s", k + 1, manual_batch(), story.get("title"), _at(slot[0]))
+    return f"lô làm tay: đã viết {k + 1}/{manual_batch()} «{str(story.get('title'))[:60]}» → khung {_at(slot[0])}"
+
+
+async def _manual_push(st: dict, m: dict, now: float) -> str:
+    """Quick Save notebook cả lô lên Kaggle (tài khoản kênh), mở hộp nhận kết quả, gửi link qua Zoom / Telegram."""
+    from types import SimpleNamespace
+    import kaggle_api
+    import kaggle_manual
+    import kaggle_worker
+    from state import notify_admin
+    specs = []
+    for it in m["items"]:
+        sp = kaggle_worker.cel_spec(SimpleNamespace(id=0), it["story"], voice=voice_for(it["brief"]), channel=channel(),
+                                    speed=speed(), sfx=sfx_on(), tts=tts())
+        it["token"] = sp["token"]
+        specs.append(sp)
+    tok, url = kaggle_manual.open_box(kaggle_manual.box_names(len(specs), list(specs[0]["fetch_files"])))
+    spec = {"kind": "batch", "jobs": specs, "slug": SLUG_MANUAL, "title": "rmvideo cel manual", "upload": {"url": url}}
+
+    def go() -> str:
+        with kaggle_api.account("cel"):
+            return kaggle_manual.push(SLUG_MANUAL, kaggle_worker.kernel_text(spec))
+    try:
+        link = await asyncio.to_thread(go)
+    except Exception as e:
+        kaggle_manual.close_box(tok)
+        if "quá lớn" in str(e) and len(m["items"]) > 1:        # notebook quá 1MB: bớt truyện cuối (trả khung), đẩy lại
+            drop = m["items"].pop()
+            m["cap"] = len(m["items"])                          # lô này không viết thêm truyện bù
+            logging.warning("Hoạt hình cel: notebook làm tay quá lớn, bớt truyện «%s»", drop["story"].get("title"))
+            return f"lô làm tay: notebook quá lớn, bớt còn {len(m['items'])} truyện"
+        m["fails"] = int(m.get("fails") or 0) + 1
+        logging.warning("Hoạt hình cel: chưa đẩy được notebook làm tay (lần %d): %s", m["fails"], str(e)[:200])
+        if m["fails"] >= MANUAL_FAILS:                          # nghỉ một giờ rồi đẩy lại (truyện đã viết vẫn giữ)
+            m.update(fails=0, wait=now + MANUAL_WAIT)
+            if not m.get("warned"):
+                m["warned"] = now
+                await notify_admin(f"⚠️ Hoạt hình cel: {MANUAL_FAILS} lần không đẩy được notebook làm tay lên Kaggle "
+                                   f"({str(e)[:150]}). Bot thử lại mỗi giờ.")
+        return f"lô làm tay: chưa đẩy được notebook lên Kaggle ({str(e)[:120]})"
+    m.update(token=tok, link=link, pushed_at=now, fails=0)
+    lines = "\n".join(f"{i + 1}) {str(it['story'].get('title'))[:70]} → {_at(it['slot_ts'])}" for i, it in enumerate(m["items"]))
+    logging.info("Hoạt hình cel: đã đẩy notebook làm tay %d truyện: %s", len(specs), link)
+    await notify_admin(
+        f"🖐 Hoạt hình cel: hàng chờ chạy nền của Kaggle đang kẹt, bot đã đẩy {len(specs)} truyện lên notebook làm tay:\n"
+        f"{link}\n\nMở link → đợi phiên bật (góc phải hiện CPU / RAM) → bấm Run All → giữ tab mở khoảng "
+        f"{20 * len(specs)} phút tới khi in «đã gửi xong». Mỗi video xong là tự gửi về bot, bot hẹn YouTube đúng khung giờ. "
+        f"Nếu báo lỗi mạng: bật Internet ở mục Settings của notebook rồi Run All lại.\n{lines}\n"
+        f"Kho YouTube: {stock_text(st, now)}.")
+    return f"lô làm tay: đã đẩy {len(specs)} truyện, chờ bạn bấm Run All: {link}"
+
+
+def _manual_collect(st: dict, m: dict, it: dict) -> str:
+    """Video k của lô đã về: tạo job thu (flow/cel.py brief.manual) làm pending cho khung đã giữ."""
+    from queue_manager import QueueFull
+    from rmvideo.app import job_factory
+    from state import queue
+    brief = {**it["brief"], "story": it["story"], "manual": {"token": m["token"], "k": it["k"], "spec_token": it.get("token")}}
+    job = job_factory.cel(brief=brief, source="auto", chat_id=config.admin_chat_id() or 0, title_hint=describe(it["brief"]))
+    try:
+        queue.put(job)
+    except QueueFull:
+        return "hàng đợi đầy, thu video làm tay sau"
+    it["job"] = job.id
+    st["pending"] = {"job": job.id, "slot_ts": it["slot_ts"], "slot": it["slot"], "manual": True}
+    logging.info("Hoạt hình cel: video %d của lô làm tay đã về, job #%s thu cho khung %s", it["k"] + 1, job.id,
+                 _at(it["slot_ts"]))
+    return f"job #{job.id}: thu video làm tay «{str(it['story'].get('title'))[:60]}» → khung {_at(it['slot_ts'])}"
 
 
 async def tick(now: float | None = None, rnd: random.Random | None = None, force: bool = False) -> str:
@@ -462,12 +644,19 @@ async def _tick(now: float, rnd: random.Random | None, force: bool) -> str:
     try:
         if st["pending"]:
             return await _finish_pending(st, now)
+        if st.get("manual"):
+            msg = await _manual(st, now, rnd)
+            if msg:
+                return msg
         slots = free_slots(st, now)
         if not slots:
             return f"đã đủ truyện cho các khung giờ trong {ahead_days()} ngày tới"
         if float(st.get("next_try") or 0) > now and not force:
             at = datetime.fromtimestamp(st["next_try"], tz()).strftime("%H:%M")
             if int(st.get("busy_fails") or 0):
+                if not manual_why():
+                    st["manual"] = {"id": secrets.token_hex(3), "since": now, "items": [], "fails": 0}
+                    return await _manual(st, now, rnd) or "bắt đầu lô làm tay"
                 return f"Kaggle chưa cấp máy: thử lại lúc {at} giờ Mỹ, {stock_text(st, now)} (cel_tick: làm ngay)"
             return "truyện trước lỗi do mạng / máy chủ bot: làm truyện mới lúc " + at + " giờ Mỹ (cel_tick: làm ngay)"
         if queue.pending and not force:
@@ -514,7 +703,14 @@ def status_text(now: float | None = None) -> str:
     lines.append(f"Kho video (làm trước {ahead_days()} ngày): " + stock_text(st, now)
                  + (" — " + ", ".join(_at(p["time"]) for p in fut) if fut else ""))
     if int(st.get("busy_fails") or 0) and float(st.get("next_try") or 0) > now:
-        lines.append(f"Kaggle chưa cấp máy {st['busy_fails']} lần liền: thử lại lúc {_at(st['next_try'])}")
+        lines.append(f"Kaggle chưa cấp máy {st['busy_fails']} lần liền: thử lại lúc {_at(st['next_try'])}"
+                     + ("" if manual_why() else ", trong lúc chờ thì làm tay (CEL_MANUAL)"))
+    m = st.get("manual")
+    if m:
+        got = sum(1 for it in m["items"] if it.get("job"))
+        lines.append(f"🖐 Lô làm tay: {len(m['items'])} truyện, "
+                     + (f"đã đẩy lúc {_at(m['pushed_at'])}, đã về {got} — mở {m['link']} bấm Run All" if m.get("link")
+                        else "đang viết truyện"))
     done = [s for s in st["stories"] if s.get("done_at")]
     lines.append(f"Đã làm {len(done)} truyện ({len(story_mod.recent_doors(st['stories']))} cửa vừa dùng), đã xếp YouTube "
                  f"{len(st['posts'])} video.")
@@ -536,7 +732,7 @@ def status_text(now: float | None = None) -> str:
 
 
 QUIET = ("CEL_AUTO", "đang làm", "đã đủ", "chờ hàng đợi", "một lượt", "đang dừng", "thiếu GEMINI", "chưa kết nối",
-         "hoạt hình cel cần", "truyện trước lỗi", "Kaggle chưa cấp máy")
+         "hoạt hình cel cần", "truyện trước lỗi", "Kaggle chưa cấp máy", "chờ bạn bấm", "lô làm tay")
 
 
 async def run_forever(every: float = 120) -> None:

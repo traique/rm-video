@@ -1,4 +1,4 @@
-"""🎵 Thư viện nhạc nền và link tạm cho Kaggle tải file trên Botkeep (/kin/...)."""
+"""🎵 Thư viện nhạc nền, link tạm cho Kaggle tải file trên Botkeep (/kin/...) và hộp nhận kết quả notebook làm tay (/kout/...)."""
 import os
 
 from aiohttp import web
@@ -107,9 +107,44 @@ def add_routes(app: web.Application, queue: JobQueue, hooks: dict) -> None:
             raise web.HTTPNotFound()
         return web.FileResponse(path)
 
+    async def kaggle_output(request):
+        """Notebook làm tay (kaggle_manual.py, 1.21.0) gửi kết quả về: PUT /kout/<mã>/<tên>?off=<vị trí>[&total=<cỡ>].
+        Không cần đăng nhập (phiên Kaggle không có phiên web): mã 32 byte ngẫu nhiên của lô, chỉ nhận đúng các tên file
+        của lô, hết hạn sau vài ngày. Ghi nối tiếp vào <tên>.part; đoạn cuối (có total) đủ cỡ thì đổi thành <tên>."""
+        import kaggle_manual
+        dst = kaggle_manual.target(request.match_info["token"], request.match_info["name"])
+        if not dst:
+            raise web.HTTPNotFound()
+        try:
+            off = int(request.query.get("off", "0"))
+            total = int(request.query["total"]) if "total" in request.query else None
+        except ValueError:
+            raise web.HTTPBadRequest(text="off / total phải là số") from None
+        part = dst + ".part"
+        have = os.path.getsize(part) if os.path.exists(part) else 0
+        if off < 0 or off > have:
+            return web.json_response({"size": have}, status=409)
+        if off + (request.content_length or 0) > kaggle_manual.MAX_FILE:
+            raise web.HTTPRequestEntityTooLarge(max_size=kaggle_manual.MAX_FILE, actual_size=off + (request.content_length or 0))
+        size = off
+        with open(part, "r+b" if os.path.exists(part) else "wb") as f:
+            f.truncate(off)                              # gửi lại đoạn đã có (mất phản hồi lần trước): ghi đè từ off
+            f.seek(off)
+            async for chunk in request.content.iter_chunked(1 << 20):
+                size += len(chunk)
+                if size > kaggle_manual.MAX_FILE:
+                    raise web.HTTPRequestEntityTooLarge(max_size=kaggle_manual.MAX_FILE, actual_size=size)
+                f.write(chunk)
+        if total is not None:
+            if size != total:
+                return web.json_response({"size": size, "error": f"thiếu dữ liệu: có {size}, cần {total}"}, status=409)
+            os.replace(part, dst)
+        return web.json_response({"size": size})
+
     app.router.add_get("/api/bgm", bgm_list)
     app.router.add_post("/api/bgm", bgm_upload)
     app.router.add_post("/api/bgm/link", bgm_add_link)
     app.router.add_post("/api/bgm/delete", bgm_delete)
     app.router.add_post("/api/bgm/lyria", bgm_lyria)
     app.router.add_get("/kin/{token}/{name}", kaggle_input)
+    app.router.add_put("/kout/{token}/{name}", kaggle_output)
