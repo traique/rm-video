@@ -69,13 +69,23 @@ def test_push_quick_save_sends_notebook_kind(monkeypatch):
 
 def test_notebook_cell_runs_script_in_its_own_process(tmp_path):
     """Trong trình soạn thảo Kaggle đã có vòng sự kiện Jupyter: kịch bản job (asyncio.run, sys.exit) chạy ở tiến trình riêng."""
-    nb = json.loads(kaggle_manual.notebook("import asyncio, sys\nasyncio.run(asyncio.sleep(0))\nprint('rm ok')\nsys.exit(0)"))
+    nb = json.loads(kaggle_manual.notebook("import asyncio, sys\nasyncio.run(asyncio.sleep(0))\nprint('rm ok')\nsys.exit(0)",
+                                           hosts=("localhost",)))
     assert nb["nbformat"] == 4 and len(nb["cells"]) == 1 and nb["cells"][0]["cell_type"] == "code"
     code = nb["cells"][0]["source"]
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
     assert "rm ok" in out.stdout and "mã thoát 0" in out.stdout
     with pytest.raises(kaggle_api.KaggleError, match="quá lớn"):
         kaggle_manual.notebook("x" * 1_000_000)
+
+
+def test_notebook_stops_at_once_without_internet():
+    """1.21.1: lần chạy tay đầu (07/12) phiên trong trình soạn thảo không có Internet: pip lỗi, 3 truyện hỏng sau ~16 phút,
+    kết quả không gửi về được. Giờ ô kiểm tên miền trước, thiếu thì dừng ngay và chỉ cách bật Internet."""
+    code = json.loads(kaggle_manual.notebook("print('ran job')", hosts=("localhost", "no-such-host.invalid")))["cells"][0]["source"]
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert "KHÔNG có Internet" in out.stdout and "no-such-host.invalid" in out.stdout and "Session options" in out.stdout
+    assert "ran job" not in out.stdout
 
 
 def test_cel_manual_drops_a_story_when_notebook_too_big(monkeypatch):
@@ -89,7 +99,7 @@ def test_cel_manual_drops_a_story_when_notebook_too_big(monkeypatch):
     cel_auto.save_state(st)
     sizes = []
 
-    def push(slug, script):
+    def push(slug, script, **k):
         sizes.append(script.count("kaggle_job.main"))
         if len(sizes) == 1:
             raise kaggle_api.KaggleError("việc quá lớn cho một notebook Kaggle (1100KB, tối đa 1MB)")
@@ -187,6 +197,49 @@ def test_upload_resends_after_lost_reply_and_shrinks_chunk_on_413(monkeypatch, t
     assert open(os.path.join(kaggle_manual.box_dir(tok), "output_0.mp4"), "rb").read() == data
 
 
+def test_upload_resumes_from_what_bot_kept_after_mid_chunk_drop(monkeypatch, tmp_path):
+    """07/12: mạng Kaggle -> Botkeep 15-40 KB/giây, đoạn 4MB đứt giữa chừng thì gửi lại từ đầu đoạn. Giờ hỏi bot đã giữ bao
+    nhiêu (bot ghi phần đã nhận vào .part) rồi gửi tiếp từ đó; còn tiến thì không tính là lỗi."""
+    import io
+    import urllib.error
+    import urllib.parse
+    data = os.urandom(10_000)
+    src = tmp_path / "output_0.mp4"
+    src.write_bytes(data)
+    store = {"part": b"", "final": None}
+    sent = {"bytes": 0, "drops": 0}
+    monkeypatch.setattr(kaggle_job, "UP_CHUNK", 4000)
+    monkeypatch.setattr(kaggle_job, "UP_MIN_CHUNK", 500)
+    monkeypatch.setattr(kaggle_job.time, "sleep", lambda s: None)
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(req.full_url).query)
+        off, body = int(q["off"][0]), req.data or b""
+        have = len(store["part"])
+        if off > have:
+            raise urllib.error.HTTPError(req.full_url, 409, "lệch", {}, io.BytesIO(json.dumps({"size": have}).encode()))
+        sent["bytes"] += len(body)
+        if len(body) > 1500 and sent["drops"] < 3:             # đứt giữa đoạn: bot đã ghi được một nửa
+            sent["drops"] += 1
+            store["part"] = store["part"][:off] + body[:len(body) // 2]
+            raise urllib.error.URLError("Connection reset by peer")
+        store["part"] = store["part"][:off] + body
+        if "total" in q:
+            store["final"] = store["part"]
+        return Resp(json.dumps({"size": len(store["part"])}).encode())
+    monkeypatch.setattr(kaggle_job.urllib.request, "urlopen", urlopen)
+    kaggle_job._put_file("https://bot/kout/t", "output_0.mp4", str(src))
+    assert store["final"] == data and sent["drops"] == 2          # đoạn 4000 -> 2000 (đứt) -> 1000
+    assert sent["bytes"] < len(data) + 3 * 4000                 # không gửi lại cả đoạn đã về
+
+
 # ---------------- cel: lô làm tay ----------------
 
 def _notify(monkeypatch) -> list:
@@ -228,7 +281,7 @@ def test_cel_busy_switches_to_manual_batch_and_collects(monkeypatch, tmp_path):
         return {**STORY, "title": f"Story {len(wrote)}"}
     monkeypatch.setattr(cel_auto.story_mod, "write", write)
     pushed: list = []
-    monkeypatch.setattr(kaggle_manual, "push", lambda slug, script: pushed.append((slug, script)) or "https://k/edit")
+    monkeypatch.setattr(kaggle_manual, "push", lambda slug, script, **k: pushed.append((slug, script, k)) or "https://k/edit")
     monkeypatch.setattr(queue, "pending", 3)                    # hàng đợi bận: lô làm tay vẫn viết (không dùng hàng đợi)
     msg = asyncio.run(cel_auto.tick(now + 120, random.Random(1)))
     assert "1/2" in msg and len(wrote) == 1 and wrote[0]["key"].startswith("m")
@@ -242,6 +295,7 @@ def test_cel_busy_switches_to_manual_batch_and_collects(monkeypatch, tmp_path):
     assert "https://k/edit" in sent[-1] and "Run All" in sent[-1] and "Story 1" in sent[-1] and "Story 2" in sent[-1]
     script = pushed[0][1]
     assert "kaggle_job.main" in script and '"upload"' not in script                 # spec nằm trong base64
+    assert "Internet phải On" in sent[-1] and pushed[0][2]["hosts"] == ("pypi.org", "bot.example")
     st = cel_auto.load_state()
     m = st["manual"]
     assert m["link"] == "https://k/edit" and kaggle_manual.box_dir(m["token"]) and all(it.get("token") for it in m["items"])
@@ -336,7 +390,7 @@ def test_cel_manual_retries_gemini_and_push_then_expires(monkeypatch):
     asyncio.run(cel_auto.tick(now + 3790))
     assert len(cel_auto.load_state()["manual"]["items"]) == 1
 
-    def boom(slug, script):
+    def boom(slug, script, **k):
         raise kaggle_api.KaggleError("Kaggle lỗi 500")
     monkeypatch.setattr(kaggle_manual, "push", boom)
     for k in range(3):
@@ -344,7 +398,7 @@ def test_cel_manual_retries_gemini_and_push_then_expires(monkeypatch):
     m = cel_auto.load_state()["manual"]
     assert m["wait"] > now + 7000 and not m.get("link") and sum("không đẩy được" in s for s in sent) == 1
     assert not os.listdir(kaggle_manual.DIR) or os.listdir(kaggle_manual.DIR) == ["links.json"]  # hộp hỏng đã đóng
-    monkeypatch.setattr(kaggle_manual, "push", lambda slug, script: "https://k/edit")
+    monkeypatch.setattr(kaggle_manual, "push", lambda slug, script, **k: "https://k/edit")
     t = m["wait"] + 1
     asyncio.run(cel_auto.tick(t))
     m = cel_auto.load_state()["manual"]

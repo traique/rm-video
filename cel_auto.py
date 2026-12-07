@@ -27,6 +27,7 @@ import re
 import secrets
 import threading
 import time
+import urllib.parse
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -567,7 +568,8 @@ async def _manual_push(st: dict, m: dict, now: float) -> str:
 
     def go() -> str:
         with kaggle_api.account("cel"):
-            return kaggle_manual.push(SLUG_MANUAL, kaggle_worker.kernel_text(spec))
+            return kaggle_manual.push(SLUG_MANUAL, kaggle_worker.kernel_text(spec),
+                                      hosts=("pypi.org", urllib.parse.urlsplit(url).hostname or "pypi.org"))
     try:
         link = await asyncio.to_thread(go)
     except Exception as e:
@@ -591,9 +593,9 @@ async def _manual_push(st: dict, m: dict, now: float) -> str:
     logging.info("Hoạt hình cel: đã đẩy notebook làm tay %d truyện: %s", len(specs), link)
     await notify_admin(
         f"🖐 Hoạt hình cel: hàng chờ chạy nền của Kaggle đang kẹt, bot đã đẩy {len(specs)} truyện lên notebook làm tay:\n"
-        f"{link}\n\nMở link → đợi phiên bật (góc phải hiện CPU / RAM) → bấm Run All → giữ tab mở khoảng "
-        f"{20 * len(specs)} phút tới khi in «đã gửi xong». Mỗi video xong là tự gửi về bot, bot hẹn YouTube đúng khung giờ. "
-        f"Nếu báo lỗi mạng: bật Internet ở mục Settings của notebook rồi Run All lại.\n{lines}\n"
+        f"{link}\n\nMở link → đợi phiên bật (góc phải hiện CPU / RAM) → bảng bên phải Session options: Internet phải On → "
+        f"bấm Run All → giữ tab mở khoảng {20 * len(specs)} phút tới khi in «đã gửi xong». Mỗi video xong là tự gửi về bot, "
+        f"bot hẹn YouTube đúng khung giờ. Ô báo «KHÔNG có Internet» thì bật Internet rồi Run All lại.\n{lines}\n"
         f"Kho YouTube: {stock_text(st, now)}.")
     return f"lô làm tay: đã đẩy {len(specs)} truyện, chờ bạn bấm Run All: {link}"
 
