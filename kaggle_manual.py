@@ -137,16 +137,35 @@ def started(token: str) -> bool:
     return bool(d and os.listdir(d))
 
 
-def notebook(script: str) -> str:
+NET_HINT = ("Bật Internet: bảng bên phải trình soạn thảo → Session options → Internet → On (điện thoại: menu ⋮ → Settings → "
+            "Internet), đợi phiên khởi động lại rồi bấm Run All lần nữa.")
+
+
+def notebook(script: str, hosts: tuple[str, ...] = ("pypi.org",)) -> str:
     """Notebook .ipynb một ô: ghi kịch bản job ra file rồi chạy bằng tiến trình Python riêng (trong trình soạn thảo Kaggle
-    đã có vòng sự kiện của Jupyter, kaggle_job gọi asyncio.run sẽ lỗi; sys.exit cũng không làm hỏng phiên)."""
+    đã có vòng sự kiện của Jupyter, kaggle_job gọi asyncio.run sẽ lỗi; sys.exit cũng không làm hỏng phiên).
+
+    1.21.1: phiên trong trình soạn thảo có thể KHÔNG có Internet dù notebook lưu enableInternet=True (07/12, lần chạy tay
+    đầu tiên: pypi.org không tra được tên, cả 3 truyện hỏng sau ~16 phút, kết quả cũng không gửi về được). Ô kiểm tên miền
+    `hosts` (nơi cài thư viện + bot) trước, thiếu thì dừng ngay và chỉ cách bật Internet."""
     cell = f'''# rm-video (bot tạo, chế độ bán tự động — đừng sửa tay). Bấm Run All, giữ tab mở tới khi in «đã gửi xong».
-import subprocess, sys
-open("/tmp/rm_job.py", "w", encoding="utf-8").write({script!r})
-p = subprocess.Popen([sys.executable, "-u", "/tmp/rm_job.py"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-for line in p.stdout:
-    print(line, end="", flush=True)
-print("rm-video: xong, mã thoát", p.wait())
+import socket, subprocess, sys
+_bad = []
+for _h in {list(hosts)!r}:
+    try:
+        socket.getaddrinfo(_h, 443)
+    except OSError:
+        _bad.append(_h)
+if _bad:
+    print("rm-video: phiên này KHÔNG có Internet (không tra được " + ", ".join(_bad) + "): chưa làm gì.")
+    print({NET_HINT!r})
+else:
+    print("rm-video: Internet OK, bắt đầu làm", flush=True)
+    open("/tmp/rm_job.py", "w", encoding="utf-8").write({script!r})
+    p = subprocess.Popen([sys.executable, "-u", "/tmp/rm_job.py"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for line in p.stdout:
+        print(line, end="", flush=True)
+    print("rm-video: xong, mã thoát", p.wait())
 '''
     nb = {"cells": [{"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": cell}],
           "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
@@ -162,9 +181,9 @@ def edit_link(slug: str) -> str:
     return f"https://www.kaggle.com/code/{kaggle_api.user()}/{kaggle_api.real_slug(slug)}/edit"
 
 
-def push(slug: str, script: str) -> str:
+def push(slug: str, script: str, hosts: tuple[str, ...] = ("pypi.org",)) -> str:
     """Quick Save notebook (không chạy) rồi trả link mở trình soạn thảo. Gọi trong kaggle_api.account(...) đúng tài khoản."""
-    kaggle_api.push(slug, kaggle_api.title_for(slug), notebook(script), gpu=False, quick=True)
+    kaggle_api.push(slug, kaggle_api.title_for(slug), notebook(script, hosts), gpu=False, quick=True)
     return edit_link(slug)
 
 
