@@ -345,6 +345,18 @@ def subtitle_texts(segs: list, teaser: dict | None = None, title_shown: bool = F
             for k, s in enumerate(segs)]
 
 
+def _teaser_shot(iv: int, dur: float, still: bool, fps: float, look: str, W: int, H: int, label: str) -> str:
+    """Một cảnh của đoạn mở đầu: đầu vào iv (đã tua sẵn) -> label, dài dur giây, đẩy cận nhẹ (ảnh tĩnh đẩy mạnh hơn)."""
+    z = TEASER_ZOOM * (TEASER_STILL_ZOOM if still else 1.0)
+    return (f"[{iv}:v]"
+            + (f"trim=end_frame=1,tpad=stop_mode=clone:stop_duration={dur + 0.2:.2f}," if still else "")
+            + f"setpts=PTS-STARTPTS,fps={fps:g},{look},"
+            f"scale=w='trunc({W}*(1+{z:.3f}*t/{dur:.2f})/2)*2':h=-2:eval=frame,"
+            f"crop={W}:{H}:x='(trunc({W}*(1+{z:.3f}*t/{dur:.2f})/2)*2-{W})/2'"
+            f":y='(trunc({H}*(1+{z:.3f}*t/{dur:.2f})/2)*2-{H})/2',setsar=1,"
+            f"trim=duration={dur:.3f}{label};")
+
+
 def _plan_video(plan, mode: str, W: int, H: int, src_w: int, src_h: int, fps: float, side_inputs, lead) -> str:
     how = look_mode(plan, W, H, src_w, src_h)
     if how == "pre":
@@ -425,17 +437,17 @@ def build_filter(mode: str, out_dur: float, ambient: bool, ass_path: str | None,
     if tz:
         # cảnh món đã xong chiếu trước: cùng chuỗi màu với video, đẩy cận nhẹ cho có nhịp (ảnh tĩnh đẩy mạnh hơn),
         # rồi nối thẳng vào video chính. Đầu vào riêng đã tua sẵn: không bắt FFmpeg giữ hàng nghìn khung chờ nối.
-        z = TEASER_ZOOM * (TEASER_STILL_ZOOM if tz.get("still") else 1.0)
         # màu chạy chung sau khi ghép (shared_look): đoạn mở đầu chỉ cắt khung + đổi cỡ, khỏi chỉnh màu hai lần
         tz_part = side_part(plan, W, H, src_w, src_h)
         tz_look = look if tz_part == "all" else look_chain(mode, W, H, src_w, src_h, part=tz_part)
-        v = (f"[{tz['iv']}:v]"
-             + (f"trim=end_frame=1,tpad=stop_mode=clone:stop_duration={T + 0.2:.2f}," if tz.get("still") else "")
-             + f"setpts=PTS-STARTPTS,fps={fps:g},{tz_look},"
-             f"scale=w='trunc({W}*(1+{z:.3f}*t/{T:.2f})/2)*2':h=-2:eval=frame,"
-             f"crop={W}:{H}:x='(trunc({W}*(1+{z:.3f}*t/{T:.2f})/2)*2-{W})/2'"
-             f":y='(trunc({H}*(1+{z:.3f}*t/{T:.2f})/2)*2-{H})/2',setsar=1,"
-             f"trim=duration={T:.3f}[tzv];"
+        shots = tz.get("shots") or []
+        if len(shots) > 1:                       # ⚡ reel (1.23.0): 2-3 cảnh nối nhanh (thao tác nấu rồi tới món xong)
+            v = "".join(_teaser_shot(s["iv"], float(s["dur"]), bool(s.get("still")), fps, tz_look, W, H, f"[tzv{i}]")
+                        for i, s in enumerate(shots))
+            v += "".join(f"[tzv{i}]" for i in range(len(shots))) + f"concat=n={len(shots)}:v=1:a=0[tzv];"
+        else:
+            v = _teaser_shot(tz["iv"], T, bool(tz.get("still")), fps, tz_look, W, H, "[tzv]")
+        v = (v
              + (_plan_video(plan, mode, W, H, src_w, src_h, fps, side_inputs, ["[tzv]"]) if plan is not None else
                 f"[0:v]{slow}fps={fps:g},{look},setsar=1[mnv];[tzv][mnv]concat=n=2:v=1:a=0"))
     elif plan is not None:
@@ -461,9 +473,18 @@ def build_filter(mode: str, out_dur: float, ambient: bool, ass_path: str | None,
         if tz:
             # tiếng nền của đoạn mở đầu: tiếng xèo/giòn của chính cảnh đó (bản đã tách giọng); không có bản tách
             # giọng thì im (tiếng gốc cảnh đó có thể còn lời người gốc), rồi tới tiếng nền của video chính
-            pre = ((f"[{tz['ia']}:a]aformat=sample_rates=44100:channel_layouts=stereo,asetpts=PTS-STARTPTS,"
-                    f"apad=whole_dur={T:.3f},atrim=0:{T:.3f}[tza];") if tz.get("ia") is not None else
-                   f"anullsrc=r=44100:cl=stereo,atrim=0:{T:.3f}[tza];")
+            shots = [s for s in tz.get("shots") or [] if s.get("ia") is not None]
+            if len(shots) > 1:
+                # ⚡ reel: mỗi cảnh mở đầu mang tiếng xèo của chính nó; vào / ra 40 ms để chỗ nối không lụp bụp
+                pre = "".join(
+                    f"[{s['ia']}:a]aformat=sample_rates=44100:channel_layouts=stereo,asetpts=PTS-STARTPTS,"
+                    f"apad=whole_dur={float(s['dur']):.3f},atrim=0:{float(s['dur']):.3f},afade=t=in:st=0:d=0.04,"
+                    f"afade=t=out:st={max(0.0, float(s['dur']) - 0.04):.3f}:d=0.04[tza{i}];" for i, s in enumerate(shots))
+                pre += "".join(f"[tza{i}]" for i in range(len(shots))) + f"concat=n={len(shots)}:v=0:a=1[tza];"
+            else:
+                pre = ((f"[{tz['ia']}:a]aformat=sample_rates=44100:channel_layouts=stereo,asetpts=PTS-STARTPTS,"
+                        f"apad=whole_dur={T:.3f},atrim=0:{T:.3f}[tza];") if tz.get("ia") is not None else
+                       f"anullsrc=r=44100:cl=stereo,atrim=0:{T:.3f}[tza];")
             pre += (f"{ambient_src}aformat=sample_rates=44100:channel_layouts=stereo[mna];"
                     "[tza][mna]concat=n=2:v=0:a=1[ambx];")
             ambient_src = "[ambx]"

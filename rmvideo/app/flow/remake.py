@@ -77,6 +77,15 @@ def src_windows_to_out(edit: edl.EditPlan | None, stretch: float, teaser_T: floa
     else:
         out = [(round(a * stretch, 2), round(b * stretch, 2)) for a, b in wins]
     return [(round(a + teaser_T, 2), round(b + teaser_T, 2)) for a, b in out] if teaser_T else out
+
+
+def short_segments(plan: edl.EditPlan, segs_src: list, T: float = 0.0) -> list:
+    """Lời gốc theo trục ra của kế hoạch rút ngắn (bản ngắn / ⚡ reel): chỉ câu còn gần nguyên trong các khúc được giữ;
+    T: giây đoạn mở đầu đã cộng sẵn vào mốc."""
+    return [(round(oa + T, 2), round(ob + T, 2), t) for a, b, t in segs_src
+            for oa, ob in [(plan.to_out(a), plan.to_out(b))] if ob - oa >= max(0.05, (b - a) * plan.stretch * 0.95)]
+
+
 SHORT_LABEL = "Bản ngắn"
 # job.id -> hàm làm bản ngắn (SHORT_VERSION): dispatch.run_job gọi SAU khi đã giao bản đầy đủ
 SHORT_AFTER: dict[int, Callable[[], Awaitable[str | None]]] = {}
@@ -173,6 +182,12 @@ class Remake:
         self.short_out: dict | None = None       # kết quả Kaggle của bản ngắn (dựng chung phiên với bản đầy đủ)
         self.bed: dict | None = None             # nhạc lót dưới lời (VOICE_BED, bản 1.0.0): {path, trim, name, url, key}
         self.bed_done = False
+        self.mot: list | None = None             # chuyển động theo nửa giây của video gốc (đo một lần)
+
+    @property
+    def reel(self) -> bool:
+        """⚡ Reel ngắn (1.23.0): chế độ riêng, chỉ ra một video ngắn kiểu Reels."""
+        return getattr(self.job, "long_mode", "") == LongMode.REEL and self.job.mode == Mode.COOK
 
     # ---------------- các bước ----------------
 
@@ -192,9 +207,13 @@ class Remake:
                                                 self.render_dur, self.stretch, self.is_long, self.bands,
                                                 self.local_only, self.start_cover, self.finish_cover)
         await self.understand()
+        if self.reel:                                 # reel: biết đoạn mở đầu TRƯỚC, phần còn lại của 60 giây mới chia
+            await self.decide_teaser(silent)
+            await self.reel_opening()
         await self.restyle()
         self.tip_card()
-        await self.decide_teaser(silent)
+        if not self.reel:
+            await self.decide_teaser(silent)
         self.apply_teaser()
         self.add_tail()
         self.choose_backend()
@@ -258,7 +277,7 @@ class Remake:
     def short_wanted(self) -> bool:
         """Có làm bản ngắn không: video nấu ăn dài hơn Reels, không phải phần của video dài."""
         job = self.job
-        return (config.SHORT_VERSION == "on" and job.mode == Mode.COOK and not job.remote_src
+        return (config.SHORT_VERSION == "on" and job.mode == Mode.COOK and not job.remote_src and not self.reel
                 and not kaggle_worker.collecting() and self.end_src * self.stretch > short.MIN_SOURCE
                 and self.out_dur > short.REEL_MAX)
 
@@ -280,8 +299,7 @@ class Remake:
         if plan is None:
             job.note(f"ℹ️ Không làm bản ngắn ({why}). ")
             return None
-        mapped = [(round(oa + T, 2), round(ob + T, 2), t) for a, b, t in segs_src
-                  for oa, ob in [(plan.to_out(a), plan.to_out(b))] if ob - oa >= max(0.05, (b - a) * plan.stretch * 0.95)]
+        mapped = short_segments(plan, segs_src, T)
         side = [(round(x["t"] + T, 2), round(x["t"] + x["dur"] + T, 2), x["text"]) for x in plan.texts if x.get("text")]
         cuts = ([T] if T else []) + [round(c + T, 2) for c in plan.cut_points()]
         speech = [(a + T, b + T) for a, b in plan.map_windows([(a, b) for a, b, _ in segs_src])]
@@ -409,7 +427,7 @@ class Remake:
                 job.note(f"ℹ️ Video gốc chỉ {src_dur:.0f}s; kéo chậm tối đa 1.4x được {src_dur * self.stretch:.0f}s "
                          f"(chậm hơn sẽ lộ). ")
         vid_dur = src_dur * self.stretch
-        self.limit = config.LONG_MAX if job.long_mode == LongMode.FULL else config.MAX_DURATION
+        self.limit = common.source_limit(job)
         self.out_dur = job.out_dur = min(vid_dur, job.duration or vid_dur, self.limit)
         self.render_dur = job.duration or (int(self.limit) if vid_dur > self.limit + 0.5 else 0)
         # video dài: 720p; có bản ngắn (Reels 1080p) thì bản đầy đủ (đăng dạng video thường) cũng 720p: dựng nhanh ~2 lần
@@ -569,18 +587,23 @@ class Remake:
         điểm chuyển cảnh, quãng người gốc nói đổi sang trục mới. Bản đã duyệt dùng lại đúng kế hoạch đã lưu."""
         job = self.job
         lv = style.level()
-        if not lv or job.mode not in (Mode.COOK, Mode.REVIEW) or not self.raw_segs:
+        if not (lv or self.reel) or job.mode not in (Mode.COOK, Mode.REVIEW) or not self.raw_segs:
             return
         end = self.out_dur / self.stretch
         segs_src = [(a, min(b, end), t) for a, b, t in self.raw_segs if a < end]
+        plan: edl.EditPlan | None
         if job.approved:
             plan = edl.EditPlan.from_dict(job.edit)
             if plan is None:
                 return
+        elif self.reel and (plan := self.reel_plan(end, segs_src)) is not None:
+            job.edit = plan.to_dict()
+            job.note(f"ℹ️ {plan.summary} ")
+        elif not lv:
+            return
         else:
             job.step = "Lập kế hoạch dựng (nhịp, khung hình)"
-            a = scenes.analyzed(self.inp)
-            mot = await style.motion(self.inp, end, a)
+            mot = await self.motion(end)
             cuts_src = [c / self.stretch for c in self.cuts]
             if lv == "strong" and job.mode == Mode.COOK:
                 plan, why = style_b.plan_strong(end, segs_src, cuts_src, mot, self.stretch, config.TIME_SKIP_LABEL,
@@ -603,14 +626,51 @@ class Remake:
         mapped = plan.map_segments(segs_src)
         if plan.level == "strong":
             mapped = strong_segments(plan, segs_src)
+        elif plan.level == "short":                   # ⚡ reel: như bản ngắn — chỉ câu còn nguyên, điểm cắt của kế hoạch
+            mapped = short_segments(plan, segs_src)
         side = [(x["t"], round(x["t"] + x["dur"], 2), x["text"]) for x in plan.texts if x.get("text")]
         self.segs = sorted(mapped + side)
         self.cuts = sorted(set(plan.cut_points()) | {round(plan.to_out(c), 2) for c in cuts_src if c < end})
+        if plan.level == "short":
+            self.cuts = sorted(set(plan.cut_points()))
         self.speech = plan.map_windows([(a, b) for a, b, _ in segs_src])
         out = round(plan.out_dur(), 2)
         if self.render_dur:
             self.render_dur = min(self.render_dur, out)
         self.out_dur = job.out_dur = out
+        if plan.level == "short":
+            self.is_long = False                      # reel ≤ 90 giây: 1080p khi nguồn đủ nét (như bản ngắn)
+
+    async def motion(self, end: float) -> list:
+        """Chuyển động theo nửa giây của video gốc (kế hoạch dựng, cảnh mở đầu của reel): đo một lần mỗi job."""
+        if getattr(self, "mot", None) is None:
+            self.mot = await style.motion(self.inp, end, scenes.analyzed(self.inp))
+        return self.mot or []
+
+    def reel_plan(self, end: float, segs_src: list) -> edl.EditPlan | None:
+        """⚡ Reel ngắn: kế hoạch rút video dài thành một reel (rmvideo/app/flow/short.reel_plan). None = video đã đủ
+        ngắn (dựng như thường) hoặc không rút được (đã ghi chú, làm nguyên video)."""
+        T = float(self.tz["dur"]) if self.tz else 0.0
+        plan, why = short.reel_plan(end, segs_src, self.facts, self.stretch, T, brand.tail_len())
+        if plan is None and why:
+            self.job.note(f"ℹ️ Reel ngắn: không rút gọn được ({why}); làm nguyên video. ")
+        return plan
+
+    async def reel_opening(self):
+        """⚡ Reel ngắn: đoạn mở đầu thành 2-3 cảnh nối nhanh — thao tác nấu rồi mới tới món xong (REEL_SHOTS)."""
+        tz, job = self.tz, self.job
+        if not tz or job.approved or str(getattr(config, "REEL_SHOTS", "1")) == "0":
+            return
+        steps = self.facts.steps if self.facts is not None and self.facts.is_recipe else []
+        if not steps:
+            return
+        end = self.end_src
+        shots = teaser.multi_shots(tz, steps, await self.motion(end), self.cover_cuts, end)
+        if shots:
+            tz["shots"] = shots
+            job.teaser = dict(tz)
+            job.note(f"ℹ️ Reel ngắn: đoạn mở đầu {len(shots)} cảnh ("
+                     + ", ".join(f"giây {s['a']:.0f}" for s in shots[:-1]) + " rồi tới món xong). ")
 
     def tip_card(self):
         """TIPS=video: một thẻ «MẸO: ...» 3 giây theo màu kênh, đúng lúc người gốc nói mẹo đó (mẹo AI viết: ở khoảng
@@ -775,7 +835,7 @@ class Remake:
 
     def apply_script(self, timed: dict):
         job = self.job
-        if not job.approved and brand.add_close(timed["segments"]):   # câu chốt của kênh (BRAND_CLOSE)
+        if not job.approved and brand.add_close(timed["segments"], reel=self.reel):   # câu chốt (BRAND_CLOSE / REEL_CTA)
             timed["script"] = spoken_script(timed["segments"])
         job.script = spoken_script(timed["segments"]) or timed["script"]
         if timed.get("hook") and not job.approved:
@@ -787,7 +847,8 @@ class Remake:
         if not job.approved:
             block, line = dish.post_parts(job)              # công thức + mẹo đã đối chiếu (POST_RECIPE / TIPS)
             job.post = prompt_engine.platform_post(timed["title"], timed["caption"], timed["hashtags"],
-                                                   common.credit_line(job), block, line)
+                                                   common.credit_line(job), block, line,
+                                                   ask=short.reel_ask(job.id) if self.reel else "")
 
     async def stop_for_review(self, timed: dict) -> str:
         """Dừng chờ duyệt: tách giọng làm sau (lúc render bản đã duyệt); nguồn từ link/Telegram giữ lại để render
@@ -831,7 +892,7 @@ class Remake:
         return kaggle_worker.build_spec(
             job, segs_t, self.out_dur, self.render_dur, self.stretch, True, common.post_title(job, self.title),
             cover_k, self.pos_y, sep_r, self.speech,
-            config.LONG_MAX if job.long_mode == LongMode.FULL else config.MAX_DURATION,
+            common.source_limit(job),
             local_path=src_k, src=(job.remote_src if src_k == self.inp else None) or None,
             amb_token=self.an["token"] if self.an else "",
             teaser=self.tz, edit=self.edit.to_dict() if self.edit else None, overlays=self.cards or None,
@@ -1170,7 +1231,7 @@ class Remake:
         """AI rút gọn các đoạn idx (nguyên câu, không mất nguyên liệu/con số). Trả chỉ số đoạn đã đổi."""
         out_dur = self.content_end
         items = []
-        close = brand.close_line()
+        close = brand.close_line(reel=self.reel)
         tails: dict = {}
         for i in idx:
             room = (segs_t[i + 1]["start"] if i + 1 < len(segs_t) else out_dur) - segs_t[i]["start"]

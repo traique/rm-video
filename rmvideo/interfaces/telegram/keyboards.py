@@ -12,6 +12,7 @@ DUR_KB = InlineKeyboardMarkup(inline_keyboard=[
      InlineKeyboardButton(text="⏱ 60 giây", callback_data="dur:60")],
     [InlineKeyboardButton(text="⏱ 90 giây", callback_data="dur:90"),
      InlineKeyboardButton(text="Giữ nguyên", callback_data="dur:0")],
+    [InlineKeyboardButton(text="⚡ Reel ngắn (nấu ăn, ≤60 giây, chỉ ra 1 video)", callback_data="dur:reel")],
     [InlineKeyboardButton(text="🎞 Video dài: remake nguyên (≤5 phút)", callback_data="dur:full")],
     [InlineKeyboardButton(text="✂️ Cắt phần 60s", callback_data="dur:split60"),
      InlineKeyboardButton(text="✂️ Cắt phần 90s", callback_data="dur:split90")],

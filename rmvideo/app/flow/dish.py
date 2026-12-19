@@ -24,7 +24,7 @@ def wanted(job: Job) -> bool:
     if job.mode != Mode.COOK:
         return False
     return (config.POST_RECIPE == "1" or config.TIPS != "off" or config.REMAKE_STYLE == "strong"
-            or config.SHORT_VERSION == "on"
+            or config.SHORT_VERSION == "on" or job.long_mode == "reel"    # reel ngắn rút theo nhãn bước
             or (job.source == Source.AUTO and config.AUTO_SKIP_ADS == "1"))
 
 

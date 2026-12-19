@@ -22,6 +22,11 @@ async def gather_all(coros: list) -> list:
         raise
 
 
+def source_limit(job: Job) -> int:
+    """Giây nguồn tối đa của job: «remake nguyên» và «reel ngắn» (rút từ video dài) đọc tới LONG_MAX."""
+    return config.LONG_MAX if job.long_mode in ("full", "reel") else config.MAX_DURATION
+
+
 def auto_full(job: Job) -> bool:
     """«Giữ nguyên» (không chọn thời lượng / chế độ dài) + Kaggle bật: video dài ≤ LONG_MAX làm NGUYÊN cả video thay vì báo
     lỗi "vượt giới hạn 90s" (log 12/11/2026: gửi lại link 3 lần mới chạy). Giới hạn 90s là vì Botkeep dựng chậm; không có

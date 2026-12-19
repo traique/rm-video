@@ -14,6 +14,7 @@ import ocr_text
 import scenes
 import transcribe
 from queue_manager import Job
+from rmvideo.app.flow import common
 
 
 async def ocr_bands(inp: str, src_dur: float, src_hash: str, fallback: list) -> list:
@@ -64,7 +65,7 @@ async def kaggle_analysis(job: Job, inp: str, tmp: str, title: str, desc: str, s
             return None
         try:
             spec = kaggle_worker.analyze_spec(job, inp, title, desc, want_gray,
-                                              config.LONG_MAX if job.long_mode == "full" else config.MAX_DURATION)
+                                              common.source_limit(job))
             res = await kaggle_worker.analyze(spec, tmp, on_step=lambda st: setattr(job, "step", st))
         except kaggle_worker.Busy as e:          # bot chủ động không gửi (đang nghỉ / hàng chờ đông): không phải lỗi
             logging.info("Bóc lời trên Botkeep: %s", e)

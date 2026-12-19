@@ -674,6 +674,8 @@ def build_spec(job, segments: list, out_dur: float, render_dur: float, stretch: 
         spec["amb_token"] = amb_token
     if teaser:                                   # đoạn mở đầu: cảnh món đã xong chiếu trước (mốc đã lùi theo)
         spec["teaser"] = {k: teaser[k] for k in ("a", "dur", "still")}
+        if teaser.get("shots"):                  # ⚡ reel (1.23.0): đoạn mở đầu nhiều cảnh
+            spec["teaser"]["shots"] = [{k: s[k] for k in ("a", "dur", "still")} for s in teaser["shots"]]
     if edit:                                     # kế hoạch dựng (REMAKE_STYLE): Kaggle dựng y hệt Botkeep
         spec["edit"] = edit
     if overlays:                                 # thẻ chữ ngoài kế hoạch dựng (mẹo trên video, TIPS=video)

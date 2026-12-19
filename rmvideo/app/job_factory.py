@@ -67,6 +67,8 @@ def remake(*, mode: str, voice: str, source: str, url: str = "", local: str = ""
     zoom: nơi trả lời {to, account, user} khi job gửi từ Zoom (báo xong / lỗi vào đúng cuộc trò chuyện đó).
     subs: None = theo cài đặt SUBS (1.4.2); trang web truyền đúng lựa chọn của từng video."""
     mode = video_mode(mode)
+    if long_mode == LongMode.REEL and mode != Mode.COOK:      # ⚡ reel ngắn rút theo các bước nấu: chỉ video nấu ăn
+        long_mode = ""
     if subs is None:
         subs = default_subs()
     # file nhạc tải lên đi kèm job (kể cả khi không dùng) để worker xoá cùng đầu vào khi job xong

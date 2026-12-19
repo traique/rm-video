@@ -1,0 +1,1104 @@
+{
+ "calls": {
+  "ai.recipe": [
+   [
+    "Thịt kho tộ",
+    [
+     "cho 500 gam thịt vào thau",
+     "ướp với 2 muỗng nước mắm",
+     "ôi thơm quá trời",
+     "bắc chảo phi tỏi",
+     "cho thịt vào đảo đều",
+     "thêm nước dừa kho lửa nhỏ",
+     "nói chuyện chút xíu nha",
+     "nêm lại cho vừa",
+     "rắc tiêu lên",
+     "múc ra dĩa",
+     "ăn với cơm nóng",
+     "vậy là xong rồi"
+    ],
+    12
+   ]
+  ],
+  "ai.timed": [
+   [
+    "Thịt kho tộ",
+    "cook",
+    [
+     [
+      2.1,
+      8.15,
+      "cho 500 gam thịt vào thau"
+     ],
+     [
+      8.4,
+      14.45,
+      "ướp với 2 muỗng nước mắm"
+     ],
+     [
+      14.7,
+      20.75,
+      "bắc chảo phi tỏi"
+     ],
+     [
+      21.0,
+      27.05,
+      "cho thịt vào đảo đều"
+     ],
+     [
+      27.3,
+      33.35,
+      "thêm nước dừa kho lửa nhỏ"
+     ],
+     [
+      33.6,
+      39.65,
+      "nêm lại cho vừa"
+     ],
+     [
+      39.9,
+      45.95,
+      "rắc tiêu lên"
+     ],
+     [
+      46.2,
+      52.25,
+      "múc ra dĩa"
+     ]
+    ],
+    56.4,
+    2.0,
+    8
+   ]
+  ],
+  "ai.timed.plate_at": [
+   [
+    46.25
+   ]
+  ],
+  "asr": [
+   [
+    "audio.mp3",
+    "Thịt kho tộ",
+    "Món ngon mỗi ngày"
+   ],
+   [
+    "audio.mp3",
+    "",
+    ""
+   ]
+  ],
+  "download": [
+   [
+    "https://www.facebook.com/reel/1234567890/",
+    300
+   ]
+  ],
+  "render": [
+   [
+    {
+     "allow_hd": true,
+     "ambient": null,
+     "bands": [
+      [
+       0.7,
+       0.8
+      ]
+     ],
+     "duration": 0,
+     "edit": {
+      "level": "short",
+      "overlays": [],
+      "pieces": [
+       {
+        "a": 0.85,
+        "b": 7.15,
+        "fx": "",
+        "push": 0.0,
+        "role": "main",
+        "speed": 1.0,
+        "tag": "",
+        "zoom": 1.0
+       },
+       {
+        "a": 10.85,
+        "b": 17.15,
+        "fx": "",
+        "push": 0.0,
+        "role": "main",
+        "speed": 1.0,
+        "tag": "",
+        "zoom": 1.12
+       },
+       {
+        "a": 30.85,
+        "b": 37.15,
+        "fx": "",
+        "push": 0.0,
+        "role": "main",
+        "speed": 1.0,
+        "tag": "",
+        "zoom": 1.0
+       },
+       {
+        "a": 40.85,
+        "b": 47.15,
+        "fx": "",
+        "push": 0.0,
+        "role": "main",
+        "speed": 1.0,
+        "tag": "",
+        "zoom": 1.18
+       },
+       {
+        "a": 50.85,
+        "b": 57.15,
+        "fx": "",
+        "push": 0.0,
+        "role": "main",
+        "speed": 1.0,
+        "tag": "",
+        "zoom": 1.0
+       },
+       {
+        "a": 70.85,
+        "b": 77.15,
+        "fx": "",
+        "push": 0.0,
+        "role": "main",
+        "speed": 1.0,
+        "tag": "",
+        "zoom": 1.12
+       },
+       {
+        "a": 80.85,
+        "b": 87.15,
+        "fx": "",
+        "push": 0.0,
+        "role": "main",
+        "speed": 1.0,
+        "tag": "",
+        "zoom": 1.0
+       },
+       {
+        "a": 90.85,
+        "b": 97.15,
+        "fx": "",
+        "push": 0.0,
+        "role": "main",
+        "speed": 1.0,
+        "tag": "",
+        "zoom": 1.18
+       },
+       {
+        "a": 126.0,
+        "b": 130.0,
+        "fx": "",
+        "push": 0.06,
+        "role": "main",
+        "speed": 1.0,
+        "tag": "",
+        "zoom": 1.0
+       }
+      ],
+      "stretch": 1.0,
+      "summary": "Reel ngắn: giữ 4/4 bước chính; 130s -> 54s.",
+      "texts": [],
+      "v": 1
+     },
+     "gate": [
+      [
+       2.15,
+       8.15
+      ],
+      [
+       8.45,
+       14.45
+      ],
+      [
+       14.75,
+       20.75
+      ],
+      [
+       21.05,
+       27.05
+      ],
+      [
+       27.35,
+       33.35
+      ],
+      [
+       33.65,
+       39.65
+      ],
+      [
+       39.95,
+       45.95
+      ],
+      [
+       46.25,
+       52.25
+      ]
+     ],
+     "input": "<TMP>/up/review_143.mp4",
+     "mode": "cook",
+     "music_bed": false,
+     "ost": [],
+     "out": "<TMP>/w/144/output.mp4",
+     "stretch": 1.0,
+     "subs": [
+      "Dialogue: 0,0:00:02.10,0:00:03.60,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}Lời {\\kf30}mới0 {\\kf30}mới0 {\\kf25}mới0",
+      "Dialogue: 0,0:00:08.40,0:00:09.90,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}Lời {\\kf30}mới1 {\\kf30}mới1 {\\kf25}mới1",
+      "Dialogue: 0,0:00:14.70,0:00:16.20,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}Lời {\\kf30}mới2 {\\kf30}mới2 {\\kf25}mới2",
+      "Dialogue: 0,0:00:21.00,0:00:22.50,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}Lời {\\kf30}mới3 {\\kf30}mới3 {\\kf25}mới3",
+      "Dialogue: 0,0:00:27.30,0:00:28.80,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}Lời {\\kf30}mới4 {\\kf30}mới4 {\\kf25}mới4",
+      "Dialogue: 0,0:00:33.60,0:00:35.10,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}Lời {\\kf30}mới5 {\\kf30}mới5 {\\kf25}mới5",
+      "Dialogue: 0,0:00:39.90,0:00:41.40,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}Lời {\\kf30}mới6 {\\kf30}mới6 {\\kf25}mới6",
+      "Dialogue: 0,0:00:46.20,0:00:47.40,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}Lời {\\kf30}mới7 {\\kf30}mới7 {\\kf25}mới7.",
+      "Dialogue: 0,0:00:47.40,0:00:48.00,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}Lưu {\\kf25}lại",
+      "Dialogue: 0,0:00:48.00,0:00:49.20,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}để {\\kf30}nấu {\\kf30}theo {\\kf25}nha,",
+      "Dialogue: 0,0:00:49.20,0:00:50.40,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}công {\\kf30}thức {\\kf30}đầy {\\kf25}đủ",
+      "Dialogue: 0,0:00:50.40,0:00:51.90,Default,,0,0,0,,{\\an5\\pos(360,973)\\fad(60,40)}{\\kf30}ở {\\kf30}phần {\\kf30}mô {\\kf25}tả."
+     ],
+     "teaser": {
+      "a": 124.0,
+      "cover": 124.5,
+      "dur": 2.0,
+      "shots": [
+       {
+        "a": 86.0,
+        "dur": 0.9,
+        "still": false
+       },
+       {
+        "a": 124.2,
+        "dur": 1.1,
+        "still": false
+       }
+      ],
+      "still": false,
+      "t": 124.5
+     },
+     "title": "THỊT KHO MỀM RỤC",
+     "voice": "<TMP>/w/144/voice.wav"
+    }
+   ]
+  ],
+  "scenes.analyze_cached": [
+   [
+    "input.mp4",
+    130.0,
+    true,
+    true
+   ],
+   [
+    "review_143.mp4",
+    130.0,
+    true,
+    false
+   ]
+  ],
+  "scenes.keyframes": [
+   [
+    [
+     5.417,
+     16.25,
+     27.083,
+     37.917,
+     48.75,
+     59.583,
+     70.417,
+     81.25,
+     92.083,
+     102.917,
+     113.75,
+     124.583
+    ]
+   ],
+   [
+    [
+     3.975,
+     13.975,
+     33.975,
+     43.975,
+     53.975,
+     73.975,
+     83.975,
+     93.975
+    ]
+   ]
+  ],
+  "style.motion": [
+   [
+    130.0
+   ]
+  ],
+  "tts": [
+   [
+    "Lời mới0 mới0 mới0",
+    "vi-VN-HoaiMyNeural"
+   ],
+   [
+    "Lời mới1 mới1 mới1",
+    "vi-VN-HoaiMyNeural"
+   ],
+   [
+    "Lời mới2 mới2 mới2",
+    "vi-VN-HoaiMyNeural"
+   ],
+   [
+    "Lời mới3 mới3 mới3",
+    "vi-VN-HoaiMyNeural"
+   ],
+   [
+    "Lời mới4 mới4 mới4",
+    "vi-VN-HoaiMyNeural"
+   ],
+   [
+    "Lời mới5 mới5 mới5",
+    "vi-VN-HoaiMyNeural"
+   ],
+   [
+    "Lời mới6 mới6 mới6",
+    "vi-VN-HoaiMyNeural"
+   ],
+   [
+    "Lời mới7 mới7 mới7. Lưu lại để nấu theo nha, công thức đầy đủ ở phần mô tả.",
+    "vi-VN-HoaiMyNeural"
+   ]
+  ]
+ },
+ "runs": [
+  {
+   "job": {
+    "approved": [
+     {
+      "i": 0,
+      "orig": "cho 500 gam thịt vào thau",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 2.1,
+      "text": "Lời mới0 mới0 mới0"
+     },
+     {
+      "i": 1,
+      "orig": "ướp với 2 muỗng nước mắm",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 8.4,
+      "text": "Lời mới1 mới1 mới1"
+     },
+     {
+      "i": 2,
+      "orig": "bắc chảo phi tỏi",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 14.7,
+      "text": "Lời mới2 mới2 mới2"
+     },
+     {
+      "i": 3,
+      "orig": "cho thịt vào đảo đều",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 21.0,
+      "text": "Lời mới3 mới3 mới3"
+     },
+     {
+      "i": 4,
+      "orig": "thêm nước dừa kho lửa nhỏ",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 27.3,
+      "text": "Lời mới4 mới4 mới4"
+     },
+     {
+      "i": 5,
+      "orig": "nêm lại cho vừa",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 33.6,
+      "text": "Lời mới5 mới5 mới5"
+     },
+     {
+      "i": 6,
+      "orig": "rắc tiêu lên",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 39.9,
+      "text": "Lời mới6 mới6 mới6"
+     },
+     {
+      "i": 7,
+      "orig": "múc ra dĩa",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 46.2,
+      "text": "Lời mới7 mới7 mới7. Lưu lại để nấu theo nha, công thức đầy đủ ở phần mô tả."
+     }
+    ],
+    "cut_at": 0.0,
+    "edit": {
+     "level": "short",
+     "overlays": [],
+     "pieces": [
+      {
+       "a": 0.85,
+       "b": 7.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.0
+      },
+      {
+       "a": 10.85,
+       "b": 17.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.12
+      },
+      {
+       "a": 30.85,
+       "b": 37.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.0
+      },
+      {
+       "a": 40.85,
+       "b": 47.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.18
+      },
+      {
+       "a": 50.85,
+       "b": 57.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.0
+      },
+      {
+       "a": 70.85,
+       "b": 77.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.12
+      },
+      {
+       "a": 80.85,
+       "b": 87.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.0
+      },
+      {
+       "a": 90.85,
+       "b": 97.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.18
+      },
+      {
+       "a": 126.0,
+       "b": 130.0,
+       "fx": "",
+       "push": 0.06,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.0
+      }
+     ],
+     "stretch": 1.0,
+     "summary": "Reel ngắn: giữ 4/4 bước chính; 130s -> 54s.",
+     "texts": [],
+     "v": 1
+    },
+    "error": "ℹ️ Định lượng: 2/2 khớp lời gốc. ℹ️ Reel ngắn: đoạn mở đầu 2 cảnh (giây 86 rồi tới món xong). ℹ️ Reel ngắn: giữ 4/4 bước chính; 130s -> 54s. ℹ️ Mở đầu bằng 2 giây cảnh thành phẩm (giây 124 video gốc) kèm câu hook. ",
+    "final_segments": [],
+    "hook": "THỊT KHO MỀM RỤC",
+    "local": "<TMP>/up/review_143.mp4",
+    "long_mode": "reel",
+    "no_autopost": "",
+    "out_dur": 56.4,
+    "parts": [],
+    "pieces": [],
+    "post": "📌 Thịt kho mềm\n\n▶ TikTok:\nNgon bá cháy #thitkho\n\n▶ Facebook:\nNgon bá cháy\nBạn muốn xem món gì tiếp theo? 👇\n\n#thitkho\n\n▶ YouTube Shorts:\nThịt kho mềm\n\nNgon bá cháy\nBạn muốn xem món gì tiếp theo? 👇\n\n#thitkho",
+    "recipe": {
+     "dish": "Thịt kho",
+     "fixes": [],
+     "is_recipe": true,
+     "items": [
+      {
+       "first_img": -1,
+       "name": "thịt",
+       "qty": 500.0,
+       "raw": "500 gam",
+       "said_at": 1.0,
+       "seen_at": -1.0,
+       "seg": 0,
+       "status": "ok",
+       "unit": "g"
+      },
+      {
+       "first_img": -1,
+       "name": "nước mắm",
+       "qty": 2.0,
+       "raw": "2 muỗng",
+       "said_at": 11.0,
+       "seen_at": -1.0,
+       "seg": 1,
+       "status": "ok",
+       "unit": "muỗng"
+      }
+     ],
+     "report": "Định lượng: 2/2 khớp lời gốc.",
+     "servings": "",
+     "steps": [
+      {
+       "a": 0,
+       "b": 1,
+       "independent": false,
+       "ingredients": [],
+       "kind": "prep",
+       "t0": 1.0,
+       "t1": 17.0,
+       "text": "Ướp 500 gam thịt với 2 muỗng nước mắm."
+      },
+      {
+       "a": 2,
+       "b": 2,
+       "independent": false,
+       "ingredients": [],
+       "kind": "reaction",
+       "t0": 21.0,
+       "t1": 27.0,
+       "text": ""
+      },
+      {
+       "a": 3,
+       "b": 5,
+       "independent": false,
+       "ingredients": [],
+       "kind": "cook",
+       "t0": 31.0,
+       "t1": 57.0,
+       "text": "Phi tỏi, cho thịt vào, thêm nước dừa kho."
+      },
+      {
+       "a": 6,
+       "b": 6,
+       "independent": false,
+       "ingredients": [],
+       "kind": "wait",
+       "t0": 61.0,
+       "t1": 67.0,
+       "text": ""
+      },
+      {
+       "a": 7,
+       "b": 8,
+       "independent": false,
+       "ingredients": [],
+       "kind": "cook",
+       "t0": 71.0,
+       "t1": 87.0,
+       "text": "Nêm lại, rắc tiêu."
+      },
+      {
+       "a": 9,
+       "b": 11,
+       "independent": false,
+       "ingredients": [],
+       "kind": "plate",
+       "t0": 91.0,
+       "t1": 117.0,
+       "text": "Múc ra dĩa."
+      }
+     ],
+     "tips": [],
+     "unassigned": [],
+     "v": 1
+    },
+    "script": "Lời mới0 mới0 mới0 Lời mới1 mới1 mới1 Lời mới2 mới2 mới2 Lời mới3 mới3 mới3 Lời mới4 mới4 mới4 Lời mới5 mới5 mới5 Lời mới6 mới6 mới6 Lời mới7 mới7 mới7. Lưu lại để nấu theo nha, công thức đầy đủ ở phần mô tả.",
+    "source_meta": {
+     "uploader": "Kênh Gốc",
+     "webpage_url": "https://www.facebook.com/reel/1234567890/"
+    },
+    "srt": "",
+    "status": "review",
+    "step": "Chờ bạn duyệt/sửa kịch bản rồi bấm Render",
+    "teaser": {
+     "a": 124.0,
+     "cover": 124.5,
+     "dur": 2.0,
+     "shots": [
+      {
+       "a": 86.0,
+       "dur": 0.9,
+       "still": false
+      },
+      {
+       "a": 124.2,
+       "dur": 1.1,
+       "still": false
+      }
+     ],
+     "still": false,
+     "t": 124.5
+    }
+   },
+   "result": "REVIEW"
+  },
+  {
+   "job": {
+    "approved": [
+     {
+      "i": 0,
+      "orig": "cho 500 gam thịt vào thau",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 2.1,
+      "text": "Lời mới0 mới0 mới0"
+     },
+     {
+      "i": 1,
+      "orig": "ướp với 2 muỗng nước mắm",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 8.4,
+      "text": "Lời mới1 mới1 mới1"
+     },
+     {
+      "i": 2,
+      "orig": "bắc chảo phi tỏi",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 14.7,
+      "text": "Lời mới2 mới2 mới2"
+     },
+     {
+      "i": 3,
+      "orig": "cho thịt vào đảo đều",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 21.0,
+      "text": "Lời mới3 mới3 mới3"
+     },
+     {
+      "i": 4,
+      "orig": "thêm nước dừa kho lửa nhỏ",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 27.3,
+      "text": "Lời mới4 mới4 mới4"
+     },
+     {
+      "i": 5,
+      "orig": "nêm lại cho vừa",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 33.6,
+      "text": "Lời mới5 mới5 mới5"
+     },
+     {
+      "i": 6,
+      "orig": "rắc tiêu lên",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 39.9,
+      "text": "Lời mới6 mới6 mới6"
+     },
+     {
+      "i": 7,
+      "orig": "múc ra dĩa",
+      "ost": "new",
+      "slot": 6.05,
+      "span": 6.05,
+      "start": 46.2,
+      "text": "Lời mới7 mới7 mới7. Lưu lại để nấu theo nha, công thức đầy đủ ở phần mô tả."
+     }
+    ],
+    "cut_at": 0.0,
+    "edit": {
+     "level": "short",
+     "overlays": [],
+     "pieces": [
+      {
+       "a": 0.85,
+       "b": 7.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.0
+      },
+      {
+       "a": 10.85,
+       "b": 17.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.12
+      },
+      {
+       "a": 30.85,
+       "b": 37.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.0
+      },
+      {
+       "a": 40.85,
+       "b": 47.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.18
+      },
+      {
+       "a": 50.85,
+       "b": 57.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.0
+      },
+      {
+       "a": 70.85,
+       "b": 77.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.12
+      },
+      {
+       "a": 80.85,
+       "b": 87.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.0
+      },
+      {
+       "a": 90.85,
+       "b": 97.15,
+       "fx": "",
+       "push": 0.0,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.18
+      },
+      {
+       "a": 126.0,
+       "b": 130.0,
+       "fx": "",
+       "push": 0.06,
+       "role": "main",
+       "speed": 1.0,
+       "tag": "",
+       "zoom": 1.0
+      }
+     ],
+     "stretch": 1.0,
+     "summary": "Reel ngắn: giữ 4/4 bước chính; 130s -> 54s.",
+     "texts": [],
+     "v": 1
+    },
+    "error": "ℹ️ Mở đầu bằng 2 giây cảnh thành phẩm (giây 124 video gốc) kèm câu hook. ℹ️ Lời đọc: 46 chữ, giọng phủ 26% video, 8 quãng lặng trên 4 giây, 0/9 câu kết «nha». ℹ️ Không tách giọng AI (video 130s > 120s): tắt tiếng nền lúc người gốc nói. ℹ️ Lời mới 100% khác lời gốc; 8 đoạn giọng, 9 điểm chuyển cảnh; lệch tối đa 0.0s. ℹ️ Đã che mờ 1 dải chữ gốc và đặt phụ đề mới lên đó — chưa xoá bằng LaMa: LaMa chỉ chạy khi bóc lời + phân tích hình trên Kaggle; lần này phân tích trên Botkeep (KAGGLE_ANALYZE=0).",
+    "final_segments": [
+     {
+      "end": 8.4,
+      "i": 0,
+      "orig": "cho 500 gam thịt vào thau",
+      "ost": "new",
+      "start": 2.1,
+      "text": "Lời mới0 mới0 mới0",
+      "voice": {
+       "end": 3.4,
+       "speed": 1.0,
+       "start": 2.1
+      }
+     },
+     {
+      "end": 14.7,
+      "i": 1,
+      "orig": "ướp với 2 muỗng nước mắm",
+      "ost": "new",
+      "start": 8.4,
+      "text": "Lời mới1 mới1 mới1",
+      "voice": {
+       "end": 9.7,
+       "speed": 1.0,
+       "start": 8.4
+      }
+     },
+     {
+      "end": 21.0,
+      "i": 2,
+      "orig": "bắc chảo phi tỏi",
+      "ost": "new",
+      "start": 14.7,
+      "text": "Lời mới2 mới2 mới2",
+      "voice": {
+       "end": 16.0,
+       "speed": 1.0,
+       "start": 14.7
+      }
+     },
+     {
+      "end": 27.3,
+      "i": 3,
+      "orig": "cho thịt vào đảo đều",
+      "ost": "new",
+      "start": 21.0,
+      "text": "Lời mới3 mới3 mới3",
+      "voice": {
+       "end": 22.3,
+       "speed": 1.0,
+       "start": 21.0
+      }
+     },
+     {
+      "end": 33.6,
+      "i": 4,
+      "orig": "thêm nước dừa kho lửa nhỏ",
+      "ost": "new",
+      "start": 27.3,
+      "text": "Lời mới4 mới4 mới4",
+      "voice": {
+       "end": 28.6,
+       "speed": 1.0,
+       "start": 27.3
+      }
+     },
+     {
+      "end": 39.9,
+      "i": 5,
+      "orig": "nêm lại cho vừa",
+      "ost": "new",
+      "start": 33.6,
+      "text": "Lời mới5 mới5 mới5",
+      "voice": {
+       "end": 34.9,
+       "speed": 1.0,
+       "start": 33.6
+      }
+     },
+     {
+      "end": 46.2,
+      "i": 6,
+      "orig": "rắc tiêu lên",
+      "ost": "new",
+      "start": 39.9,
+      "text": "Lời mới6 mới6 mới6",
+      "voice": {
+       "end": 41.2,
+       "speed": 1.0,
+       "start": 39.9
+      }
+     },
+     {
+      "end": 56.4,
+      "i": 7,
+      "orig": "múc ra dĩa",
+      "ost": "new",
+      "start": 46.2,
+      "text": "Lời mới7 mới7 mới7. Lưu lại để nấu theo nha, công thức đầy đủ ở phần mô tả.",
+      "voice": {
+       "end": 51.7,
+       "speed": 1.0,
+       "start": 46.2
+      }
+     }
+    ],
+    "hook": "THỊT KHO MỀM RỤC",
+    "local": "<TMP>/up/review_143.mp4",
+    "long_mode": "reel",
+    "no_autopost": "",
+    "out_dur": 56.4,
+    "parts": [],
+    "pieces": [],
+    "post": "📌 Thịt kho mềm\n\n▶ TikTok:\nNgon bá cháy #thitkho\n\n▶ Facebook:\nNgon bá cháy\nBạn muốn xem món gì tiếp theo? 👇\n\n#thitkho\n\n▶ YouTube Shorts:\nThịt kho mềm\n\nNgon bá cháy\nBạn muốn xem món gì tiếp theo? 👇\n\n#thitkho",
+    "recipe": {
+     "dish": "Thịt kho",
+     "fixes": [],
+     "is_recipe": true,
+     "items": [
+      {
+       "first_img": -1,
+       "name": "thịt",
+       "qty": 500.0,
+       "raw": "500 gam",
+       "said_at": 1.0,
+       "seen_at": -1.0,
+       "seg": 0,
+       "status": "ok",
+       "unit": "g"
+      },
+      {
+       "first_img": -1,
+       "name": "nước mắm",
+       "qty": 2.0,
+       "raw": "2 muỗng",
+       "said_at": 11.0,
+       "seen_at": -1.0,
+       "seg": 1,
+       "status": "ok",
+       "unit": "muỗng"
+      }
+     ],
+     "report": "Định lượng: 2/2 khớp lời gốc.",
+     "servings": "",
+     "steps": [
+      {
+       "a": 0,
+       "b": 1,
+       "independent": false,
+       "ingredients": [],
+       "kind": "prep",
+       "t0": 1.0,
+       "t1": 17.0,
+       "text": "Ướp 500 gam thịt với 2 muỗng nước mắm."
+      },
+      {
+       "a": 2,
+       "b": 2,
+       "independent": false,
+       "ingredients": [],
+       "kind": "reaction",
+       "t0": 21.0,
+       "t1": 27.0,
+       "text": ""
+      },
+      {
+       "a": 3,
+       "b": 5,
+       "independent": false,
+       "ingredients": [],
+       "kind": "cook",
+       "t0": 31.0,
+       "t1": 57.0,
+       "text": "Phi tỏi, cho thịt vào, thêm nước dừa kho."
+      },
+      {
+       "a": 6,
+       "b": 6,
+       "independent": false,
+       "ingredients": [],
+       "kind": "wait",
+       "t0": 61.0,
+       "t1": 67.0,
+       "text": ""
+      },
+      {
+       "a": 7,
+       "b": 8,
+       "independent": false,
+       "ingredients": [],
+       "kind": "cook",
+       "t0": 71.0,
+       "t1": 87.0,
+       "text": "Nêm lại, rắc tiêu."
+      },
+      {
+       "a": 9,
+       "b": 11,
+       "independent": false,
+       "ingredients": [],
+       "kind": "plate",
+       "t0": 91.0,
+       "t1": 117.0,
+       "text": "Múc ra dĩa."
+      }
+     ],
+     "tips": [],
+     "unassigned": [],
+     "v": 1
+    },
+    "script": "Lời mới0 mới0 mới0 Lời mới1 mới1 mới1 Lời mới2 mới2 mới2 Lời mới3 mới3 mới3 Lời mới4 mới4 mới4 Lời mới5 mới5 mới5 Lời mới6 mới6 mới6 Lời mới7 mới7 mới7. Lưu lại để nấu theo nha, công thức đầy đủ ở phần mô tả.",
+    "source_meta": {
+     "uploader": "Kênh Gốc",
+     "webpage_url": "https://www.facebook.com/reel/1234567890/"
+    },
+    "srt": "1\n00:00:02,100 --> 00:00:03,600\nLời mới0 mới0 mới0\n\n2\n00:00:08,400 --> 00:00:09,900\nLời mới1 mới1 mới1\n\n3\n00:00:14,700 --> 00:00:16,200\nLời mới2 mới2 mới2\n\n4\n00:00:21,000 --> 00:00:22,500\nLời mới3 mới3 mới3\n\n5\n00:00:27,300 --> 00:00:28,800\nLời mới4 mới4 mới4\n\n6\n00:00:33,600 --> 00:00:35,100\nLời mới5 mới5 mới5\n\n7\n00:00:39,900 --> 00:00:41,400\nLời mới6 mới6 mới6\n\n8\n00:00:46,200 --> 00:00:47,400\nLời mới7 mới7 mới7.\n\n9\n00:00:47,400 --> 00:00:48,000\nLưu lại\n\n10\n00:00:48,000 --> 00:00:49,200\nđể nấu theo nha,\n\n11\n00:00:49,200 --> 00:00:50,400\ncông thức đầy đủ\n\n12\n00:00:50,400 --> 00:00:51,900\nở phần mô tả.\n",
+    "status": "queued",
+    "step": "Render (FFmpeg)",
+    "teaser": {
+     "a": 124.0,
+     "cover": 124.5,
+     "dur": 2.0,
+     "shots": [
+      {
+       "a": 86.0,
+       "dur": 0.9,
+       "still": false
+      },
+      {
+       "a": 124.2,
+       "dur": 1.1,
+       "still": false
+      }
+     ],
+     "still": false,
+     "t": 124.5
+    }
+   },
+   "result": "<TMP>/w/144/output.mp4"
+  }
+ ]
+}

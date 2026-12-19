@@ -5,6 +5,27 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.23.0 — ⚡ Reel ngắn: nút riêng, chỉ ra một video ngắn kiểu Reels (19/12/2026)
+
+- Nút mới «⚡ Reel ngắn» khi chọn thời lượng (Telegram, ô Thời lượng trên web, chữ `reel` trên Zoom), chỉ cho video nấu
+  ăn: bot ra MỘT video ≤ 60 giây thay vì bản đầy đủ + bản ngắn. Nguồn tới 5 phút được rút còn các bước chính, điểm danh
+  nguyên liệu và cảnh món; không vừa 60 giây mà vẫn đủ mọi bước thì tự nới tới 90 giây chứ không cắt bước nấu. Video đã
+  ngắn hơn mức đó thì dựng như thường. Remake thường, bản ngắn tự động và tự đăng không đổi gì.
+- Đoạn mở đầu của reel thành 2-3 cảnh nối nhanh: một-hai cảnh thao tác nấu (bot lấy quãng chuyển động mạnh nhất trong
+  bước «nấu») rồi mới tới món đã xong. Tổng độ dài đoạn mở đầu vẫn 2-4 giây như cũ.
+- Lời kết của reel: một câu đọc trên cảnh món cuối, mặc định «Lưu lại để nấu theo nha, công thức đầy đủ ở phần mô tả».
+  Câu này đọc cả khi Cách kết video = Kết lặp. Cảnh món cuối của reel dài 4 giây (bản ngắn 2,5 giây) để đọc kịp.
+- Bài đăng của reel có thêm một câu hỏi mời bình luận ngay sau caption ở Facebook và YouTube («Bạn chấm công thức này
+  mấy điểm? 👇»…), 5 câu đổi lần lượt theo video. TikTok không thêm vì chỉ hiện ~150 ký tự.
+- 4 cài đặt mới trong nhóm phong cách: độ dài tối đa (`REEL_LEN` 45/60/90), mở đầu nhiều cảnh (`REEL_SHOTS`), lời kết
+  (`REEL_CTA`, nhập 0 để tắt), câu hỏi đầu bài đăng (`REEL_ASK`).
+
+Vì sao: so với một reel bếp 43 giây đang chạy tốt trên Facebook, video của bot hơn ở phụ đề, thẻ nguyên liệu và số liệu
+đã đối chiếu, nhưng thua ở ba chỗ: mở đầu chỉ có một cảnh, không có lời nhắc lưu video, caption không mời bình luận.
+Phụ đề giữ nguyên (xem tắt tiếng vẫn hiểu), và bot vẫn không viết câu móc kiểu «90% mọi người chưa biết» (số bịa).
+Reel cần AI đọc công thức (key Gemini) để biết các bước; AI lỗi thì bot ghi chú và làm nguyên video. CHƯA đo trên video
+thật có lượt xem: chưa biết ba thay đổi này có giữ chân người xem hơn không.
+
 ## 1.22.0 — Kaggle kẹt: remake vẫn đọc giọng VieNeu, ngay trên Botkeep (19/12/2026)
 
 - Lệnh mới `setup_vieneu` (console hoặc nhắn bot): cài giọng VieNeu chạy ngay trên máy Botkeep, ~600MB ổ đĩa. Từ đó

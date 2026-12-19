@@ -43,9 +43,21 @@ def series_label(src_hash: str, path: str | None = None) -> str:
     return f"{name.upper()} #{n}"
 
 
-def close_line() -> str:
-    """Câu chốt đọc cuối video (BRAND_CLOSE); bỏ nếu là lời kêu gọi đăng ký / theo dõi (người dùng không muốn có)."""
+def reel_cta() -> str:
+    """Lời kết đọc trên cảnh món cuối của ⚡ reel ngắn (REEL_CTA; "0" / trống = không có), đã có dấu chấm câu."""
+    s = " ".join(str(getattr(config, "REEL_CTA", "") or "").split())
+    if not s or s == "0":
+        return ""
+    return s if s[-1] in ".!?…" else s + "."
+
+
+def close_line(reel: bool = False) -> str:
+    """Câu chốt đọc cuối video (BRAND_CLOSE); bỏ nếu là lời kêu gọi đăng ký / theo dõi (người dùng không muốn có).
+    reel: ⚡ reel ngắn (1.23.0) đọc lời kết của reel (REEL_CTA, «Lưu lại để nấu theo nha…») thay cho câu chốt, kể cả khi
+    video kết lặp — đó là câu bạn tự đặt cho riêng chế độ này; để trống thì như video thường."""
     import prompt_engine
+    if reel and reel_cta():
+        return reel_cta()
     if renderer.loop_ending():          # 1.13.0: kết lặp — câu chốt «…cả nhà nấu thử nha» báo «hết rồi», người xem vuốt đi
         return ""
     s = " ".join(config.brand_text("BRAND_CLOSE").split())
@@ -89,17 +101,19 @@ def _join_close(text: str, line: str) -> str:
     return (t + " " + line).strip()
 
 
-def add_close(segs: list) -> bool:
+def add_close(segs: list, reel: bool = False) -> bool:
     """Gắn câu chốt vào đoạn đọc cuối cùng (bản viết mới, chưa duyệt). True nếu đã gắn. Câu chốt có mời nấu thử thì bỏ
     lời mời AI tự viết ở hai đoạn cuối (bản 48: "…cả nhà tranh thủ làm thử nha. Dễ làm nha. Đong đủ là ngon, cả nhà nấu
     thử nha." — hai lời mời liền nhau)."""
-    line = close_line()
+    line = close_line(reel)
     if not line:
         return False
     spoken = [sg for sg in segs if sg.get("ost") != "orig" and (sg.get("text") or "").strip()]
     if not spoken:
         return False
-    if re.search(r"\b(làm|nấu)\s+thử\b", line, re.IGNORECASE):
+    # lời kết của reel («lưu lại để nấu theo») cũng là một lời mời: không để đứng liền sau «cả nhà làm thử nha» của AI
+    if re.search(r"\b(làm|nấu)\s+thử\b", line, re.IGNORECASE) \
+            or (reel and re.search(r"\b(làm|nấu)\s+theo\b", line, re.IGNORECASE)):
         for sg in spoken[-2:]:
             if line.lower() not in sg["text"].lower():
                 cut = _drop_try(sg["text"])

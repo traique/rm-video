@@ -6,7 +6,7 @@ Zoom đòi trả lời trong 3 giây (chậm là gửi lại), nên kiểm link 
 
 Lệnh (nhắn riêng cho bot, hoặc «/tên-bot …» trong kênh):
   <link> [<link>…]   làm lại (nấu ăn, giữ nguyên thời lượng). Thêm chữ để đổi: review · 30 / 60 / 90 (giây) ·
-                     full / split60 / split90 / highlight (video dài) · tải (chỉ tải về) · duyệt (duyệt kịch bản trên web)
+                     reel (reel ngắn) · full / split60 / split90 / highlight (video dài) · tải (chỉ tải về) · duyệt (duyệt kịch bản trên web)
   trạng thái         5 job gần nhất của bạn (kèm link tải job đã xong)
   huỷ                huỷ job của bạn đang chờ / đang chạy
   id                 JID và user id của bạn (điền vào ZOOM_ALLOWED_USERS)
@@ -47,6 +47,7 @@ HELP = ("🎬 Gửi link video (TikTok / YouTube / Facebook...) để bot làm l
         "Mặc định: nấu ăn, giữ nguyên thời lượng. Thêm chữ sau link để đổi:\n"
         "• review — chế độ review\n"
         "• 30 / 60 / 90 — thời lượng (giây)\n"
+        "• reel — reel ngắn ≤ 60 giây (nấu ăn, chỉ ra 1 video)\n"
         "• full / split60 / split90 / highlight — video dài\n"
         "• tải — chỉ tải video về\n"
         "• duyệt — sửa / duyệt kịch bản trên web trước khi dựng\n"

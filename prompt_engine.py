@@ -2163,14 +2163,17 @@ YT_HASHTAG_MAX = 15            # YouTube: video có hơn 15 hashtag (tiêu đề
 
 
 def platform_post(title: str, caption: str, hashtags: str, credit: str = "", recipe: str = "",
-                  recipe_line: str = "", fb_tags: int = 3, yt_tags: int = 8, yt_title: str = "") -> str:
+                  recipe_line: str = "", fb_tags: int = 3, yt_tags: int = 8, yt_title: str = "",
+                  ask: str = "") -> str:
     """Nội dung đăng sẵn cho 3 nền tảng từ 1 bộ tiêu đề/caption/hashtag. credit: dòng ghi nguồn + nhãn giọng AI
     (YouTube, TikTok bắt khai báo nội dung AI trông như thật; ghi nguồn giúp xử lý khiếu nại).
     fb_tags / yt_tags: số hashtag cho Facebook / YouTube (kênh bếp 3 / 8; truyện bé 1.6.1: 6 / 12). YouTube luôn giữ tổng
     hashtag (kể cả thẻ có sẵn trong caption) trong YT_HASHTAG_MAX. 1.6.2: dòng tiêu đề YouTube không gắn «#Shorts» (video
     dọc ≤ 3 phút YouTube tự xếp vào Shorts). yt_title (1.7.0, truyện bé): dòng tiêu đề riêng cho YouTube (câu móc); trống =
-    title."""
+    title. ask (1.23.0, ⚡ reel ngắn): câu hỏi mời bình luận, đứng ngay sau caption ở Facebook / YouTube (TikTok chỉ ~150
+    ký tự nên không thêm)."""
     tags = ["#" + t.lstrip("#") for t in hashtags.replace(",", " ").split() if t.strip("#")]   # AI đôi khi quên dấu #
+    cap_long = caption.strip() + (f"\n{ask.strip()}" if ask.strip() else "")
     yt_head = (yt_title or title).strip()
     yt_n = max(0, min(yt_tags, YT_HASHTAG_MAX - len(re.findall(r"#\w+", f"{yt_head} {caption} {recipe} {credit}"))))
     tiktok = (caption.strip() + " " + " ".join(tags[:6])).strip()
@@ -2179,11 +2182,11 @@ def platform_post(title: str, caption: str, hashtags: str, credit: str = "", rec
         if len(cap) > 110:                     # caption ngắn thì giữ nguyên, chỉ bớt hashtag (trước đây mất chữ cuối)
             cap = cap[:110].rsplit(" ", 1)[0] + "…"
         tiktok = (cap + " " + " ".join(tags[:4])).strip()
-    facebook = f"{caption.strip()}\n\n{' '.join(tags[:fb_tags])}"
-    youtube = f"{yt_head}\n\n{caption.strip()}\n\n{' '.join(tags[:yt_n])}"
+    facebook = f"{cap_long}\n\n{' '.join(tags[:fb_tags])}"
+    youtube = f"{yt_head}\n\n{cap_long}\n\n{' '.join(tags[:yt_n])}"
     if recipe:                                 # công thức đã đối chiếu (POST_RECIPE / TIPS): nằm giữa caption và hashtag
-        facebook = f"{caption.strip()}\n\n{recipe.strip()}\n\n{' '.join(tags[:fb_tags])}"
-        youtube = f"{yt_head}\n\n{caption.strip()}\n\n{recipe.strip()}\n\n{' '.join(tags[:yt_n])}"
+        facebook = f"{cap_long}\n\n{recipe.strip()}\n\n{' '.join(tags[:fb_tags])}"
+        youtube = f"{yt_head}\n\n{cap_long}\n\n{recipe.strip()}\n\n{' '.join(tags[:yt_n])}"
     if recipe_line:
         tiktok = f"{tiktok}\n{recipe_line.strip()}"
     if credit:
