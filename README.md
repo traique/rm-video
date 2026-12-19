@@ -655,7 +655,7 @@ chế độ 🍲 nấu ăn; chế độ khác chọn nút này thì làm như «
 
 - **Chỉ ra một video** ≤ 60 giây (`REEL_LEN`: 45 / 60 / 90). Nguồn tới 5 phút: giữ mỗi bước sơ chế / nấu / bày ít nhất
   một câu, điểm danh nguyên liệu, cảnh món cuối 4 giây — cùng luật với «Bản ngắn». Phải bỏ bớt bước mới vừa thì bot nới
-  tới 90 giây; tới 90 giây vẫn không đủ mới bớt bước sơ chế. Nguồn đã ngắn hơn mức đó: dựng như video thường.
+  tới 90 giây; tới 90 giây vẫn không đủ thì rút như «Bản ngắn» (bớt bước sơ chế trước, rồi tới bước phụ). Nguồn đã ngắn hơn mức đó: dựng như video thường.
 - **Mở đầu 2-3 cảnh** (`REEL_SHOTS=1`): một-hai cảnh thao tác nấu rồi tới món đã xong, tổng vẫn 2-4 giây vừa câu hook.
   Cảnh thao tác lấy trong bước «nấu» của AI đọc công thức, chỗ chuyển động mạnh nhất, không vắt qua điểm chuyển cảnh và
   không lấy 5 giây đầu video gốc. Cần «Đoạn mở đầu» (`TEASER`) đang bật.

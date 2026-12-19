@@ -920,7 +920,7 @@ class Remake:
             eng = kaggle_worker.voice_engine(job.voice)
             job.note(f"ℹ️ Kaggle ({'GPU' if res.get('gpu') else 'CPU'}) đọc giọng "
                      + (f"VieNeu {kaggle_worker.voice_name(job.voice)}" if eng == "vieneu" else eng)
-                     + f" {tm.get('tts', 0):.0f}s, dựng {tm.get('render', 0):.0f}s"
+                     + f" {tm.get('tts', 0):.0f}s, dựng {tm.get('render', 0):.0f}s" + common.kaggle_stages(tm)
                      + ("; đã tách bỏ giọng gốc bằng AI" if res.get("amb") else "")
                      + (f"; {len(res['too_long'])} đoạn vẫn hơi dài (đọc nhanh hơn)" if res.get("too_long") else "")
                      + ". ")

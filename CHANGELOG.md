@@ -5,6 +5,36 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.23.1 — Dựng nhanh hơn: FFmpeg bớt việc thừa, phiên Kaggle nạp giọng trong lúc tải nguồn (19/12/2026)
+
+- Dải che chữ gốc (video nguồn có chữ in cứng) giờ làm mờ ở cỡ 1/4 rồi phóng lại. Hình ra nhìn y hệt, phần lọc hình bản
+  1080p nhanh hơn ~16% cho mỗi dải.
+- ⚡ Reel ngắn / bản ngắn / nhịp nhanh (kế hoạch từ 12 khúc có khúc cận): khung hình sẽ bị cắt bỏ không còn đi qua khử nhiễu
+  + chỉnh màu. Rút càng nhiều thì lợi càng lớn; video thử 30 giây rút còn 14 giây dựng nhanh hơn 24–28%.
+- Phiên Kaggle đọc giọng VieNeu: model giọng và Whisper nghe lại nạp ngay từ đầu phiên, cùng lúc với tải video nguồn và
+  tách giọng gốc. Trước đây tải nguồn xong mới nạp giọng, nạp giọng xong mới bắt đầu tách giọng gốc.
+- Ghi chú job của video dựng trên Kaggle kể thêm giây từng khâu khi có số: cài thư viện, tải nguồn, nạp giọng, tách giọng
+  gốc (trước chỉ có đọc giọng và dựng).
+- Sửa lời mô tả ⚡ Reel ngắn trong README: ở mức 90 giây bot rút như «Bản ngắn» (bớt bước sơ chế trước, rồi bước phụ).
+
+Số đo (19/12/2026, máy thử 4 lõi như phiên Kaggle, video bếp thật 1080x1920, có phụ đề + logo + đoạn mở đầu + một dải
+che chữ; `tests/test_v1231.py` dựng thật để so hình cũ/mới):
+
+| Trường hợp | Trước | Sau |
+| --- | --- | --- |
+| Video thường 32 giây, chỉ phần lọc hình (như khi mã hoá bằng GPU trên Kaggle) | 25,2 s | 21,1 s |
+| Video thường 32 giây, cả mã hoá x264 trên CPU | 41,6 s | 39,9 s |
+| Reel 14 khúc rút từ nguồn 30 giây, mã hoá gần như không tốn (như GPU) | 22,2 s | 16,0 s |
+| Reel 14 khúc rút từ nguồn 30 giây, cả mã hoá x264 trên CPU | 29,2 s | 22,1 s |
+
+Hình ra so với bản cũ: PSNR 55,6 dB trên dải che chữ, 55,7 dB cả khung ở reel (mắt không phân biệt được).
+Đã thử mà KHÔNG lợi nên không đưa vào: ép chuỗi màu qua định dạng RGB phẳng (đo riêng nhanh hơn, chạy trong cả chuỗi
+lại chậm hơn 5,8 → 6,3 s), dựng các clip phụ cùng lúc (5,0 → 4,1 s, không đáng thêm rủi ro). Đo độ to hai lượt chỉ tốn
+0,4 giây nên giữ nguyên.
+CHƯA đo trên Kaggle thật (máy thử không có GPU, không có tài khoản Kaggle): phần nạp giọng song song tiết kiệm được bao
+nhiêu giây sẽ thấy ở ghi chú job đầu tiên sau khi cập nhật. Thấy khi rà mà chưa sửa: phiên dựng Kaggle cài onnxruntime
+bản CPU nên khi không dùng lại được tiếng nền của phiên phân tích, bước tách giọng gốc chạy bằng CPU dù phiên có GPU.
+
 ## 1.23.0 — ⚡ Reel ngắn: nút riêng, chỉ ra một video ngắn kiểu Reels (19/12/2026)
 
 - Nút mới «⚡ Reel ngắn» khi chọn thời lượng (Telegram, ô Thời lượng trên web, chữ `reel` trên Zoom), chỉ cho video nấu

@@ -198,7 +198,8 @@ def reel_plan(end: float, segs: list, facts: recipe.Facts | None, stretch: float
     for target in targets:
         if natural <= target + 0.01:
             return None, ""
-        # mức ngắn (REEL_LEN) chỉ nhận khi giữ được MỌI bước chính; mức 90 giây cuối cùng mới được bớt bước sơ chế
+        # mức ngắn (REEL_LEN) chỉ nhận khi giữ được MỌI bước chính; ở mức 90 giây cuối cùng thì rút như «Bản ngắn»:
+        # bớt bước sơ chế trước, vẫn chưa vừa thì bớt tiếp bước ít điểm nhất
         plan, why = plan_short(end, segs, facts, target - MARGIN - teaser_dur - tail, stretch, hook=not teaser_dur,
                                hero=hero, keep_all=target < targets[-1])
         if plan is not None:

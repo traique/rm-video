@@ -610,11 +610,13 @@ if {bool(spec.get("need_gpu"))!r} and subprocess.run("nvidia-smi -L", shell=True
     sys.exit(0)
 APP = "/tmp/rm_app"
 zipfile.ZipFile(io.BytesIO(base64.b64decode("{bundle_b64(spec)}"))).extractall(APP)
+_t0 = time.time()
 r = subprocess.run({pip!r}, shell=True, capture_output=True, text=True)
 print(r.stdout[-1500:], r.stderr[-1500:])
 import os
 os.environ["RM_PIP_ERR"] = r.stderr[-1500:] if r.returncode else ""
 sys.path.insert(0, APP)
+os.environ["RM_PIP_S"] = f"{{time.time() - _t0:.1f}}"
 import kaggle_job
 kaggle_job.main(json.loads(base64.b64decode("{spec_b64}").decode()))
 '''
