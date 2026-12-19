@@ -455,6 +455,21 @@ SCHEMA: tuple[Setting, ...] = (
     S("SHORT_VERSION", "on", "style", "Thêm bản ngắn ≤ 90 giây (Reels)",
       help="Video nấu ăn dài hơn 90 giây: thêm một bản giữ các bước chính + điểm danh nguyên liệu (cần key Gemini).",
       options=(("off", "Tắt"), ("on", "Bật: ra thêm «Bản ngắn» sau bản đầy đủ")), choices=("off", "on")),
+    S("REEL_LEN", "60", "style", "⚡ Reel ngắn: độ dài tối đa",
+      help="Chế độ «⚡ Reel ngắn» (nút riêng khi chọn thời lượng; chỉ ra MỘT video): video nấu ăn dài hơn mức này được rút "
+           "còn các bước chính + điểm danh nguyên liệu + cảnh món (cần key Gemini). Không nhét vừa thì tự nới tới 90 giây.",
+      options=(("45", "45 giây"), ("60", "60 giây (mặc định)"), ("90", "90 giây")), choices=("45", "60", "90")),
+    S("REEL_SHOTS", "1", "style", "⚡ Reel ngắn: mở đầu nhiều cảnh",
+      help="Đoạn mở đầu thành 2-3 cảnh nối nhanh: thao tác nấu (xào, chiên) rồi mới tới món đã xong. Tắt: một cảnh món "
+           "như video thường. Cần «Đoạn mở đầu» đang bật.",
+      options=_ONOFF_OPTS, choices=ON_OFF),
+    S("REEL_CTA", "Lưu lại để nấu theo nha, công thức đầy đủ ở phần mô tả", "style", "⚡ Reel ngắn: lời kết",
+      help="Một câu đọc trên cảnh món cuối của reel (đọc cả khi Cách kết video = Kết lặp). Nhập 0 = không có.",
+      validate=_max_len("REEL_CTA", 120)),
+    S("REEL_ASK", "1", "style", "⚡ Reel ngắn: câu hỏi đầu bài đăng",
+      help="Thêm một câu hỏi mời bình luận ngay sau caption (Facebook, YouTube), đổi câu theo từng video — ví dụ «Bạn "
+           "chấm công thức này mấy điểm? 👇».",
+      options=_ONOFF_OPTS, choices=ON_OFF),
     S("BRAND_COLOR", "#F28C28", "brand", "Màu kênh", help="Mã màu #RRGGBB: chữ đang đọc của phụ đề, khung chữ, thẻ, ảnh bìa. "
       "Nhập 0 = vàng như cũ.", validate=_brand_color),
     S("BRAND_LOOK", "auto", "brand", "Tông màu video",
@@ -892,7 +907,7 @@ DISPLAY_ORDER: tuple[str, ...] = (
     "OPENROUTER_API_KEY", "YTDLP_COOKIES", "YTDLP_PROXY", "ZOOM_CLIENT_ID", "ZOOM_CLIENT_SECRET", "ZOOM_BOT_JID",
     "ZOOM_SECRET_TOKEN", "TTS_PROVIDER", "VIENEU_VOICE_FEMALE", "VIENEU_VOICE_MALE", "VIENEU_LOCAL", "VOICE_QA",
     "CAPCUT_VOICE_FEMALE", "CAPCUT_VOICE_MALE", "TTS_RATE", "TTS_PITCH", "SPEECH_STYLE", "VOICE_HUMANIZE", "TTS_OFFLINE",
-    "QUALITY", "TEASER", "HOOK_PICK", "COVER", "SUBS", "SUB_STYLE", "SUB_TIMING", "REMAKE_STYLE", "REMAKE_PACE", "SHORT_VERSION", "POST_RECIPE", "TIPS",
+    "QUALITY", "TEASER", "HOOK_PICK", "COVER", "SUBS", "SUB_STYLE", "SUB_TIMING", "REMAKE_STYLE", "REMAKE_PACE", "SHORT_VERSION", "REEL_LEN", "REEL_SHOTS", "REEL_CTA", "REEL_ASK", "POST_RECIPE", "TIPS",
     "QTY_CHECK",
     "TIME_SKIP_LABEL", "BRAND_ENDING", "BRAND_NAME", "BRAND_COLOR", "BRAND_LOOK", "BRAND_GRAIN", "BRAND_TAGLINE", "BRAND_CLOSE",
     "BRAND_SERIES", "BRAND_STING", "COVER_TEMPLATE", "BRAND_LOGO", "BRAND_INTRO", "VOICE_SEPARATION",

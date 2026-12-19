@@ -30,6 +30,7 @@ class LongMode(StrEnum):
     SPLIT60 = "split60"        # cắt thành phần ~60 giây
     SPLIT90 = "split90"        # cắt thành phần ~90 giây
     HIGHLIGHT = "highlight"    # AI chọn tối đa 3 đoạn hay
+    REEL = "reel"              # ⚡ reel ngắn (1.23.0): chỉ ra MỘT video ngắn kiểu Reels, rút từ video ≤ 5 phút
 
     @property
     def is_split(self) -> bool:

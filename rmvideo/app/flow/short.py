@@ -10,7 +10,9 @@ Video nguồn 2-5 phút, đầu bếp nói liên tục: không thể giữ mọi
 Không đủ dữ liệu (chưa có nhãn bước) hoặc không nhét vừa: không làm bản ngắn, ghi lý do."""
 from __future__ import annotations
 
+import config
 import ingredients
+from rmvideo.app import brand
 from rmvideo.app.flow import style, style_b
 from rmvideo.domain import recipe
 from rmvideo.media import edl
@@ -24,6 +26,12 @@ HERO = 2.5              # cảnh cuối
 # nên thẻ chạy trước giọng một món (job 2: thẻ «1/2 muỗng hạt nêm» hiện khi giọng đang đọc «nửa muỗng đường»)
 MONTAGE_LEN = style_b.MONTAGE_LEN
 MIN_SOURCE = 100.0      # nguồn ngắn hơn: bản đầy đủ đã vừa Reels
+# ⚡ Reel ngắn (1.23.0, chế độ riêng LongMode.REEL): chỉ ra MỘT video, rút theo cùng luật với bản ngắn
+REEL_HERO = 4.0         # có lời kết (REEL_CTA): cảnh món cuối dài hơn để đọc kịp câu «lưu lại… công thức ở phần mô tả»
+# câu hỏi đầu bài đăng, đổi theo từng video (cùng một câu ở mọi bài thì lộ khuôn)
+ASKS = ("Bạn chấm công thức này mấy điểm? 👇", "Nhà bạn nấu món này có gì khác không? 👇",
+        "Món này bạn thích ăn kèm với gì? 👇", "Bạn muốn xem món gì tiếp theo? 👇",
+        "Cuối tuần này bạn có nấu thử không? 👇")
 
 
 def _score(text: str, chat: bool, core: bool) -> int:
@@ -47,11 +55,13 @@ def _length(spans: list) -> float:
 
 
 def plan_short(end: float, segs: list, facts: recipe.Facts | None, budget: float, stretch: float = 1.0,
-               hook: bool = True) -> tuple[edl.EditPlan | None, str]:
+               hook: bool = True, hero: float = HERO, keep_all: bool = False) -> tuple[edl.EditPlan | None, str]:
     """(kế hoạch, lý do không làm). segs: lời gốc trục GỐC; budget: giây ra tối đa (đã trừ đoạn mở đầu).
     hook: không có đoạn mở đầu (cảnh món xong chiếu trước) thì giữ câu đầu của nguồn làm câu hook — thường là đầu bếp
     nhấc món thành phẩm. Bản 1.0.1 (job 1, video mực): bản ngắn bỏ mất câu đó, mở bằng mực sống trong nồi + thẻ
-    «1/2 muỗng bột ngọt» chồng lên chữ hook; bản đầy đủ đã giữ từ bản 43 (style_b._hook_end)."""
+    «1/2 muỗng bột ngọt» chồng lên chữ hook; bản đầy đủ đã giữ từ bản 43 (style_b._hook_end).
+    hero: giây cảnh cuối (món thành phẩm) luôn giữ. keep_all: phải bỏ bớt bước chính mới vừa thì không làm (⚡ reel
+    thử mức ngắn trước, không vừa đủ mọi bước thì nới ra chứ không cắt bước nấu)."""
     if facts is None or not facts.is_recipe or not facts.steps:
         return None, "chưa có nhãn bước của AI đọc công thức"
     segs = [(a, min(b, end), t) for a, b, t in segs if a < end]
@@ -69,7 +79,7 @@ def plan_short(end: float, segs: list, facts: recipe.Facts | None, budget: float
     score = [_score(t, c, k) for (_, _, t), c, k in zip(segs, chat, in_core)]
     span = [(max(0.0, a - PAD), min(end, b + PAD)) for a, b, _ in segs]
     cap = budget / stretch
-    hero_a = max(0.0, end - HERO)
+    hero_a = max(0.0, end - hero)
     fixed = [(hero_a, end)] + ([(0.0, hook_end)] if hook_end else [])     # luôn giữ: cảnh cuối + câu hook
     # bắt buộc: một câu (điểm cao nhất, sớm nhất) cho mỗi bước chính; bước không lời: 1,5 giây giữa bước
     must: list = []
@@ -83,6 +93,8 @@ def plan_short(end: float, segs: list, facts: recipe.Facts | None, budget: float
             must.append((st, [(max(0.0, m - 0.75), min(end, m + 0.75))], 1))
     chosen = [sp for _, sps, _ in must for sp in sps]
     while _length(chosen + fixed) > cap and len(must) > 1:
+        if keep_all:
+            return None, f"{budget:.0f}s không đủ cho mọi bước chính"
         # bỏ bớt câu của bước sơ chế điểm thấp nhất (giữ các bước nấu / bày)
         cand = [x for x in must if x[0].kind == "prep"] or must[:-1]
         drop = min(cand, key=lambda x: x[2])
@@ -161,3 +173,42 @@ def plan_short(end: float, segs: list, facts: recipe.Facts | None, budget: float
 
 def budget(teaser_dur: float) -> float:
     return REEL_MAX - MARGIN - teaser_dur
+
+
+# ---------------- ⚡ reel ngắn (1.23.0) ----------------
+
+def reel_targets() -> list[float]:
+    """Độ dài reel thử lần lượt: REEL_LEN (mặc định 60 giây), không nhét vừa các bước chính thì nới tới 90 giây."""
+    try:
+        n = float(config.REEL_LEN)
+    except (TypeError, ValueError):
+        n = 60.0
+    n = min(REEL_MAX, max(30.0, n))
+    return [n] if n >= REEL_MAX else [n, REEL_MAX]
+
+
+def reel_plan(end: float, segs: list, facts: recipe.Facts | None, stretch: float, teaser_dur: float,
+              tail: float) -> tuple[edl.EditPlan | None, str]:
+    """Kế hoạch rút video thành reel. (None, "") = video đã đủ ngắn, dựng như thường; (None, lý do) = không rút được.
+    teaser_dur: giây đoạn mở đầu đã quyết; tail: giây màn kết nối thêm (cả hai nằm trong độ dài reel)."""
+    natural = end * stretch + teaser_dur + tail
+    hero = REEL_HERO if brand.reel_cta() else HERO
+    why = ""
+    targets = reel_targets()
+    for target in targets:
+        if natural <= target + 0.01:
+            return None, ""
+        # mức ngắn (REEL_LEN) chỉ nhận khi giữ được MỌI bước chính; mức 90 giây cuối cùng mới được bớt bước sơ chế
+        plan, why = plan_short(end, segs, facts, target - MARGIN - teaser_dur - tail, stretch, hook=not teaser_dur,
+                               hero=hero, keep_all=target < targets[-1])
+        if plan is not None:
+            plan.summary = "Reel ngắn" + plan.summary[len("Bản ngắn"):]
+            return plan, ""
+    return None, why
+
+
+def reel_ask(seed: int) -> str:
+    """Câu hỏi mời bình luận đặt sau caption (REEL_ASK), đổi theo mã job."""
+    if str(getattr(config, "REEL_ASK", "1")) == "0":
+        return ""
+    return ASKS[int(seed) % len(ASKS)]

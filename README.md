@@ -648,6 +648,26 @@ Card "⬇️ Trình tải video" trên web: dán link YouTube/TikTok/Facebook �
 - CI: `.github/workflows/test.yml` chạy ruff + mypy + pytest song song trên Python 3.13 (bản Botkeep và Kaggle đang
   chạy) cho mỗi PR và mỗi lần đẩy lên nhánh chính; đẩy commit mới thì huỷ lượt cũ.
 
+## ⚡ Reel ngắn — một video ngắn kiểu Reels (1.23.0)
+
+Chọn «⚡ Reel ngắn» ở bước chọn thời lượng (Telegram), ô Thời lượng (web) hoặc thêm chữ `reel` sau link (Zoom). Chỉ cho
+chế độ 🍲 nấu ăn; chế độ khác chọn nút này thì làm như «Giữ nguyên».
+
+- **Chỉ ra một video** ≤ 60 giây (`REEL_LEN`: 45 / 60 / 90). Nguồn tới 5 phút: giữ mỗi bước sơ chế / nấu / bày ít nhất
+  một câu, điểm danh nguyên liệu, cảnh món cuối 4 giây — cùng luật với «Bản ngắn». Phải bỏ bớt bước mới vừa thì bot nới
+  tới 90 giây; tới 90 giây vẫn không đủ mới bớt bước sơ chế. Nguồn đã ngắn hơn mức đó: dựng như video thường.
+- **Mở đầu 2-3 cảnh** (`REEL_SHOTS=1`): một-hai cảnh thao tác nấu rồi tới món đã xong, tổng vẫn 2-4 giây vừa câu hook.
+  Cảnh thao tác lấy trong bước «nấu» của AI đọc công thức, chỗ chuyển động mạnh nhất, không vắt qua điểm chuyển cảnh và
+  không lấy 5 giây đầu video gốc. Cần «Đoạn mở đầu» (`TEASER`) đang bật.
+- **Lời kết** (`REEL_CTA`): một câu đọc trên cảnh món cuối, đọc cả khi video kết lặp. Nhập 0 = không có (khi đó theo
+  câu chốt của kênh như video thường).
+- **Câu hỏi đầu bài đăng** (`REEL_ASK=1`): một trong 5 câu hỏi, đổi theo video, đứng ngay sau caption ở Facebook và
+  YouTube.
+- Cần key Gemini (AI đọc công thức để biết các bước). AI lỗi hoặc video không phải công thức: bot ghi chú «Reel ngắn:
+  không rút gọn được» và làm nguyên video.
+- Duyệt kịch bản dùng được; bản đã duyệt giữ đúng kế hoạch rút và đoạn mở đầu đã quyết. Dựng trên Kaggle hay Botkeep
+  đều như nhau. Chưa có trong 🤖 tự động đăng.
+
 ## Video dài
 
 - **🎞 Remake nguyên (≤5 phút):** AI viết lời theo lô ~28 đoạn, lô sau nối mạch lô trước (không mở hook lại). Video >100s tự xuất 720p và bỏ tách giọng AI (quá chậm trên Botkeep), dùng cổng tắt tiếng nền lúc người gốc nói.

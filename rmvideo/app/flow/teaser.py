@@ -59,3 +59,64 @@ async def plan_teaser(inp: str, mode: str, title: str, src_dur: float, cuts: lis
             return {"a": start, "dur": T, "still": still, "t": round(t, 3), "cover": round(float(m["t"]), 3)}, m, ""
         seen = (sim, at)
     return None, m, f"video gốc đã chiếu trước cảnh món ở giây {seen[1]:.0f}"
+
+
+# ---------------- ⚡ reel ngắn (1.23.0): đoạn mở đầu nhiều cảnh ----------------
+
+SHOT_MIN, SHOT_MAX = 0.8, 1.3      # giây mỗi cảnh thao tác (cảnh món xong nhận phần còn lại, luôn dài nhất)
+OPEN_SKIP = 5.0                    # không lấy cảnh ở mấy giây đầu video gốc: vừa chiếu xong lại thấy ngay lần nữa
+SHOT_APART = 3.0                   # hai cảnh thao tác cách nhau ít nhất chừng này (không lấy hai lần cùng một động tác)
+DISH_LEAD = 0.3                    # cảnh món bắt đầu trước khung AI chọn chừng này
+
+
+def _mot_mean(mot: list, a: float, b: float) -> float | None:
+    """Chuyển động trung bình quãng [a, b] (mot: một số mỗi nửa giây, như rmvideo/app/flow/style.motion)."""
+    xs = mot[int(a * 2): max(int(a * 2) + 1, int(b * 2 + 0.999))]
+    return sum(xs) / len(xs) if xs else None
+
+
+def multi_shots(tz: dict, steps: list, mot: list, cuts: list, end: float) -> list | None:
+    """Đoạn mở đầu của reel thành 2-3 cảnh nối nhanh: 1-2 cảnh THAO TÁC NẤU (xào, chiên, lửa bùng) rồi mới tới cảnh
+    món đã xong — người xem thấy cả động tác lẫn kết quả trong mấy giây đầu. Tổng độ dài giữ đúng tz["dur"] (mọi mốc
+    lời / phụ đề đã tính theo đó).
+
+    Cảnh thao tác: trong các bước «nấu» của AI đọc công thức (không có thì «sơ chế»), mỗi bước lấy quãng chuyển động
+    mạnh nhất không vắt qua điểm chuyển cảnh; không đo được chuyển động thì lấy giữa bước. Thời gian theo video GỐC.
+    Trả [{"a", "dur", "still"}, …] (cảnh món đứng cuối) hoặc None = giữ một cảnh như cũ."""
+    T = float(tz.get("dur") or 0.0)
+    n = 2 if T >= 3.0 else 1 if T >= 2.0 else 0
+    if not n:
+        return None
+    d = round(max(SHOT_MIN, min(SHOT_MAX, T * (0.3 if n == 2 else 0.45))), 2)
+    dish_a, dish_t = float(tz.get("a") or 0.0), float(tz.get("t") or 0.0)
+    timed = [s for s in steps or [] if s.t0 >= 0 and s.t1 > s.t0]
+    pool = [s for s in timed if s.kind == "cook"] or [s for s in timed if s.kind == "prep"]
+    best: list = []                                   # (điểm, giây bắt đầu) — mỗi bước một ứng viên
+    for st in pool:
+        lo, hi = max(st.t0, OPEN_SKIP), min(st.t1, end - 0.2) - d
+        cand = []
+        k = 0
+        while lo + k * 0.5 <= hi + 1e-6:
+            s0 = round(lo + k * 0.5, 2)
+            k += 1
+            if any(s0 - 0.1 < c < s0 + d + 0.1 for c in cuts):          # vắt qua chuyển cảnh: nháy hình
+                continue
+            if s0 + d > dish_a - 1.0 and s0 < dish_a + T + 1.0:         # trùng cảnh món sẽ chiếu ngay sau
+                continue
+            m = _mot_mean(mot, s0, s0 + d) if mot else None
+            cand.append((m if m is not None else -abs(s0 + d / 2 - (st.t0 + st.t1) / 2), s0))
+        if cand:
+            best.append(max(cand))
+    picked: list = []
+    for _, s0 in sorted(best, reverse=True):
+        if len(picked) < n and all(abs(s0 - p) >= SHOT_APART for p in picked):
+            picked.append(s0)
+    if not picked:
+        return None
+    dish_d = round(T - len(picked) * d, 3)
+    if tz.get("still"):
+        dish = {"a": round(dish_a, 3), "dur": dish_d, "still": True}
+    else:
+        # cảnh món: phần của đoạn mở đầu cũ có khung AI chọn (đang cắn / rưới sốt), không ra ngoài quãng đã kiểm cùng cảnh
+        dish = {"a": round(min(max(dish_t - DISH_LEAD, dish_a), dish_a + T - dish_d), 3), "dur": dish_d, "still": False}
+    return [{"a": round(s0, 3), "dur": d, "still": False} for s0 in sorted(picked)] + [dish]

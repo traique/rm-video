@@ -448,6 +448,21 @@ async def side_clip(src: str, pieces: list, out: str, mode: str, W: int, H: int,
     return bool(ambient_wav)
 
 
+def teaser_shots(teaser: dict | None) -> list[tuple[float, float, bool]]:
+    """Các cảnh (giây bắt đầu trên video gốc, giây dài, ảnh tĩnh?) của đoạn mở đầu nhiều cảnh (⚡ reel, 1.23.0). [] =
+    một cảnh như cũ — cả khi danh sách cảnh hỏng / tổng độ dài lệch khỏi "dur" (mọi mốc lời đã lùi theo "dur")."""
+    if not teaser:
+        return []
+    try:
+        shots = [(max(0.0, float(s["a"])), float(s["dur"]), bool(s.get("still"))) for s in teaser.get("shots") or []]
+        T = float(teaser.get("dur") or 0.0)
+    except (KeyError, TypeError, ValueError):
+        return []
+    if len(shots) < 2 or any(d < 0.3 for _, d, _ in shots) or abs(sum(d for _, d, _ in shots) - T) > 0.05:
+        return []
+    return shots
+
+
 async def render(input_mp4: str, voice_mp3: str, output_mp4: str, mode: str,
                  duration: float = 0, ass_path: str | None = None, cover_bands=None,
                  ambient_wav: str | None = None, speech_gate=None, allow_hd: bool = True,
@@ -533,11 +548,23 @@ async def render(input_mp4: str, voice_mp3: str, output_mp4: str, mode: str,
     if T:
         a0 = max(0.0, float(teaser.get("a") or 0.0))
         tz = {"dur": T, "still": bool(teaser.get("still")), "ia": None}
-        if ambient_wav:
-            tz["ia"] = audio_in.count("-i")
-            audio_in += ["-ss", f"{a0:.3f}", "-t", f"{T:.3f}", "-i", ambient_wav]
-        tz["iv"] = audio_in.count("-i") + (1 if use_logo else 0)
-        extra_in = ["-ss", f"{a0:.3f}", "-t", "1" if tz["still"] else f"{T + 0.5:.3f}", "-i", input_mp4]
+        shots = teaser_shots(teaser)
+        if shots:
+            # ⚡ reel (1.23.0): đoạn mở đầu 2-3 cảnh, mỗi cảnh một đầu vào đã tua sẵn (hình + tiếng nền của cảnh đó)
+            tz["shots"] = [{"dur": d, "still": st, "ia": None} for _, d, st in shots]
+            if ambient_wav:
+                for sh, (a, d, _) in zip(tz["shots"], shots):
+                    sh["ia"] = audio_in.count("-i")
+                    audio_in += ["-ss", f"{a:.3f}", "-t", f"{d:.3f}", "-i", ambient_wav]
+            for k, (sh, (a, d, st)) in enumerate(zip(tz["shots"], shots)):
+                sh["iv"] = audio_in.count("-i") + (1 if use_logo else 0) + k
+                extra_in += ["-ss", f"{a:.3f}", "-t", "1" if st else f"{d + 0.5:.3f}", "-i", input_mp4]
+        else:
+            if ambient_wav:
+                tz["ia"] = audio_in.count("-i")
+                audio_in += ["-ss", f"{a0:.3f}", "-t", f"{T:.3f}", "-i", ambient_wav]
+            tz["iv"] = audio_in.count("-i") + (1 if use_logo else 0)
+            extra_in = ["-ss", f"{a0:.3f}", "-t", "1" if tz["still"] else f"{T + 0.5:.3f}", "-i", input_mp4]
     logo_idx = audio_in.count("-i") if use_logo else None
     fc = filtergraph.build_filter(mode, out_dur, ambient or bool(ambient_wav), ass_path, cover_bands, W, H,
                       "[2:a]" if ambient_wav else "[0:a]", None if ambient_wav else speech_gate,

@@ -593,6 +593,69 @@ def test_short_version_kaggle(env, monkeypatch):
     snap("short_version_kaggle", env, run(env, _job(env, 137, long_mode="full"), fn="run_job"))
 
 
+def _reel_src(env, monkeypatch, teaser=True):
+    """Video 130 giây có nhãn bước (như test bản ngắn); teaser: AI thấy món đã xong ở giây 124,5."""
+    env.src = _video(os.path.join(env.tmp, "src", "long130.mp4"), dur=130)
+    env.segs = [(1.0 + 10 * k, 7.0 + 10 * k, t) for k, t in enumerate(
+        ["cho 500 gam thịt vào thau", "ướp với 2 muỗng nước mắm", "ôi thơm quá trời", "bắc chảo phi tỏi",
+         "cho thịt vào đảo đều", "thêm nước dừa kho lửa nhỏ", "nói chuyện chút xíu nha", "nêm lại cho vừa",
+         "rắc tiêu lên", "múc ra dĩa", "ăn với cơm nóng", "vậy là xong rồi"])]
+    env.cuts = []
+    env.recipe_ai = {"is_recipe": True, "dish": "Thịt kho", "servings": "",
+                     "ingredients": [{"name": "thịt", "qty": "500", "unit": "gam", "seg": 0},
+                                     {"name": "nước mắm", "qty": "2", "unit": "muỗng", "seg": 1}],
+                     "steps": [{"kind": "prep", "from": 0, "to": 1, "text": "Ướp 500 gam thịt với 2 muỗng nước mắm."},
+                               {"kind": "reaction", "from": 2, "to": 2, "text": ""},
+                               {"kind": "cook", "from": 3, "to": 5, "text": "Phi tỏi, cho thịt vào, thêm nước dừa kho."},
+                               {"kind": "wait", "from": 6, "to": 6, "text": ""},
+                               {"kind": "cook", "from": 7, "to": 8, "text": "Nêm lại, rắc tiêu."},
+                               {"kind": "plate", "from": 9, "to": 11, "text": "Múc ra dĩa."}], "tips": []}
+    if not teaser:
+        return
+    monkeypatch.setattr(config, "TEASER", "1")
+
+    async def best(*a, **k):
+        return {"t": 124.5, "score": 1.0, "n": 6, "ai": True, "finished": True, "opens_with_dish": False,
+                "teaser_ts": [124.5], "opens_at": -1.0}
+    monkeypatch.setattr(cover_mod, "best_moment", best)
+
+    async def near(*a):
+        return []
+    monkeypatch.setattr(scenes, "cuts_near", near)
+    monkeypatch.setattr(cover_mod, "opening_repeat_sync", lambda *a: (0.1, 0.0))
+
+
+def test_reel_botkeep(env, monkeypatch):
+    """⚡ Reel ngắn (1.23.0): video 130s -> CHỈ MỘT video ≤ 60 giây (kế hoạch "short"), đoạn mở đầu 2 cảnh (thao tác nấu
+    rồi món xong), lời kết của reel ở đoạn cuối, câu hỏi sau caption; không có «Bản ngắn» thứ hai."""
+    monkeypatch.setattr(config, "SHORT_VERSION", "on")
+    _reel_src(env, monkeypatch)
+    snap("reel_botkeep", env, run(env, _job(env, 140, long_mode="reel"), fn="run_job"))
+
+
+def test_reel_kaggle(env, monkeypatch):
+    """Reel dựng trên Kaggle: việc gửi đi mang kế hoạch "short" + đoạn mở đầu nhiều cảnh."""
+    kaggle_on(monkeypatch)
+    _reel_src(env, monkeypatch)
+    snap("reel_kaggle", env, run(env, _job(env, 141, long_mode="reel"), fn="run_job"))
+
+
+def test_reel_short_source(env, monkeypatch):
+    """Nguồn 8 giây đã ngắn hơn reel: dựng như video thường (không rút), vẫn có lời kết + câu hỏi của reel."""
+    snap("reel_short_source", env, run(env, _job(env, 142, long_mode="reel"), fn="run_job"))
+
+
+def test_reel_review_then_approved(env, monkeypatch):
+    """Duyệt kịch bản của reel: bản đã duyệt dùng lại đúng kế hoạch rút + đoạn mở đầu nhiều cảnh đã quyết."""
+    _reel_src(env, monkeypatch)
+    job = _job(env, 143, long_mode="reel", review=True)
+    first = run(env, job)
+    approved = review.approve_job(job, {})
+    approved.id = 144
+    second = run(env, approved)
+    snap("reel_review_then_approved", env, first, second)
+
+
 def test_style_review_then_approved_reuses_plan(env, monkeypatch):
     monkeypatch.setattr(config, "REMAKE_STYLE", "light")
     _style_src(env)
