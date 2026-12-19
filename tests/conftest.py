@@ -34,7 +34,8 @@ _OLD_DEFAULTS = {"BRAND_NAME": "0", "BRAND_TAGLINE": "0", "BRAND_CLOSE": "0", "B
                  "FRAMING_AUTO": "0", "TALK_ZOOM": "0",                             # 1.1.2: khung dọc theo nội dung (test riêng: test_framing.py)
                  "SFX_SEP": "0", "INTERP": "0", "VOICE_LEAD_TRIM": "0", "IMG_UPSCALE": "lanczos",  # 1.2.0 (test_sfx_sep.py, test_interp.py)
                  "HOOK_PICK": "0",                                  # 1.4.0: chọn câu hook (test riêng: test_hooks.py)
-                 "BRAND_ENDING": "card", "REMAKE_PACE": "normal"}   # 1.13.0: kết lặp + nhịp nhanh (test riêng: test_v1130.py)
+                 "BRAND_ENDING": "card", "REMAKE_PACE": "normal",   # 1.13.0: kết lặp + nhịp nhanh (test riêng: test_v1130.py)
+                 "VIENEU_LOCAL": "0"}     # 1.22.0: máy phát triển đã setup_vieneu vẫn chạy test như chưa cài (test_v1220.py)
 for _k, _v in _OLD_DEFAULTS.items():
     os.environ.setdefault(_k, _v)
 os.environ.setdefault("RM_BRAND_DIR", os.path.join(_TMP, "no_brand_kit"))   # không có logo / âm hiệu mặc định

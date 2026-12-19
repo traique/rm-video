@@ -225,6 +225,7 @@
       "TTS_PITCH",
       "TTS_PROVIDER",
       "TTS_RATE",
+      "VIENEU_LOCAL",
       "VIENEU_VOICE_FEMALE",
       "VIENEU_VOICE_MALE",
       "VOICE_BED",

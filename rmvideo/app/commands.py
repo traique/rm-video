@@ -583,6 +583,34 @@ async def _remove_offline(args: str, ctx: Ctx) -> str:
     return "🔧 " + ("\n".join(lines[-4:]) or "đã gỡ")
 
 
+@cmd("setup_vieneu", "🔧 Bảo trì", "Cài giọng VieNeu đọc ngay trên máy (~600MB), dùng khi Kaggle kẹt / lỗi")
+async def _setup_vieneu(args: str, ctx: Ctx) -> str:
+    import vieneu_local
+    return _background(ctx, "cài giọng VieNeu trên máy", vieneu_local.install)
+
+
+@cmd("remove_vieneu", "🔧 Bảo trì", "Gỡ giọng VieNeu trên máy")
+async def _remove_vieneu(args: str, ctx: Ctx) -> str:
+    import vieneu_local
+    lines: list[str] = []
+    vieneu_local.remove(lambda s: lines.append(str(s)))
+    return "🔧 " + ("\n".join(lines[-4:]) or "đã gỡ")
+
+
+@cmd("vieneu_test", "🔧 Bảo trì", "Đọc thử một câu bằng giọng VieNeu trên máy (báo thời gian + RAM)")
+async def _vieneu_test(args: str, ctx: Ctx) -> str:
+    import vieneu_local
+    if not vieneu_local.available():
+        return f"Giọng VieNeu trên máy: {vieneu_local.status()}. Gõ setup_vieneu để cài (~{vieneu_local.TOTAL_MB}MB)."
+
+    async def work(log: Callable[[str], None]) -> bool:
+        r = await vieneu_local.selftest(args.strip() or vieneu_local.TEST_LINE)
+        log(f"{r['secs']} giây giọng đọc trong {r['took']} giây (gồm nạp model), RAM đỉnh {r['peak_mb']}MB, "
+            f"{vieneu_local.threads()} luồng. Trạng thái: {vieneu_local.status()}.")
+        return True
+    return _background(ctx, "đọc thử giọng VieNeu trên máy", work)
+
+
 @cmd("setup_youtube", "🔧 Bảo trì", "Cài deno cho YouTube (~100MB)")
 async def _setup_youtube(args: str, ctx: Ctx) -> str:
     import potoken_setup

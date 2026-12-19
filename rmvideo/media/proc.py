@@ -25,6 +25,7 @@ import signal
 import subprocess
 import threading
 import time
+import weakref
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -176,6 +177,21 @@ def _unregister(rid: int) -> Callable[[], None] | None:
     with _LOCK:
         item = _LIVE.pop(rid, None)
     return item[1] if item else None
+
+
+# ---------------- việc ngốn RAM chạy lần lượt ----------------
+
+_HEAVY: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = weakref.WeakKeyDictionary()
+
+
+def heavy_lock() -> asyncio.Lock:
+    """Khoá chung cho việc ngốn hơn 1 GB RAM trên Botkeep (máy 2 GB): tách giọng gốc (~1,3 GB) và giọng VieNeu đọc trên
+    máy (~1,4 GB) chạy lần lượt, không chồng lên nhau. Mỗi vòng sự kiện một khoá (test chạy nhiều vòng)."""
+    loop = asyncio.get_running_loop()
+    lock = _HEAVY.get(loop)
+    if lock is None:
+        lock = _HEAVY[loop] = asyncio.Lock()
+    return lock
 
 
 # ---------------- bất đồng bộ ----------------

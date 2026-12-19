@@ -396,7 +396,13 @@ async def remove_voice(src: str, ambient_wav: str, timeout: float = 0, windows=N
     của model được trả lại ngay khi xong. False nếu thiếu RAM/lỗi -> caller dùng cách dự phòng.
     Kaggle GPU + VOICE_SEP_MODEL=auto: thử RoFormer trước, lỗi / quá ROF_TIMEOUT thì tách lại bằng Kim_Vocal_2.
     strip: bỏ nhạc gốc sau đó (strip_music); False khi tiếng nền không được dùng (phân tích video review chỉ cần giọng
-    sạch cho bóc lời — góp ý Codex PR #17)."""
+    sạch cho bóc lời — góp ý Codex PR #17).
+    1.22.0: giữ proc.heavy_lock() — không chạy chồng lên giọng VieNeu đang đọc trên máy (~1,4 GB), chờ nó xong."""
+    async with proc.heavy_lock():
+        return await _remove_voice(src, ambient_wav, timeout, windows, vocals_wav, strip)
+
+
+async def _remove_voice(src: str, ambient_wav: str, timeout: float, windows, vocals_wav: str, strip: bool) -> bool:
     free = free_mb()
     if free < NEED_MB:
         logging.warning("RAM trống %dMB < %dMB, bỏ qua tách giọng AI", free, NEED_MB)

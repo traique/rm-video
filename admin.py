@@ -23,7 +23,8 @@ from storage import disk_report
 
 CONSOLE_HELP = ("Lệnh console: help | status | health (kiểm tra dịch vụ ngoài ngay) | update_ytdlp (cập nhật yt-dlp, "
                 "tự quay lại bản cũ nếu hỏng) | setup_offline / remove_offline (gói offline ~185MB: tách giọng nhanh, "
-                "giọng Piper, dò chữ OCR) | setup_youtube / remove_youtube (deno cho YouTube, ~100MB) | "
+                "giọng Piper, dò chữ OCR) | setup_vieneu / remove_vieneu (giọng VieNeu đọc ngay trên máy ~600MB, dùng khi Kaggle "
+                "kẹt / lỗi) | vieneu_test (đọc thử, báo thời gian + RAM) | setup_youtube / remove_youtube (deno cho YouTube, ~100MB) | "
                 "setup_potoken (PO token cho YouTube, ~300MB) | remove_potoken | clean (dọn bộ nhớ đệm pip + cache) | "
                 "yt_test <link> | cancel <số job> | golden [run|baseline|compare] (bộ video mẫu, xem golden.py) | "
                 "auto (trạng thái tự động đăng Facebook) | auto_now (lấy video ngay) | auto_resume | fb_test (thử token Page) | "
@@ -38,7 +39,8 @@ CONSOLE_HELP = ("Lệnh console: help | status | health (kiểm tra dịch vụ 
                 "gõ được cả ở đây: youtube, youtube_test, tiktok, tiktok_test, tiktok_send, auto_link, auto_source, version…)")
 
 
-COMMANDS = ("help", "status", "health", "update_ytdlp", "setup_offline", "remove_offline", "setup_youtube",
+COMMANDS = ("help", "status", "health", "update_ytdlp", "setup_offline", "remove_offline", "setup_vieneu",
+            "remove_vieneu", "vieneu_test", "setup_youtube",
             "remove_youtube", "setup_potoken", "remove_potoken", "clean", "yt_test", "cancel", "golden", "auto",
             "auto_now", "auto_resume", "fb_test", "kaggle_test", "kaggle_check", "kids", "kids_now", "kids_setup",
             "kids_setup_status", "kids_bgm", "kids_fb_test", "kids_resume", "kids_tick", "kids_weekly", "kids_weekly_now",
@@ -105,9 +107,11 @@ async def console():
                              disk_report(), core_video.pot_status() or "chưa cài",
                              "có" if config.YTDLP_PROXY.strip() else "không",
                              "có" if config.YTDLP_COOKIES.strip() else "không")
-                logging.info("yt-dlp %s | luồng FFmpeg %d | gói offline: %s\nDịch vụ ngoài 24 giờ qua:\n%s",
+                import vieneu_local
+                logging.info("yt-dlp %s | luồng FFmpeg %d | gói offline: %s | giọng VieNeu trên máy: %s\n"
+                             "Dịch vụ ngoài 24 giờ qua:\n%s",
                              ytdlp_update.installed_version(), core_video.ffmpeg_threads(), offline.status(),
-                             metrics.summary(24))
+                             vieneu_local.status(), metrics.summary(24))
             elif low in ("health", "/health"):
                 spawn(monitor.tick(force=True))
             elif low in ("update_ytdlp", "update-ytdlp"):

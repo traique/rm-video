@@ -25,6 +25,8 @@ ENTRY = "kaggle_job"
 PACKAGE = "rmvideo"
 OPTIONAL = {
     "offline": "gói offline (sherpa-onnx, model Piper/Spleeter) không cài trên Kaggle; core_video bắt ImportError",
+    "vieneu_local": "giọng VieNeu bản Rust chỉ cài trên Botkeep (Kaggle đọc bằng GPU trong kaggle_job); tts_engine bắt "
+                    "ImportError",
 }
 DIRS = ("capcut_tts_api",)                          # gói đóng kèm: gửi cả thư mục (dữ liệu json + mã)
 ASSETS = ("assets/BeVietnamPro-ExtraBold.ttf",      # font chữ hook / tiêu đề + phụ đề cel
