@@ -114,3 +114,20 @@ def post_title(job: Job, title: str) -> str:
     """Chữ in lên màn hình 3 giây đầu + ảnh bìa: câu hook AI viết, không có thì dòng đầu bài đăng, cuối cùng tiêu đề
     gốc. (Trước đây biểu thức này lặp 4 lần trong pipeline.)"""
     return job.hook or (job.post.split("\n", 1)[0].replace("📌", "").strip() if job.post else title)
+
+
+KAGGLE_STAGES = (("pip", "cài thư viện"), ("download", "tải nguồn"), ("load_tts", "nạp giọng"), ("sep", "tách giọng gốc"))
+
+
+def kaggle_stages(tm: dict) -> str:
+    """Các khâu còn lại của phiên Kaggle cho ghi chú job (1.23.1), vd «, cài thư viện 48s, tải nguồn 30s»: biết phiên
+    chậm ở khâu nào mà không phải mở log. Khâu không có số / dưới 1 giây thì bỏ."""
+    out = ""
+    for k, label in KAGGLE_STAGES:
+        try:
+            v = float(tm.get(k) or 0)
+        except (TypeError, ValueError):
+            continue
+        if v >= 1:
+            out += f", {label} {v:.0f}s"
+    return out

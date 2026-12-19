@@ -48,6 +48,21 @@ def band_to_output(top: float, bottom: float) -> tuple[int, int]:
     return y0, max(2, y1 - y0)
 
 
+BLUR_DOWN = 4       # dải che chữ làm mờ ở cỡ 1/4 rồi phóng lại (1.23.1)
+
+
+def band_blur(W: int, h: int, r: int) -> str:
+    """Làm mờ mạnh một dải W x h. boxblur không chia luồng, chạy 4 lượt ngang + dọc trên từng điểm ảnh: đo 19/12/2026
+    (video thật 1080x1920, 4 lõi) một dải 207px ngốn 3,9 trên 25 giây lọc hình. Hình đã mờ thì không còn chi tiết nhỏ:
+    thu còn 1/4, làm mờ với bán kính 1/4 rồi phóng lại cho ra hình gần như y hệt (PSNR 55,6 dB trên dải), phần làm mờ
+    hết gần như 0 giây. Dải quá thấp (bán kính thu nhỏ < 2) thì làm ở cỡ thật như trước."""
+    w2, h2 = (W // BLUR_DOWN) & ~1, (h // BLUR_DOWN) & ~1
+    r2 = min(round(r / BLUR_DOWN), h2 // 4 - 1)         # như dưới: bán kính sắc độ phải ≤ h/4 - 1
+    if r2 < 2:
+        return f"boxblur={r}:4"
+    return f"scale={w2}:{h2}:flags=bilinear,boxblur={r2}:4,scale={W}:{h & ~1}:flags=bilinear"
+
+
 def _cover_filter(bands, W: int = 720, H: int = 1280) -> str:
     """Che từng dải chữ gốc: làm mờ mạnh + phủ tối 45% (nhìn như nền phụ đề, không lộ chữ cũ)."""
     out, k = "", H / 1280
@@ -55,7 +70,7 @@ def _cover_filter(bands, W: int = 720, H: int = 1280) -> str:
         y, h = band_to_output(top, bottom)
         y, h = int(y * k), int(h * k)
         r = max(1, min(int(20 * k), h // 4 - 1))        # boxblur: bán kính sắc độ (h/2 chiều cao) phải ≤ h/4 - 1
-        out += (f",split=2[cv{i}a][cv{i}b];[cv{i}b]crop={W}:{h}:0:{y},boxblur={r}:4[cv{i}bl];"
+        out += (f",split=2[cv{i}a][cv{i}b];[cv{i}b]crop={W}:{h}:0:{y},{band_blur(W, h, r)}[cv{i}bl];"
                 f"[cv{i}a][cv{i}bl]overlay=0:{y},drawbox=x=0:y={y}:w={W}:h={h}:color=black@0.45:t=fill")
     return out
 
@@ -357,13 +372,35 @@ def _teaser_shot(iv: int, dur: float, still: bool, fps: float, look: str, W: int
             f"trim=duration={dur:.3f}{label};")
 
 
+KEEP_PAD = 0.1            # giữ thêm chừng này giây hai đầu mỗi khúc (khử nhiễu theo thời gian có vài khung làm đà)
+KEEP_MERGE = 0.2          # hai quãng giữ cách nhau dưới chừng này thì gộp
+KEEP_MIN_SAVED = 0.1      # bỏ được dưới 10% số khung thì khỏi lọc (kế hoạch gần như giữ cả video)
+
+
+def keep_select(plan) -> str:
+    """Bộ lọc `select=...,` chỉ cho các khung nằm trong một khúc chính đi tiếp, "" nếu không đáng. Dùng ở look_mode «pre»:
+    ở đó khử nhiễu + màu chạy trên hình gốc TRƯỚC khi chia khúc, tức cả những khung sẽ bị cắt bỏ. ⚡ Reel rút video 130
+    giây còn 56 giây: hơn nửa số khung đi qua phần lọc đắt nhất rồi bị vứt (đo 19/12/2026, 1080x1920, 4 lõi, nguồn 30
+    giây giữ 14 khúc x 0,85 giây: lệnh dựng 22,2 → 18,5 giây; hình ra lệch bản cũ PSNR 55,7 dB — chỉ khác vài khung đầu
+    mỗi khúc, chỗ khử nhiễu theo thời gian lấy đà). select giữ nguyên mốc thời gian nên trim của từng khúc không đổi."""
+    wins: list[list[float]] = []
+    for a, b in sorted((max(0.0, p.a - KEEP_PAD), p.b + KEEP_PAD) for p in plan.pieces if p.role == "main"):
+        if wins and a <= wins[-1][1] + KEEP_MERGE:
+            wins[-1][1] = max(wins[-1][1], b)
+        else:
+            wins.append([a, b])
+    if not wins or sum(b - a for a, b in wins) > (1 - KEEP_MIN_SAVED) * wins[-1][1]:
+        return ""
+    return "select='" + "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in wins) + "',"
+
+
 def _plan_video(plan, mode: str, W: int, H: int, src_w: int, src_h: int, fps: float, side_inputs, lead) -> str:
     how = look_mode(plan, W, H, src_w, src_h)
     if how == "pre":
         return (edl.video_graph(plan, lambda z, ay=0.5: look_chain(mode, W, H, src_w, src_h, zoom=z, part="geo",
                                                                    anchor_y=ay), fps, W, H,
                                 side_inputs=side_inputs, lead=lead,
-                                src=f"[0:v]{look_chain(mode, W, H, src_w, src_h, part='pre')},")
+                                src=f"[0:v]{keep_select(plan)}{look_chain(mode, W, H, src_w, src_h, part='pre')},")
                 + "," + look_chain(mode, W, H, src_w, src_h, part="finish"))
     if how == "shared":
         return (edl.video_graph(plan, lambda z, ay=0.5: look_chain(mode, W, H, src_w, src_h, zoom=z, part="geo",

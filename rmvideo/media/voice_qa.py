@@ -19,6 +19,7 @@ import asyncio
 import logging
 import os
 import re
+import threading
 import time
 import unicodedata
 from collections import Counter
@@ -35,6 +36,7 @@ RETRIES = 2
 Listen = Callable[[str], str]                       # đường dẫn file giọng -> chữ nghe được
 Synth = Callable[[list, str], Awaitable[dict]]
 _W: dict[str, Any] = {}
+_W_LOCK = threading.Lock()
 
 
 def norm(text: str) -> str:
@@ -61,18 +63,19 @@ def score(ref: str, hyp: str) -> tuple[float, bool]:
 
 def _whisper() -> Any:
     """Model nghe lại, chỉ khi có GPU CUDA (CPU Kaggle: large-v3-turbo quá chậm -> bỏ kiểm). Không có thì None."""
-    if "m" not in _W:
-        _W["m"] = None
-        try:
-            import ctranslate2
-            if ctranslate2.get_cuda_device_count() > 0:
-                import asr_local
-                asr_local.preload_cuda()
-                from faster_whisper import WhisperModel
-                _W["m"] = WhisperModel(MODEL, device="cuda", compute_type="int8_float16")
-        except Exception as e:
-            logging.warning("Không nạp được Whisper nghe lại giọng (%s): bỏ bước kiểm giọng", str(e)[:200])
-    return _W["m"]
+    with _W_LOCK:          # 1.23.1: phiên Kaggle nạp sẵn ở luồng phụ; lời gọi tới trong lúc đang nạp phải đợi, không nhận None
+        if "m" not in _W:
+            _W["m"] = None
+            try:
+                import ctranslate2
+                if ctranslate2.get_cuda_device_count() > 0:
+                    import asr_local
+                    asr_local.preload_cuda()
+                    from faster_whisper import WhisperModel
+                    _W["m"] = WhisperModel(MODEL, device="cuda", compute_type="int8_float16")
+            except Exception as e:
+                logging.warning("Không nạp được Whisper nghe lại giọng (%s): bỏ bước kiểm giọng", str(e)[:200])
+        return _W["m"]
 
 
 def listen(path: str) -> str:

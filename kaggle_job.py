@@ -16,6 +16,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import urllib.request
@@ -96,13 +97,32 @@ async def fetch(ref: dict, tmp: str, name: str) -> str:
 # ---------------- giọng ----------------
 
 _VIENEU = {}
+_VIENEU_LOCK = threading.Lock()
 
 
 def _vieneu():
-    if "tts" not in _VIENEU:
-        from vieneu import Vieneu
-        _VIENEU["tts"] = Vieneu()           # có CUDA thì chạy GPU, không thì ONNX trên CPU
-    return _VIENEU["tts"]
+    with _VIENEU_LOCK:                      # luồng nạp sẵn (warm_voice) và luồng đọc cùng gọi: nạp đúng một lần
+        if "tts" not in _VIENEU:
+            t0 = time.time()
+            from vieneu import Vieneu
+            _VIENEU["tts"] = Vieneu()       # có CUDA thì chạy GPU, không thì ONNX trên CPU
+            _VIENEU["load_s"] = round(time.time() - t0, 1)
+        return _VIENEU["tts"]
+
+
+def warm_voice() -> None:
+    """Nạp sẵn model giọng VieNeu rồi Whisper nghe lại (tải về + đưa lên GPU), chạy ở luồng phụ TRONG LÚC phiên tải video
+    nguồn / tách giọng gốc (1.23.1). Trước đây nạp sau khi tải nguồn xong và chặn luôn vòng lặp: tải nguồn (đã đo 42–85
+    giây) rồi mới tới nạp giọng, tách giọng gốc lại đợi nạp giọng xong mới bắt đầu. Lỗi ở đây không làm hỏng việc: bước đọc
+    giọng tự nạp lại và báo lỗi thật."""
+    try:
+        import config
+        _vieneu()
+        if config.VOICE_QA != "0":
+            from rmvideo.media import voice_qa
+            voice_qa._whisper()
+    except Exception as e:
+        logging.warning("Nạp sẵn giọng lỗi (%s): bước đọc giọng sẽ tự nạp lại", str(e)[:200])
 
 
 def make_synth(spec: dict, ref_path: str | None):
@@ -114,10 +134,10 @@ def make_synth(spec: dict, ref_path: str | None):
     voice = spec.get("voice") or {}
     engine = voice.get("engine") or "vieneu"
     if engine == "vieneu":
-        tts = _vieneu()
         name = voice.get("name") or "Mỹ Duyên"
 
         def run(items, tmp):
+            tts = _vieneu()                 # nạp ở lần đọc đầu (luồng phụ), thường đã nạp sẵn xong (warm_voice)
             items = [(it[0], it[1], (it[2] if len(it) > 2 and it[2] else name)) for it in items]
             out = {}
             groups: dict[str, list] = {}
@@ -432,6 +452,9 @@ async def run_one(spec: dict, tmp: str) -> dict:
                                       recent=spec.get("recent") or [])
         return {"ok": True, "video": out, "plan": plan,
                 "timings": {"download": dl, "render": round(time.time() - t1, 1)}}
+    warm = None
+    if kind == "remake" and ((spec.get("voice") or {}).get("engine") or "vieneu") == "vieneu":
+        warm = asyncio.create_task(asyncio.to_thread(warm_voice))      # giữ tham chiếu tới hết hàm
     inp = await fetch(spec["src"], tmp, "src")
     dl = round(time.time() - t0, 1)
     if kind == "bed":
@@ -450,10 +473,10 @@ async def run_one(spec: dict, tmp: str) -> dict:
         ref = os.path.join(tmp, "ref" + (spec.get("ref_ext") or ".mp3"))
         with open(ref, "wb") as f:
             f.write(base64.b64decode(spec["ref_b64"]))
-    t1 = time.time()
     synth = make_synth(spec, ref)
-    load = round(time.time() - t1, 1)
     res = await produce(spec, inp, tmp, synth)
+    del warm
+    load = _VIENEU.pop("load_s", 0.0)            # giây nạp model giọng (0 = việc trước trong phiên đã nạp / giọng mạng)
     from rmvideo.media import voice_qa
     qa, bad = voice_qa.report(synth)
     res["timings"] = {"download": dl, "load_tts": load, **res["timings"], **qa}
@@ -486,6 +509,9 @@ def main(spec: dict, out_dir: str = "/kaggle/working"):
         try:
             res = asyncio.run(run_one(sp, f"{JOB_TMP}{tag or '_0'}"))
             res.setdefault("token", sp.get("token", ""))     # Botkeep đối chiếu: kết quả đúng của việc này
+            pip = float(os.environ.pop("RM_PIP_S", 0) or 0)  # giây cài thư viện đầu phiên: ghi vào việc đầu (1.23.1)
+            if pip and isinstance(res.get("timings"), dict):
+                res["timings"]["pip"] = pip
             if res.get("video"):
                 shutil.move(res.pop("video"), os.path.join(out_dir, f"output{tag}.mp4"))   # /tmp và /kaggle/working khác ổ
             for name, path in (res.pop("files", None) or {}).items():
