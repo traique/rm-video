@@ -5,6 +5,40 @@ Kiểm tra: `ruff check .`, `mypy` sạch, `pytest -q` (hơn 900 test, Python 3.
 3.11–3.12 vẫn chạy được nhưng không còn được kiểm). Đã chạy trọn job với dịch vụ thật (Gemini bóc lời + viết kịch bản,
 edge-tts, tách giọng, render) và các model offline thật.
 
+## 1.22.0 — Kaggle kẹt: remake vẫn đọc giọng VieNeu, ngay trên Botkeep (19/12/2026)
+
+- Lệnh mới `setup_vieneu` (console hoặc nhắn bot): cài giọng VieNeu chạy ngay trên máy Botkeep, ~600MB ổ đĩa. Từ đó
+  remake giọng VieNeu mà Kaggle không dùng được (kẹt hàng chờ, hết giờ GPU, lỗi giữa chừng) vẫn đọc đúng giọng Mỹ Duyên /
+  Adam… thay vì đổi sang giọng edge. Chưa gõ lệnh thì mọi thứ như cũ.
+- Đọc chậm hơn Kaggle: khoảng 1 giây máy cho mỗi giây giọng, và xếp hàng sau bước tách giọng gốc, nên job dài thêm
+  1–1,5 phút. RAM lúc đọc ~1,3–1,4GB; bot tự canh, không đủ RAM thì đoạn đó đọc bằng giọng edge và ghi chú rõ.
+- Lệnh `vieneu_test` đọc thử một câu, báo thời gian và RAM đỉnh; `remove_vieneu` gỡ. Cài đặt mới «Giọng VieNeu đọc ngay
+  trên Botkeep khi Kaggle kẹt / lỗi» (`VIENEU_LOCAL`, mặc định bật) để tắt mà không gỡ.
+- Không dùng được cho giọng nhân bản, truyện bé và hoạt hình cel (hai kênh sau vẫn cần Kaggle để vẽ hình).
+
+Vì sao: từ 05/12 hàng chờ chạy nền của Kaggle hay đứng (xem 1.21.0); mỗi lần vậy video bếp đổi giọng giữa kênh. Model
+VieNeu-TTS v3 Turbo có bản Rust + ONNX Runtime CPU (https://github.com/vuisme/VieNeu-TTS-Rust, Apache-2.0) không cần
+Python / PyTorch. Đo trên máy phát triển (Xeon 2,3GHz, giọng Mỹ Duyên, 5 câu = 30 giây giọng): 1 lõi 35 giây, 2 lõi 26
+giây; RAM 1,2GB ở đoạn đầu, lên 1,26–1,39GB sau vài đoạn rồi đứng yên suốt phiên 150 giây giọng. CHƯA đo trên máy Botkeep thật và chưa có người nghe so với bản Kaggle:
+`setup_vieneu` in số đo thật lúc cài.
+
+Thay đổi:
+- `vieneu_local.py` (mới): cài / gỡ (tải từ HuggingFace + GitHub của dự án gốc, link ghim theo commit, kiểm SHA-256, tải
+  tiếp phần dở), một tiến trình `vieneu worker` nói JSON từng dòng sống trong `session()` cho cả lô đoạn, cắt đoạn dài hơn
+  550 ký tự theo câu rồi nối, canh RAM (`RSS_CAP_MB` 1550) và RAM trống trước khi bật (`NEED_MB` 1450), thử lại một lần khi
+  tiến trình chết, huỷ job thì giết tiến trình.
+- Ba điều đo được quyết định cách chạy: (1) giải mã cả đoạn thì câu 55 chữ ngốn 2,45GB, phải dùng `stream`; (2) thiếu
+  `codec_browser_onnx_meta.json` thì bản Rust lặng lẽ rơi về giải mã cả đoạn (2,2GB), nên file này là bắt buộc; (3) bản
+  phát hành Linux của dự án gốc đòi glibc 2.43, nên bot dùng bản tự biên dịch cho glibc 2.28 (`scripts/build_vieneu.sh`,
+  `vendor/`, 3,4MB nén; không nằm trong zip Botkeep, `setup_vieneu` tải riêng).
+- `proc.heavy_lock()`: tách giọng gốc (`vocal_sep.remove_voice`, `offline.remove_voice_fast`) và tiến trình đọc VieNeu giữ
+  chung một khoá, không chồng RAM lên nhau.
+- `tts_engine.synth_clip_ex`: giọng `vieneu:<tên>` đọc trên máy trước, lỗi mới rơi về edge; cache giọng theo nguồn
+  `vieneu_local`. `Remake.choose_backend` đặt tốc độ viết lời theo giọng VieNeu cả khi làm trên Botkeep; `Remake.synth` mở
+  một phiên cho cả lô và đếm đoạn phải đọc bằng edge để ghi chú.
+- Không gửi `vieneu_local` lên Kaggle (`kaggle_bundle.OPTIONAL`). Lệnh `status` in thêm trạng thái giọng VieNeu trên máy.
+- Test: `tests/test_v1220.py` (19 ca, tiến trình đọc giả cùng giao thức; file trong `vendor/` khớp SHA-256 đã ghim).
+
 ## 1.21.0 — Kaggle kẹt: hoạt hình cel gửi link notebook để bấm Run All, truyện bé nghỉ một ngày rồi thử lại (07/12/2026)
 
 - 🎞️ Hoạt hình cel: Kaggle không cấp máy chạy nền thì bot viết sẵn 3 truyện, lưu notebook lên Kaggle (không chạy) và gửi

@@ -29,6 +29,7 @@ MAIN = "ccr-0f4ff082-rshcy5"                   # nhánh chính
 BRANCH = "botkeep"                             # nhánh mã chạy bot
 ZIP_NAME = "rm-video-botkeep.zip"
 SKIP = ("tests/", "docs/", ".github/", "scripts/", "lora/",
+        "vendor/",                        # file chạy vieneu nén 3,4 MB: lệnh setup_vieneu tải riêng (zip chỉ được 4 MB)
         "assets/DejaVuSans-Bold.ttf",     # font chỉ test dùng (696KB): bỏ cho gói nhẹ, Botkeep quét kịp (24/11)
         "README.md", "golden/README.md", "golden/manifest.example.json", "brand/bep_dong_du/README.md",
         "brand/bep_dong_du/TRANG_FACEBOOK.md", "brand/bep_dong_du/fb_avatar.jpg", "brand/bep_dong_du/fb_cover.jpg",

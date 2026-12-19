@@ -53,7 +53,7 @@ _ENV = {k: os.environ.get(k, d) for k, d in EDITABLE.items()}
 # tên, gõ sai tên cài đặt báo lỗi ngay. Danh sách phải khớp schema (tests/test_settings_schema.py kiểm).
 GEMINI_API_KEY: str; GEMINI_MODEL: str; GEMINI_FALLBACK_MODELS: str; OPENROUTER_API_KEY: str; OPENROUTER_MODEL: str; GROQ_API_KEY: str
 GROQ_WHISPER_MODEL: str; GEMINI_ASR_MODEL: str; ASR_ORDER: str; ASR_VOCAB: str; YTDLP_COOKIES: str; YTDLP_PROXY: str
-TTS_RATE: str; TTS_PITCH: str; TTS_PROVIDER: str; VIENEU_VOICE_FEMALE: str; VIENEU_VOICE_MALE: str; KAGGLE_USE: str
+TTS_RATE: str; TTS_PITCH: str; TTS_PROVIDER: str; VIENEU_VOICE_FEMALE: str; VIENEU_VOICE_MALE: str; VIENEU_LOCAL: str; KAGGLE_USE: str
 KAGGLE_ANALYZE: str; KAGGLE_ASR: str; VOICE_SEP_MODEL: str; KAGGLE_USERNAME: str; KAGGLE_API_TOKEN: str; CAPCUT_VOICE_FEMALE: str
 CAPCUT_VOICE_MALE: str; VOICE_SEPARATION: str; VOICE_HUMANIZE: str; SPEECH_STYLE: str; PUBLIC_URL: str
 BRAND_NAME: str; BRAND_LOGO: str; BRAND_INTRO: str; SUB_STYLE: str; SUBS: str; COVER: str; TEXT_DETECT: str; TEXT_INPAINT: str; FRAMING_AUTO: str; TALK_ZOOM: str

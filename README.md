@@ -48,7 +48,8 @@ Manager** của Botkeep, theo thứ tự (an toàn trước):
 1. `.cache/` — bộ nhớ đệm pip, xoá thoải mái (thường 150–300MB).
 2. `cache/`, `work/` — tạo lại được.
 3. `outputs/` — video kết quả cũ (tải về trước nếu cần).
-4. Gói tuỳ chọn không dùng tới: `models/` (gói offline ~185MB, cài lại bằng `setup_offline`), `tools/` (Node + PO token
+4. Gói tuỳ chọn không dùng tới: `models/` (gói offline ~185MB, cài lại bằng `setup_offline`; giọng VieNeu trên máy
+   ~600MB ở `models/vieneu/`, cài lại bằng `setup_vieneu`), `tools/` (Node + PO token
    ~300MB và deno ~100MB, cài lại bằng `setup_potoken` / `setup_youtube`), `potoken/`.
 Đừng xoá `jobs.db` (kèm `jobs.db-wal`, `jobs.db-shm` từ bản 41), `settings.json`, `.session_key`, `assets/logo.png`. Bot chạy lại được thì gõ `status` xem thư mục
 nào chiếm chỗ, `clean` để xoá bộ nhớ đệm pip + cache; lúc khởi động bot tự cảnh báo khi ổ còn < 400MB.
@@ -155,8 +156,9 @@ Generate New Token), điền `KAGGLE_API_TOKEN` trong Cài đặt (tên tài kho
 - Đo thật (Kaggle T4): đọc 21 câu ~3-8 giây, dựng 60 giây 1080p ~2 phút (Botkeep ~19 phút), tách giọng gốc 60 giây
   ~1 phút; mỗi lần chạy thêm ~2 phút khởi động (cài thư viện, nạp model).
 - Hết giờ GPU tuần đó thì tự chạy CPU trên Kaggle (giọng đọc ~1x thời gian thực, không tốn giờ GPU).
-- Kaggle lỗi / chưa cài / video tải lên từ máy (Kaggle cần link để tự tải) -> làm trên Botkeep bằng giọng edge đúng
-  giới tính (Hoài My / Nam Minh), có ghi chú trong kết quả.
+- Kaggle lỗi / chưa cài / video tải lên từ máy (Kaggle cần link để tự tải) -> làm trên Botkeep. Đã cài **giọng VieNeu
+  trên máy** (mục dưới) thì vẫn đúng giọng VieNeu; chưa cài thì đọc bằng giọng edge đúng giới tính (Hoài My / Nam Minh).
+  Cả hai đều có ghi chú trong kết quả.
 - Số được đọc kiểu miền Nam ("100g" -> "một trăm gam", "1/3" -> "một phần ba", "1500" -> "một ngàn năm trăm").
 - Mỹ Duyên đọc ~3.1 chữ/giây (Adam 4.15): AI tự viết lời ngắn hơn cho vừa khung hình.
 - Giọng nhân bản: tải đoạn giọng mẫu 3-15 giây trong Cài đặt rồi chọn `clone` ở `VIENEU_VOICE_FEMALE/MALE`. Chỉ dùng
@@ -170,6 +172,28 @@ Generate New Token), điền `KAGGLE_API_TOKEN` trong Cài đặt (tên tài kho
   làm trên Botkeep như cũ. Có link tạm thì Kaggle ưu tiên tải bản Botkeep (đúng file đã bóc lời / đo beat).
 - Kaggle là nền tảng cho khoa học dữ liệu; dùng làm máy chạy cho kênh nội dung có thể bị xem là lạm dụng -> bot luôn
   có đường lùi về Botkeep. Chi tiết, số đo: `docs/KAGGLE_PLAN.md`.
+
+## 🎙 Giọng VieNeu đọc ngay trên Botkeep khi Kaggle kẹt (1.22.0, tuỳ chọn)
+
+Gõ `setup_vieneu` vào console (hoặc nhắn bot): bot tải ~600MB (model VieNeu-TTS v3 Turbo dạng ONNX, từ điển phiên âm, ONNX
+Runtime CPU và file chạy [VieNeu-TTS-Rust](https://github.com/vuisme/VieNeu-TTS-Rust), Apache-2.0), kiểm SHA-256 từng
+file, rồi đọc thử một câu và báo thời gian + RAM đỉnh. Mạng rớt giữa chừng thì gõ lại, bot tải tiếp phần còn thiếu. Gỡ:
+`remove_vieneu`. Thử lại bất cứ lúc nào: `vieneu_test` (thêm câu muốn đọc phía sau cũng được).
+
+- **Khi nào dùng**: remake giọng VieNeu mà Kaggle không dùng được (kẹt hàng chờ, hết giờ GPU, đang nghỉ, lỗi giữa chừng,
+  video tải lên từ máy không có `PUBLIC_URL`). Trước 1.22.0 lúc đó video đổi sang giọng edge; giờ vẫn là Mỹ Duyên / Adam…
+  và lời vẫn được viết theo tốc độ của giọng đó. Kaggle chạy được thì vẫn ưu tiên Kaggle (nhanh hơn, có Whisper nghe lại).
+- **Tốc độ** (đo 19/12/2026, Xeon 2,3GHz): 2 lõi đọc 31 giây giọng trong 30 giây, 1 lõi ~1,15 giây máy / giây giọng. Các
+  đoạn đọc lần lượt trong MỘT tiến trình (nạp model một lần), xong lô là tiến trình dừng để trả RAM cho bước dựng hình.
+- **RAM**: đỉnh ~1,3–1,4GB (máy Botkeep 2GB). Bot chỉ bật khi RAM trống ≥ 1,45GB và không chạy cùng lúc với tách giọng gốc
+  (~1,3GB): hai việc xếp hàng, nên job dài thêm khoảng 1–1,5 phút. Tiến trình đọc vượt 1,55GB thì bị dừng ngay, đoạn đó
+  đọc bằng giọng edge (ghi chú cuối job nói rõ mấy đoạn).
+- **Không có ở đường này**: giọng nhân bản (`clone`), và bước Whisper nghe lại từng câu (`VOICE_QA`, cần GPU Kaggle).
+  Truyện bé và hoạt hình cel vẫn cần Kaggle để vẽ hình nên không dùng đường này.
+- Tắt mà không gỡ: `VIENEU_LOCAL=0` trong Cài đặt. Cần Linux x86_64 với glibc ≥ 2.28 (Debian 10+ / Ubuntu 18.10+); máy
+  không hợp thì `setup_vieneu` báo ngay lý do và không tải gì.
+- File chạy do bot tự biên dịch từ mã nguồn dự án gốc (bản phát hành của họ đòi glibc 2.43, Botkeep không có), lưu ở
+  `vendor/` trên nhánh chính; cách dựng lại: `scripts/build_vieneu.sh`.
 
 ## Giọng đọc edge-tts / CapCut
 

@@ -158,6 +158,7 @@ class Remake:
         self.tz: dict | None = None         # đoạn mở đầu {"a", "dur", "still", "t"}
         self.hook_pre: dict | None = None   # câu hook chọn trước đoạn mở đầu (hooks.choose, 1.4.1)
         self.remote = False
+        self.vn_ok = self.vn_bad = 0                      # đoạn giọng VieNeu đọc trên Botkeep: được / phải đọc bằng edge
         self.amb_task: asyncio.Task | None = None
         self.pre_cover: asyncio.Task | None = None       # ảnh bìa bắt đầu trong lúc chờ Kaggle
         self.target = 0
@@ -684,9 +685,13 @@ class Remake:
         job = self.job
         why_local = "chạy trên Botkeep theo yêu cầu" if self.local_only else kaggle_worker.usable(job, self.inp)
         self.remote = not why_local
-        prompt_engine.set_voice_rate(kaggle_worker.words_per_sec(job.voice) if self.remote else None)
+        # 1.22.0: máy đã cài VieNeu (setup_vieneu) thì Kaggle không dùng được / lỗi giữa chừng vẫn đọc đúng giọng VieNeu
+        # ngay trên Botkeep -> lời viết theo tốc độ giọng VieNeu ở cả hai đường (Mỹ Duyên 3,1 chữ/giây, edge 3,6)
+        on_box = tts_engine.vieneu_on_box(job.voice)
+        prompt_engine.set_voice_rate(kaggle_worker.words_per_sec(job.voice) if self.remote or on_box else None)
         if kaggle_worker.voice_name(job.voice) and why_local:
-            job.note(f"ℹ️ Giọng VieNeu chưa dùng được ({why_local}): đọc bằng giọng edge. ")
+            job.note(f"ℹ️ Kaggle chưa dùng được ({why_local}): giọng VieNeu đọc ngay trên Botkeep. " if on_box else
+                     f"ℹ️ Giọng VieNeu chưa dùng được ({why_local}): đọc bằng giọng edge. ")
         if not self.remote:
             self.local_ambient()
 
@@ -914,6 +919,10 @@ class Remake:
         await self.finish_cover(cover_task)
         job.final_segments = common.final_timeline(segs_t, res.plan, self.out_dur)
         job.note(common.voice_report(segs_t, res.plan, self.content_end))
+        if self.vn_ok or self.vn_bad:
+            job.note(f"ℹ️ Giọng VieNeu {kaggle_worker.voice_name(job.voice)} đọc ngay trên Botkeep"
+                     + (f"; {self.vn_bad} đoạn lỗi phải đọc bằng giọng edge" if self.vn_bad else "") + ". ")
+            self.vn_ok = self.vn_bad = 0
         if job.mode == Mode.COOK:
             job.note("ℹ️ Đã tách bỏ giọng gốc bằng AI. " if res.ambient else
                      f"ℹ️ Không tách giọng AI ({sep.why}): tắt tiếng nền lúc người gốc nói. " if sep.why else
@@ -1135,7 +1144,9 @@ class Remake:
             await t
 
     async def synth(self, segs_t: list, items: list, tmp_dir: str) -> dict:
-        """Đọc giọng trên Botkeep: tối đa 3 đoạn song song, đoạn không đổi lấy từ cache; một đoạn lỗi thì huỷ cả lô."""
+        """Đọc giọng trên Botkeep: tối đa 3 đoạn song song, đoạn không đổi lấy từ cache; một đoạn lỗi thì huỷ cả lô.
+        Giọng VieNeu đọc trên máy (1.22.0): một tiến trình đọc lần lượt, nạp model MỘT lần cho cả lô rồi dừng ngay khi lô
+        xong để trả ~1,4 GB RAM cho bước dựng hình."""
         sem = asyncio.Semaphore(3)
 
         async def one(k: int, text: str):
@@ -1143,7 +1154,17 @@ class Remake:
             async with sem:
                 w = await tts_engine.synth_clip_cached(text, self.job.voice, p)
             return k, {"path": p, "words": w}
-        return dict(await common.gather_all([one(k, t) for k, t in items]))
+        local = tts_engine._vieneu_local(self.job.voice)
+        if local is None:
+            return dict(await common.gather_all([one(k, t) for k, t in items]))
+        self.job.step = f"Giọng VieNeu đọc {len(items)} đoạn trên Botkeep (lần lượt, ~1 giây máy / giây giọng)"
+        ok0, bad0 = local.counts()
+        try:
+            async with local.session():
+                return dict(await common.gather_all([one(k, t) for k, t in items]))
+        finally:
+            ok1, bad1 = local.counts()
+            self.vn_ok, self.vn_bad = self.vn_ok + ok1 - ok0, self.vn_bad + bad1 - bad0
 
     async def shorten(self, segs_t: list, idx: list, durs: list) -> list:
         """AI rút gọn các đoạn idx (nguyên câu, không mất nguyên liệu/con số). Trả chỉ số đoạn đã đổi."""

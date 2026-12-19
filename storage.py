@@ -71,7 +71,7 @@ def warn_low_disk(log=logging.warning):
     if free < LOW_DISK_MB:
         log(f"Ổ bot chỉ còn {free}MB trống (lần cài/cập nhật thư viện sau có thể lỗi 'No space left on device'). "
             f"{disk_report()}. Gõ  clean  để xoá bộ nhớ đệm pip + cache; cần thêm thì xoá video cũ trong outputs/, "
-            "gỡ gói không dùng: remove_offline, remove_potoken, remove_youtube.")
+            "gỡ gói không dùng: remove_offline, remove_vieneu, remove_potoken, remove_youtube.")
     return free
 
 

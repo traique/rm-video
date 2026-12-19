@@ -212,9 +212,10 @@ async def remove_voice_fast(src: str, out_wav: str, windows=None, timeout: float
     if not spleeter_available():
         return False
     try:
-        async with proc.spawn([sys.executable, os.path.abspath(__file__), "sep", src, out_wav, json.dumps(windows)],
-                              stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE) as p:
-            _, err = await asyncio.wait_for(p.communicate(), timeout)
+        async with proc.heavy_lock():              # không chạy chồng lên giọng VieNeu đang đọc trên máy (1.22.0)
+            async with proc.spawn([sys.executable, os.path.abspath(__file__), "sep", src, out_wav, json.dumps(windows)],
+                                  stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE) as p:
+                _, err = await asyncio.wait_for(p.communicate(), timeout)
     except asyncio.TimeoutError:
         logging.warning("Tách giọng nhanh quá %ss, bỏ qua", timeout)
         return False

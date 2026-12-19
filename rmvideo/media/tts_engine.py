@@ -1,4 +1,5 @@
-"""Đọc giọng: edge-tts (mốc từng từ) / CapCut / Piper offline, dự phòng chéo đúng giới tính, cache theo chữ + giọng + tốc độ.
+"""Đọc giọng: edge-tts (mốc từng từ) / CapCut / Piper offline / VieNeu trên máy (1.22.0), dự phòng chéo đúng giới tính,
+cache theo chữ + giọng + tốc độ.
 
 Tách từ core_video.py (Phase 6); core_video.py còn là mặt tiền tương thích."""
 import asyncio
@@ -38,6 +39,23 @@ def _edge_fallback_voice(voice: str) -> str:
     if (voice or "").startswith("vieneu:"):
         return config.VOICE_MALE if _vieneu_male(voice) else config.VOICE_FEMALE
     return config.VOICE_MALE if ("male" in voice and "female" not in voice) else config.VOICE_FEMALE
+
+
+def _vieneu_local(voice: str):
+    """Module vieneu_local nếu giọng `vieneu:<tên>` đọc được ngay trên máy này (đã setup_vieneu, chưa tắt), không thì None.
+    Không gửi lên Kaggle (kaggle_bundle.OPTIONAL): ở đó giọng VieNeu đọc bằng GPU trong kaggle_job."""
+    if not (voice or "").startswith(voices.PREFIX):
+        return None
+    try:
+        import vieneu_local
+    except ImportError:
+        return None
+    return vieneu_local if vieneu_local.can_read(voice) else None
+
+
+def vieneu_on_box(voice: str) -> bool:
+    """Giọng VieNeu này sẽ được đọc ngay trên máy (không cần Kaggle)?"""
+    return _vieneu_local(voice) is not None
 
 
 async def tts(text: str, mp3_path: str, voice: str, ass_path: str | None = None,
@@ -111,11 +129,25 @@ async def _tts_edge(text: str, mp3_path: str, voice: str, ass_path: str | None,
 
 
 async def synth_clip_ex(text: str, voice: str, path: str) -> tuple:
-    """TTS 1 đoạn. Trả (mốc từ hoặc None, provider đã đọc: capcut | edge | piper). CapCut/Piper không có mốc từ:
+    """TTS 1 đoạn. Trả (mốc từ hoặc None, provider đã đọc: vieneu_local | capcut | edge | piper). Giọng `vieneu:<tên>` mà
+    máy đã cài VieNeu (setup_vieneu) thì đọc ngay tại đây, lỗi mới rơi về edge. VieNeu/CapCut/Piper không có mốc từ:
     phụ đề rải theo âm tiết. Số / đơn vị đổi sang chữ trước (vi_text.normalize, như giọng VieNeu trên Kaggle): edge-tts /
     CapCut tự đọc «50g» thành «năm mươi g» (phản hồi 21/11: video phải đọc dự phòng trên Botkeep nói «50 g»)."""
     import vi_text
     text = vi_text.normalize(text)
+    local = _vieneu_local(voice)
+    local_failed = False
+    if local is not None:
+        try:
+            await local.speak(text, voices.voice_name(voice), path)
+            metrics.record("tts", "vieneu_local")
+            return None, "vieneu_local"
+        except FileNotFoundError:          # thư mục tạm đã bị xoá (job đã dừng)
+            raise
+        except Exception as e:
+            local_failed = True
+            metrics.record("tts", "vieneu_local", ok=False, detail=str(e))
+            logging.warning("VieNeu trên máy lỗi đoạn (%s), dùng edge-tts", str(e)[:160])
     capcut = config.TTS_PROVIDER == "capcut" and voice not in _EDGE_VOICES
     if capcut:
         try:
@@ -127,7 +159,7 @@ async def synth_clip_ex(text: str, voice: str, path: str) -> tuple:
             metrics.record("tts", "capcut", ok=False, detail=str(e))
             logging.warning("CapCut lỗi đoạn (%s), dùng edge-tts", str(e)[:100])
     try:
-        return await _edge_words(text, path, _edge_fallback_voice(voice), fallback=capcut), "edge"
+        return await _edge_words(text, path, _edge_fallback_voice(voice), fallback=capcut or local_failed), "edge"
     except FileNotFoundError:
         raise
     except Exception as e:
@@ -167,7 +199,8 @@ async def synth_clip_cached(text: str, voice: str, path: str):
     """synth_clip có cache: cùng chữ + giọng + tốc độ + cao độ thì dùng lại file cũ (render lại sau khi duyệt
     chỉ đọc lại các đoạn đã sửa). Chỉ cache khi provider CHÍNH đọc được: đoạn rơi về edge-tts vì CapCut lỗi
     sẽ được đọc lại bằng CapCut ở lần sau, không bị kẹt giọng dự phòng."""
-    primary = "capcut" if (config.TTS_PROVIDER == "capcut" and voice not in _EDGE_VOICES) else "edge"
+    primary = ("vieneu_local" if vieneu_on_box(voice) else
+               "capcut" if (config.TTS_PROVIDER == "capcut" and voice not in _EDGE_VOICES) else "edge")
     tune = (config.TTS_RATE, config.TTS_PITCH) if primary == "edge" else ()
     k = cache.key("tts", primary, voice, tune, text)
     hit, meta = cache.get("tts", k, ".mp3"), cache.get_json("tts", k)
