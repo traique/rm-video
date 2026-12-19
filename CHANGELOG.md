@@ -26,7 +26,8 @@ Thay đổi:
 - `vieneu_local.py` (mới): cài / gỡ (tải từ HuggingFace + GitHub của dự án gốc, link ghim theo commit, kiểm SHA-256, tải
   tiếp phần dở), một tiến trình `vieneu worker` nói JSON từng dòng sống trong `session()` cho cả lô đoạn, cắt đoạn dài hơn
   550 ký tự theo câu rồi nối, canh RAM (`RSS_CAP_MB` 1550) và RAM trống trước khi bật (`NEED_MB` 1450), thử lại một lần khi
-  tiến trình chết, huỷ job thì giết tiến trình.
+  tiến trình chết, huỷ job thì giết tiến trình. Thiếu / vượt RAM ở một đoạn thì các đoạn còn lại của lô đọc bằng edge luôn
+  (không nạp lại model rồi lại vượt); kết nối tải đóng sớm thì giữ phần đã tải để tải tiếp (góp ý Codex PR #58).
 - Ba điều đo được quyết định cách chạy: (1) giải mã cả đoạn thì câu 55 chữ ngốn 2,45GB, phải dùng `stream`; (2) thiếu
   `codec_browser_onnx_meta.json` thì bản Rust lặng lẽ rơi về giải mã cả đoạn (2,2GB), nên file này là bắt buộc; (3) bản
   phát hành Linux của dự án gốc đòi glibc 2.43, nên bot dùng bản tự biên dịch cho glibc 2.28 (`scripts/build_vieneu.sh`,
@@ -37,7 +38,7 @@ Thay đổi:
   `vieneu_local`. `Remake.choose_backend` đặt tốc độ viết lời theo giọng VieNeu cả khi làm trên Botkeep; `Remake.synth` mở
   một phiên cho cả lô và đếm đoạn phải đọc bằng edge để ghi chú.
 - Không gửi `vieneu_local` lên Kaggle (`kaggle_bundle.OPTIONAL`). Lệnh `status` in thêm trạng thái giọng VieNeu trên máy.
-- Test: `tests/test_v1220.py` (19 ca, tiến trình đọc giả cùng giao thức; file trong `vendor/` khớp SHA-256 đã ghim).
+- Test: `tests/test_v1220.py` (22 ca, tiến trình đọc giả cùng giao thức; file trong `vendor/` khớp SHA-256 đã ghim).
 
 ## 1.21.0 — Kaggle kẹt: hoạt hình cel gửi link notebook để bấm Run All, truyện bé nghỉ một ngày rồi thử lại (07/12/2026)
 

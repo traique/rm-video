@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import http.client
 import json
 import logging
 import lzma
@@ -118,6 +119,10 @@ class Fatal(RuntimeError):
     """Lỗi đọc lại cũng vậy (giọng lạ, chưa cài, thiếu RAM): không thử lần hai."""
 
 
+class RamError(Fatal):
+    """Thiếu RAM / vượt trần RAM: các đoạn còn lại của lô đọc bằng giọng dự phòng luôn, không bật lại tiến trình."""
+
+
 # ---------------- có dùng được không ----------------
 
 def unsupported() -> str:
@@ -194,6 +199,9 @@ class _State:
         self.peak_mb = 0                     # RAM đỉnh của phiên gần nhất (lệnh vieneu_test / log)
         self.n = 0
         self.ok = self.failed = 0            # số đoạn đọc được / lỗi hẳn (caller đọc bằng giọng dự phòng)
+        # lý do tắt đọc trên máy cho tới hết phiên (thiếu / vượt RAM): mỗi đoạn sau bật lại tiến trình cũng sẽ vượt, chỉ
+        # tốn thời gian nạp model (góp ý Codex PR #58). Xoá khi phiên kết thúc: lô sau thử lại.
+        self.off_why = ""
 
 
 _STATES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _State] = weakref.WeakKeyDictionary()
@@ -240,7 +248,7 @@ async def _start(st: _State) -> _Worker:
     try:
         free = _free_mb()
         if free < NEED_MB:
-            raise Fatal(f"RAM trống {free}MB < {NEED_MB}MB")
+            raise RamError(f"RAM trống {free}MB < {NEED_MB}MB")
         p = await asyncio.create_subprocess_exec(
             BIN, "worker", "--cpu", "--idle-timeout", "0", "--home", HOME,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
@@ -290,6 +298,7 @@ async def session() -> AsyncIterator[None]:
     finally:
         st.users -= 1
         if st.users == 0:
+            st.off_why = ""
             await _stop(st, grace=1.5)
 
 
@@ -315,7 +324,7 @@ async def _request(st: _State, text: str, voice: str, out_dir: str, index: int) 
         if not line:
             await asyncio.sleep(0.05)                           # cho _watch kịp ghi lý do
             if w.killed_why:                                    # vượt trần RAM: đọc lại cũng vượt
-                raise Fatal("tiến trình đọc bị dừng: " + w.killed_why)
+                raise RamError("tiến trình đọc bị dừng: " + w.killed_why)
             raise RuntimeError("tiến trình đọc dừng giữa chừng: " + (w.err[-1] if w.err else f"mã {w.p.returncode}"))
         try:
             ev = json.loads(line)
@@ -402,6 +411,9 @@ async def speak(text: str, voice: str, out_path: str) -> float:
     async with session():
         st = _state()
         async with st.req:
+            if st.off_why:
+                st.failed += 1
+                raise RamError(st.off_why + " (đã tắt cho các đoạn còn lại của lô)")
             for attempt in (1, 2):
                 try:
                     secs = await _speak_once(st, text, voice, out_path)
@@ -411,6 +423,8 @@ async def speak(text: str, voice: str, out_path: str) -> float:
                     await _stop(st)
                     if attempt == 2 or not isinstance(e, Exception) or isinstance(e, (Fatal, FileNotFoundError)):
                         st.failed += isinstance(e, Exception)
+                        if isinstance(e, RamError):
+                            st.off_why = str(e)
                         raise
                     logging.warning("VieNeu trên máy lỗi (%s), thử lại một lần", str(e)[:160])
     raise AssertionError("không tới được")
@@ -445,8 +459,10 @@ def _sha256(path: str) -> str:
     return h.hexdigest()
 
 
-def _download(url: str, sha: str, dst: str, tries: int = 4) -> None:
-    """Tải có kiểm SHA-256, nối tiếp phần đã tải (.part) khi mạng rớt giữa chừng — file model chính 415 MB."""
+def _download(url: str, sha: str, dst: str, tries: int = 4, size: int = 0) -> None:
+    """Tải có kiểm SHA-256, nối tiếp phần đã tải (.part) khi mạng rớt giữa chừng — file model chính 415 MB.
+    size: số byte đúng (0 = không biết). Kết nối đóng sớm (thân thiếu, IncompleteRead) thì GIỮ phần đã tải để lượt sau tải
+    tiếp; chỉ xoá khi đã đủ / thừa byte mà sai checksum (góp ý Codex PR #58: trước đây xoá và tải lại từ đầu)."""
     part = dst + ".part"
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     last: Exception | None = None
@@ -466,8 +482,12 @@ def _download(url: str, sha: str, dst: str, tries: int = 4) -> None:
                 last = e
                 time.sleep(2 + 3 * k)
                 continue
-        except (OSError, EOFError) as e:
+        except (OSError, EOFError, http.client.HTTPException) as e:     # IncompleteRead không phải OSError
             last = e
+            time.sleep(2 + 3 * k)
+            continue
+        if size and os.path.exists(part) and os.path.getsize(part) < size:
+            last = RuntimeError(f"kết nối đóng sớm ({os.path.getsize(part) >> 20}/{size >> 20} MB)")
             time.sleep(2 + 3 * k)
             continue
         got = _sha256(part)
@@ -541,7 +561,7 @@ async def install(log: Callable[[str], Any] = logging.info) -> bool:
         left = [f for f in FILES if f[2] in todo]
         for i, (url, sha, rel, size) in enumerate(left, 1):
             log(f"{i}/{len(left) + 2} Tải {os.path.basename(rel)} ({max(1, size >> 20)} MB)…")
-            await asyncio.to_thread(_download, url, sha, os.path.join(HOME, rel))
+            await asyncio.to_thread(_download, url, sha, os.path.join(HOME, rel), 4, size)
         if f"runtime/{ORT_LIB}" in todo:
             log(f"{len(left) + 1}/{len(left) + 2} Tải ONNX Runtime {ORT_VERSION} (11 MB)…")
             await asyncio.to_thread(_install_ort)

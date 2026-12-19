@@ -199,6 +199,32 @@ def test_ram_cap_kills_worker_and_does_not_retry(fake, tmp_path, monkeypatch):
     assert len(starts) == 1                                              # đọc lại cũng vượt: không bật lần hai
 
 
+def test_ram_failure_turns_local_off_for_rest_of_batch_only(fake, tmp_path, monkeypatch):
+    """Góp ý Codex PR #58: vượt trần RAM ở một đoạn thì các đoạn sau của lô đọc bằng giọng dự phòng luôn, không bật lại
+    tiến trình (mỗi lần nạp model rồi lại vượt). Lô sau thử lại."""
+    monkeypatch.setattr(vn, "RSS_CAP_MB", 1)
+    monkeypatch.setenv("FAKE_MODE", "slow")
+    starts, real = [], vn._start
+
+    async def counting(st):
+        starts.append(1)
+        return await real(st)
+    monkeypatch.setattr(vn, "_start", counting)
+
+    async def go():
+        async with vn.session():
+            with pytest.raises(vn.RamError, match="quá mức 1MB"):
+                await vn.speak("câu một", "Mỹ Duyên", str(tmp_path / "a.wav"))
+            for k in range(3):
+                with pytest.raises(vn.RamError, match="đã tắt cho các đoạn còn lại của lô"):
+                    await vn.speak(f"câu {k}", "Mỹ Duyên", str(tmp_path / f"{k}.wav"))
+        assert len(starts) == 1 and vn.counts() == (0, 4)
+        monkeypatch.setattr(vn, "RSS_CAP_MB", 99999)
+        monkeypatch.setenv("FAKE_MODE", "")
+        return await vn.speak("lô sau", "Mỹ Duyên", str(tmp_path / "b.wav"))
+    assert asyncio.run(go()) == 0.5 and len(starts) == 2
+
+
 def test_worker_crash_is_retried_once_and_unknown_voice_is_not(fake, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_MODE", "die_first")
     assert asyncio.run(vn.speak("câu một", "Mỹ Duyên", str(tmp_path / "a.wav"))) == 0.5
@@ -344,6 +370,50 @@ def test_download_checks_sha_and_resumes_partial_file(tmp_path, monkeypatch):
         with pytest.raises(RuntimeError, match="sai checksum"):
             vn._download(url, "0" * 64, str(tmp_path / "out" / "bad.bin"), tries=2)
         assert not os.path.exists(tmp_path / "out" / "bad.bin") and not os.path.exists(tmp_path / "out" / "bad.bin.part")
+    finally:
+        srv.shutdown()
+
+
+@pytest.mark.parametrize("length_header", [True, False])
+def test_download_keeps_partial_file_when_connection_closes_early(tmp_path, monkeypatch, length_header):
+    """Góp ý Codex PR #58: kết nối đóng giữa chừng thì giữ .part và tải tiếp từ chỗ dở, không xoá rồi tải lại từ đầu.
+    Có Content-Length: urllib ném IncompleteRead (không phải OSError — trước đây lọt ra ngoài vòng thử lại). Không có:
+    thân thiếu kết thúc êm, phải so với số byte đúng."""
+    import http.server
+    import threading
+    data = os.urandom(400_000)
+    seen = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            rng = self.headers.get("Range")
+            seen.append(rng)
+            start = int(rng.split("=")[1].rstrip("-")) if rng else 0
+            stop = min(len(data), start + 150_000)                      # mỗi lượt chỉ gửi được 150 KB rồi đứt
+            self.send_response(206 if rng else 200)
+            if length_header:
+                self.send_header("Content-Length", str(len(data) - start))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            try:
+                self.wfile.write(data[start:stop])
+            except OSError:
+                pass
+            self.close_connection = True
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setattr(vn.time, "sleep", lambda s: None)
+    url = f"http://127.0.0.1:{srv.server_address[1]}/f.bin"
+    dst = str(tmp_path / "f.bin")
+    try:
+        vn._download(url, hashlib.sha256(data).hexdigest(), dst, tries=4, size=len(data))
+        assert open(dst, "rb").read() == data and not os.path.exists(dst + ".part")
+        assert seen == [None, "bytes=150000-", "bytes=300000-"]
     finally:
         srv.shutdown()
 
